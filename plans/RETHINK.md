@@ -116,6 +116,7 @@ Two things change from today's app:
 25. **Every matching rule runs (owner, 2026-11-28).** If two rules' actions clash, such as archive and pin, that pair is skipped and named in Settings.
 26. **Aplos gives panels a small Paper kit (owner, 2026-11-28).** It has rows, lists, buttons, key hints and the theme's colour tokens. Any framework is allowed, but the kit is the easy path, so custom panels still look like Aplos (item 4).
 27. **For now, the sidebar agent writes settings blocks only (owner, 2026-11-28).** It writes a panel only when you power it with your own Claude Code or Codex. Otherwise it suggests asking your coding agent. Whoever writes a file, Aplos notices the change, checks it and applies it with one plain line and Undo, such as "New section Soccer. Undo". A panel that wants more access than before asks first. The owner expects this may change if the agent itself becomes a panel that uses Codex: then what it may write is just that panel's permission (writing settings is undoable and just happens; writing a panel is new code and asks).
+28. **Our default blocks ship read-only inside the app; a file of yours with the same name replaces ours (owner, 2026-11-28).** "Edit" on any of our blocks, panels included, makes a copy in your data folder that you or your agent can change freely. Our updates still reach every default you never edited. Once you edit one, our updates no longer reach it; Settings then says "Aplos updated the original" and offers to compare or reset. "Reset to default" deletes your copy.
 
 The jobs that can start now are in [next/README.md](next/README.md).
 
@@ -135,7 +136,6 @@ Nothing right now. The last three (the shape names, unsure mail shown in full, c
 
 ## Still open
 
-- Where our default blocks live: read-only inside the app with your copy replacing ours (leaning this way, with an "edit a copy" step for our panels), or copied into your data folder on first run.
 - How Aplos should differ from Powermove.
 - The rate the confidence line is set to (for example 1 wrongly hidden email in 200), and how big the test set must grow to measure it. 240 emails cannot measure 1 in 200.
 - The exact onboarding questions.

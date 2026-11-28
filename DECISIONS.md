@@ -2271,3 +2271,10 @@ From the owner's review of the UI council. A failed send ("Couldn’t send to Jo
 - **Rejected:** YAML (its traps, and it needs a parser) and TOML (agents write it less often, and it's clumsy for lists); one flat folder with a `kind` field; a git repository for history (needs git, more than most people need); an `order` number in each section file (ties and gaps); "most specific section wins" (hard to explain and test); "newest treatment file wins" (editing an old file quietly changes the winner); rules running in file-name order with the last one winning; panels getting only colour tokens (they would drift from Paper); the sidebar agent writing panels for everyone (a model writing code that most people can't review).
 - **Why:** each choice keeps blocks predictable and testable, and puts mistakes on the visible side.
 - **Where:** `plans/RETHINK.md` Part 3 items 21 to 27. The sidebar agent rule may be revisited if the agent becomes a panel. Where our default blocks live is not decided yet. Nothing is built yet.
+
+## 2026-11-28: our default blocks ship read-only, and "Edit" makes your own copy
+
+- **Decision (owner):** our default blocks ship read-only inside the app. A file of yours with the same name replaces ours. "Edit" on any of our blocks, panels included, copies it into your data folder to change freely. When we update a block you have edited, Settings says "Aplos updated the original" and offers to compare or reset. "Reset to default" deletes your copy.
+- **Rejected:** copying the defaults into your data folder on first run (every fix to our defaults would stop reaching you, even for blocks you never touched).
+- **Why:** updates keep reaching the defaults you haven't touched, and you can still change any of our blocks, panels included.
+- **Where:** `plans/RETHINK.md` Part 3 item 28; removed from "Still open". Nothing is built yet.
