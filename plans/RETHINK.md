@@ -109,6 +109,13 @@ Two things change from today's app:
 18. **A theme file sets only Paper's named colour tokens, for light and night (owner, 2026-11-25).** Examples are `--shell`, `--ink` and `--accent` from DESIGN.md. Layout, type, sizes, spacing, corners and motion cannot change, so a theme cannot break Home or the key budgets. Aplos checks contrast when it loads the file (4.5:1 for text, 3:1 for non-text, in both light and night); a theme that fails is skipped and named in Settings, like any broken file (item 15). Our own light and night themes are theme files too.
 19. **A keys file maps commands to keys, per context (owner, 2026-11-25).** For example "Done: E in Lists". It can only name commands that exist in the registry (DESIGN.md §8): the core's, plus those a panel declares. One key runs one command. Aplos checks the file when it loads it; a key used twice in one context is skipped and named in Settings. Esc and ⌘K can never be unbound, so you cannot lock yourself out. Our DESIGN.md §8 keymap is the default keys file. Anything with several steps belongs in a rule file or a panel.
 20. **For now, a block is shared only by sending its file (owner, 2026-11-25).** When you open a block file, Aplos first shows what it does in plain words, such as "Archives mail from shop.example" or "A panel that wants: the Soccer section, record only", and adds it only if you say yes. There is no server and no gallery. A gallery, or installing from a link with updates, would be its own decision once people actually share blocks.
+21. **Block files are JSON, one folder per kind (owner, 2026-11-28).** Each file is checked against a published schema, so agents and editors catch mistakes as they type, and Node reads it with no extra library. The folders are `sections/`, `treatments/`, `rules/`, `themes/`, `keys/` and `panels/`. For example `{ "match": { "kind": "shipping" }, "shape": "brief", "facts": ["arrival date", "carrier", "tracking number"] }`.
+22. **Earlier versions live in a hidden `.history/` folder (owner, 2026-11-28).** Each change keeps a timestamped copy of the old file, and undo copies it back. No git is needed.
+23. **The order of sections on Home is one `home` file (owner, 2026-11-28).** It lists section names in order, so two sections can never tie. A conversation that matches two sections goes to the first one in that order (Part 1 item 13 keeps it in one section).
+24. **When two treatments match, yours beat ours, then the one that shows more wins (owner, 2026-11-28).** Full beats brief, brief beats line, and line beats not shown, so a clash lands on the visible side.
+25. **Every matching rule runs (owner, 2026-11-28).** If two rules' actions clash, such as archive and pin, that pair is skipped and named in Settings.
+26. **Aplos gives panels a small Paper kit (owner, 2026-11-28).** It has rows, lists, buttons, key hints and the theme's colour tokens. Any framework is allowed, but the kit is the easy path, so custom panels still look like Aplos (item 4).
+27. **For now, the sidebar agent writes settings blocks only (owner, 2026-11-28).** It writes a panel only when you power it with your own Claude Code or Codex. Otherwise it suggests asking your coding agent. Whoever writes a file, Aplos notices the change, checks it and applies it with one plain line and Undo, such as "New section Soccer. Undo". A panel that wants more access than before asks first. The owner expects this may change if the agent itself becomes a panel that uses Codex: then what it may write is just that panel's permission (writing settings is undoable and just happens; writing a panel is new code and asks).
 
 The jobs that can start now are in [next/README.md](next/README.md).
 
@@ -128,6 +135,7 @@ Nothing right now. The last three (the shape names, unsure mail shown in full, c
 
 ## Still open
 
+- Where our default blocks live: read-only inside the app with your copy replacing ours (leaning this way, with an "edit a copy" step for our panels), or copied into your data folder on first run.
 - How Aplos should differ from Powermove.
 - The rate the confidence line is set to (for example 1 wrongly hidden email in 200), and how big the test set must grow to measure it. 240 emails cannot measure 1 in 200.
 - The exact onboarding questions.
