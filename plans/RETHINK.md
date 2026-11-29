@@ -51,11 +51,12 @@ Two things change from today's app:
 6. **A short version must be trustworthy.** Numbers, dates, names and codes are copied exactly. It says when it left out something that could matter. If it can't be complete, the email is not shortened.
 7. **Two guards for mail from people.** A short email from a person is never shortened. When you reply, their actual words are in front of you.
 8. **Learning.** One press of "see full email" changes nothing. After about three for the same kind, Aplos asks once whether to always show them in full. It offers to shorten mail you keep clearing unread. It never changes treatment silently. A direct correction applies at once.
-9. **Catching mistakes.** Only mail the decider is confident about goes to Everything else. For the first few weeks a "check my work" line shows the few it was least sure about.
-10. **The order the decider works in.** Your corrections first, then plain facts about the email (bulk markers, no-reply senders, whether you've written to them), then a decisions model, then a thinking model for the ones the first model was unsure of. The thinking model also settles which section.
+9. **Catching mistakes.** Only mail the decider is confident about goes to Everything else. For the first few weeks a "check my work" line shows the few it was least sure about. A model's stated confidence is not trusted until it is checked against Job 2's test set and your real corrections. The confidence line is not a fixed number: it is placed so that wrongly hidden mail (a real email sent to Everything else) stays at or below a set rate on the test set, and it is placed again whenever the model changes. When even the thinking model is unsure, the email is shown in full and stays visible. (Decided 2026-11-28.)
+10. **The order the decider works in.** Your corrections first, then plain facts about the email (bulk markers, no-reply senders, whether you've written to them), then a decisions model, then a thinking model for the ones the first model was unsure of. The thinking model also settles which section. The plan names no models: the default pair is the cheapest decisions model and thinking model on the default provider (Groq) that meet the targets on Job 2's test set, measured again when models change. Anyone can pick other models (Part 4). (Decided 2026-11-28.)
 11. **Without any AI model**, sorting still works from the plain facts. Mail from people then all goes to Needs you, in full.
 12. **A newsletter is defined by its job**: recurring writing sent the same to everyone, where nothing in it is about you or needs you. A bulk email with a real date or ask in it is treated as an update or an ask.
 13. **A conversation is one item.** Its newest email decides its job and section, and its short version covers only what is new since you last looked. One conversation never shows in two sections, and a reply moves the whole conversation. (Owner, 2026-11-24.)
+14. **A real cold email versus mass outreach (owner, 2026-11-28).** Plain facts first: bulk headers (such as List-Unsubscribe or a bulk sending address) or a known outreach or marketing sending tool make it mass outreach, with no model. A tracking pixel or wrapped links alone are only a hint, because people send with trackers too. The model judges the rest by asking whether one person wrote it to you specifically, about something specific to you. Unsure ones go to New people and show in "check my work", so a real person is never hidden by a guess.
 
 ## Part 2: the default version
 
@@ -81,6 +82,7 @@ Two things change from today's app:
 - **Calendar:** the full week and month view leaves the default version and is planned as an official plug-in later. The calendar smarts stay in the engine: spotting a date in an email, checking you're free, offering to add it, adding it when you say yes. Invitations appear in Needs you with Yes, Maybe and No.
 - **Ask and Today (owner, 2026-11-24):** today's Ask panel becomes the sidebar agent (Part 4). Today's Today panel leaves the default version and moves into the calendar plug-in. The small peek at a day when Aplos offers to add an event stays.
 - **Onboarding** learns from your real mailbox. It shows real examples of your highest-volume kinds and asks what you want done with them, with good defaults for the rest.
+- **The first briefs (owner, 2026-11-28)** are three treatment files (Part 3 item 16): shipping and delivery (arrival date, carrier, tracking number), flights and travel (date, time, flight or booking number, place), and bills and payments due (amount, due date, who to pay). Each has fixed facts to copy exactly and one thing to do. Sign-in codes are a line, not a brief: the code itself is the one fact. More kinds come later, chosen by how common they are on the test set.
 - **Everything is customisable.**
 
 ## Part 3: how it is built
@@ -107,6 +109,14 @@ Two things change from today's app:
 18. **A theme file sets only Paper's named colour tokens, for light and night (owner, 2026-11-25).** Examples are `--shell`, `--ink` and `--accent` from DESIGN.md. Layout, type, sizes, spacing, corners and motion cannot change, so a theme cannot break Home or the key budgets. Aplos checks contrast when it loads the file (4.5:1 for text, 3:1 for non-text, in both light and night); a theme that fails is skipped and named in Settings, like any broken file (item 15). Our own light and night themes are theme files too.
 19. **A keys file maps commands to keys, per context (owner, 2026-11-25).** For example "Done: E in Lists". It can only name commands that exist in the registry (DESIGN.md §8): the core's, plus those a panel declares. One key runs one command. Aplos checks the file when it loads it; a key used twice in one context is skipped and named in Settings. Esc and ⌘K can never be unbound, so you cannot lock yourself out. Our DESIGN.md §8 keymap is the default keys file. Anything with several steps belongs in a rule file or a panel.
 20. **For now, a block is shared only by sending its file (owner, 2026-11-25).** When you open a block file, Aplos first shows what it does in plain words, such as "Archives mail from shop.example" or "A panel that wants: the Soccer section, record only", and adds it only if you say yes. There is no server and no gallery. A gallery, or installing from a link with updates, would be its own decision once people actually share blocks.
+21. **Block files are JSON, one folder per kind (owner, 2026-11-28).** Each file is checked against a published schema, so agents and editors catch mistakes as they type, and Node reads it with no extra library. The folders are `sections/`, `treatments/`, `rules/`, `themes/`, `keys/` and `panels/`. For example `{ "match": { "kind": "shipping" }, "shape": "brief", "facts": ["arrival date", "carrier", "tracking number"] }`.
+22. **Earlier versions live in a hidden `.history/` folder (owner, 2026-11-28).** Each change keeps a timestamped copy of the old file, and undo copies it back. No git is needed.
+23. **The order of sections on Home is one `home` file (owner, 2026-11-28).** It lists section names in order, so two sections can never tie. A conversation that matches two sections goes to the first one in that order (Part 1 item 13 keeps it in one section).
+24. **When two treatments match, yours beat ours, then the one that shows more wins (owner, 2026-11-28).** Full beats brief, brief beats line, and line beats not shown, so a clash lands on the visible side.
+25. **Every matching rule runs (owner, 2026-11-28).** If two rules' actions clash, such as archive and pin, that pair is skipped and named in Settings.
+26. **Aplos gives panels a small Paper kit (owner, 2026-11-28).** It has rows, lists, buttons, key hints and the theme's colour tokens. Any framework is allowed, but the kit is the easy path, so custom panels still look like Aplos (item 4).
+27. **For now, the sidebar agent writes settings blocks only (owner, 2026-11-28).** It writes a panel only when you power it with your own Claude Code or Codex. Otherwise it suggests asking your coding agent. Whoever writes a file, Aplos notices the change, checks it and applies it with one plain line and Undo, such as "New section Soccer. Undo". A panel that wants more access than before asks first. The owner expects this may change if the agent itself becomes a panel that uses Codex: then what it may write is just that panel's permission (writing settings is undoable and just happens; writing a panel is new code and asks).
+28. **Our default blocks ship read-only inside the app; a file of yours with the same name replaces ours (owner, 2026-11-28).** "Edit" on any of our blocks, panels included, makes a copy in your data folder that you or your agent can change freely. Our updates still reach every default you never edited. Once you edit one, our updates no longer reach it; Settings then says "Aplos updated the original" and offers to compare or reset. "Reset to default" deletes your copy.
 
 The jobs that can start now are in [next/README.md](next/README.md).
 
@@ -122,19 +132,13 @@ The jobs that can start now are in [next/README.md](next/README.md).
 
 ## Things I assumed without a clear yes
 
-Please correct any of these.
-
-- The three shapes are called line, brief and full.
-- When even the thinking model is unsure, the email is shown in full and stays visible.
-- A model's stated confidence is checked against real corrections before we rely on it.
+Nothing right now. The last three (the shape names, unsure mail shown in full, confidence checked before we rely on it) were confirmed on 2026-11-28.
 
 ## Still open
 
 - How Aplos should differ from Powermove.
-- Which kinds get a brief first (shipping, flights, bills and so on). Each one is a treatment file (Part 3 item 16).
-- Which models the decider uses, and where the confidence line sits.
+- The rate the confidence line is set to (for example 1 wrongly hidden email in 200), and how big the test set must grow to measure it. 240 emails cannot measure 1 in 200.
 - The exact onboarding questions.
-- How to tell a real cold email from mass outreach.
 
 ## To check before building
 

@@ -2237,3 +2237,44 @@ From the owner's review of the UI council. A failed send ("Couldn’t send to Jo
 - **Rejected:** a public gallery Aplos hosts (needs a server, review of what is listed and a way to handle bad panels, all outside the first milestone), and installing from a link with updates (an update can quietly change what a block does, so widening a panel's access would have to ask again, and updates need checking). Either can be its own decision once people actually share blocks.
 - **Why:** sharing works the day blocks do, and the preview covers the safety need.
 - **Where:** `plans/RETHINK.md` Part 3 item 20; the block question is removed from "Still open", so the block design is settled. The Job 6 row in `plans/next/README.md` now waits only on the speed experiment. Nothing is built yet.
+
+## 2026-11-28: the decider's models are chosen by measurement, and its confidence line by a target error rate
+
+- **Decision (owner's rule):** the owner asked two independent reviewers (Devin in Ultra and in Fusion mode) to answer the open questions and to record only those where both picked the same answer with high confidence. Both did here. The plan names no models; the default pair is the cheapest decisions model and thinking model on Groq that meet the targets on Job 2's test set, measured again when models change. The confidence line is placed so that wrongly hidden mail stays at or below a set rate on the test set, and placed again when the model changes.
+- **Rejected:** naming models now (they would go stale and skip the measurement), one model only (Part 1 item 10 already uses two), and a fixed stated-confidence number such as 0.9 (stated confidence is not trusted until checked).
+- **Why:** hiding a real email is the costly mistake (Part 1 item 9), and only measurement says whether a model avoids it.
+- **Where:** `plans/RETHINK.md` Part 1 items 9 and 10. "Still open" now asks only for the rate itself and how big the test set must grow to measure it (240 emails cannot measure 1 in 200). This affects Job 2's test set size later. Nothing is built yet.
+
+## 2026-11-28: the three assumptions about shapes and confidence are confirmed
+
+- **Decision (owner's rule, both reviewers agreed with high confidence):** the shapes are called line, brief and full (plus not shown). When even the thinking model is unsure, the email is shown in full and stays visible. A model's stated confidence is checked against the test set and real corrections before Aplos relies on it.
+- **Why:** each follows from decisions already made: Part 1 items 6 and 9, Job 2's rule that unsure answers pick the visible side, and Part 3 item 16, which already uses the shape names.
+- **Where:** `plans/RETHINK.md` Part 1 item 9; "Things I assumed without a clear yes" is now empty. Nothing is built yet.
+
+## 2026-11-28: a real cold email is told from mass outreach by plain facts first, then the model
+
+- **Decision (owner):** bulk headers or a known outreach or marketing sending tool make an email mass outreach (Everything else), with no model. A tracking pixel or wrapped links alone are only a hint. The model judges the rest by asking whether one person wrote it to you specifically, about something specific to you. Unsure ones go to New people and show in "check my work".
+- **Rejected:** the model deciding every time (a call per email, and nothing with AI off), and sending every first-time sender without bulk headers to New people with no model (outreach would fill New people).
+- **Why:** it follows the decider's order (Part 1 item 10), works with AI off (item 11), and puts unsure mail on the visible side (item 9). Trackers are only a hint because people send with them too.
+- **Where:** `plans/RETHINK.md` Part 1 item 14; removed from "Still open". Job 2's brief (`plans/next/02-sorting-test-set.md`) gains a hard case (a real cold email with a tracker) and the rule that `jobFor` marks a first-time sender with no bulk facts `newPerson` and `unsure`. Nothing is built yet.
+
+## 2026-11-28: the first briefs are shipping, flights and travel, and bills
+
+- **Decision (owner):** the default version ships three brief treatment files: shipping and delivery, flights and travel, and bills and payments due. Sign-in codes are a line, since the code is the one fact. More kinds come later, chosen by how common they are on the test set.
+- **Rejected:** the kinds most common in the owner's own mailbox (the default version must fit people who are not him), and shipping only (flights and bills would wait for no real reason).
+- **Why:** each has fixed facts to copy exactly (Part 1 item 6) and one thing to do, and three kinds test the format on dates, amounts and codes.
+- **Where:** `plans/RETHINK.md` Part 2 "Other choices"; removed from "Still open". The exact facts listed for each are a starting point for the treatment files. Nothing is built yet.
+
+## 2026-11-28: how block files are written, ordered and resolved
+
+- **Decision (owner):** block files are JSON checked against a published schema, in one folder per kind (`sections/`, `treatments/`, `rules/`, `themes/`, `keys/`, `panels/`). Earlier versions are timestamped copies in a hidden `.history/` folder. A `home` file lists sections in order, and a conversation that matches two sections goes to the first. When two treatments match, yours beat ours, then the one that shows more wins. Every matching rule runs, and a clashing pair of actions is skipped and named in Settings. Panels get a small Paper kit. For now the sidebar agent writes settings only, and panels only when it runs on your own Claude Code or Codex.
+- **Rejected:** YAML (its traps, and it needs a parser) and TOML (agents write it less often, and it's clumsy for lists); one flat folder with a `kind` field; a git repository for history (needs git, more than most people need); an `order` number in each section file (ties and gaps); "most specific section wins" (hard to explain and test); "newest treatment file wins" (editing an old file quietly changes the winner); rules running in file-name order with the last one winning; panels getting only colour tokens (they would drift from Paper); the sidebar agent writing panels for everyone (a model writing code that most people can't review).
+- **Why:** each choice keeps blocks predictable and testable, and puts mistakes on the visible side.
+- **Where:** `plans/RETHINK.md` Part 3 items 21 to 27. The sidebar agent rule may be revisited if the agent becomes a panel. Where our default blocks live is not decided yet. Nothing is built yet.
+
+## 2026-11-28: our default blocks ship read-only, and "Edit" makes your own copy
+
+- **Decision (owner):** our default blocks ship read-only inside the app. A file of yours with the same name replaces ours. "Edit" on any of our blocks, panels included, copies it into your data folder to change freely. When we update a block you have edited, Settings says "Aplos updated the original" and offers to compare or reset. "Reset to default" deletes your copy.
+- **Rejected:** copying the defaults into your data folder on first run (every fix to our defaults would stop reaching you, even for blocks you never touched).
+- **Why:** updates keep reaching the defaults you haven't touched, and you can still change any of our blocks, panels included.
+- **Where:** `plans/RETHINK.md` Part 3 item 28; removed from "Still open". Nothing is built yet.
