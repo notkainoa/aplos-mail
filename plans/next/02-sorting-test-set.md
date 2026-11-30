@@ -38,4 +38,5 @@ Add `jobFor` in a new file `packages/engine/src/ai/jobs.ts`: pure, deterministic
 - A test prints accuracy per job and overall, on the easy and the hard cases separately.
 - On cases answered `sure`, at least 95% are right, and no email from a person is answered `other` or `record`.
 - The pull request reports the numbers honestly, including where it does badly. A low score on hard cases is expected: those are what the model step is for.
+- The overall accuracy it prints is the first baseline for the "no worse" rule (RETHINK Part 1 item 9): later changes to the sorter, the decider, its models or our default blocks must not lower it.
 - `npm run check` passes.

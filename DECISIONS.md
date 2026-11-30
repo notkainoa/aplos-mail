@@ -2299,3 +2299,10 @@ From the owner's review of the UI council. A failed send ("Couldn’t send to Jo
 - **Rejected:** 1 in 100 (about two real emails hidden a week for someone with 30 hidden a day, enough to lose trust); 1 in 1000 (needs about 3000 test emails and hides much less); counting only important mail as mistakes; made-up emails forever (they drift from real mail).
 - **Why:** about one real email hidden a week for a heavy user, which "check my work" catches early, and a test set size that can actually be built.
 - **Where:** `plans/RETHINK.md` Part 1 item 9; `plans/next/02-sorting-test-set.md` gains "Later: grow the set for the confidence line" (Job 2); removed from "Still open". No separate number is set for other misplaced mail. Nothing is built yet.
+
+## 2026-11-30: misplaced mail may never get worse
+
+- **Decision (owner):** a change to the decider, its models or our default blocks cannot ship if the share of misplaced mail on the test set goes up, even when the 1 in 200 wrongly hidden rate still holds. A fixed limit for misplaced mail is set later, from the first real numbers.
+- **Rejected:** a fixed limit now, such as 95% right overall (a guess with no data behind it, which could block good changes or let bad ones through); only counting and reporting it (nothing would stop it getting worse).
+- **Why:** it stops quality from sliding quietly without guessing a number before any measurement exists.
+- **Where:** `plans/RETHINK.md` Part 1 item 9; `plans/next/02-sorting-test-set.md` "Done when" (Job 2's printed accuracy is the first baseline). Nothing is built yet.
