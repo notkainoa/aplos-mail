@@ -21,6 +21,10 @@ Add `packages/engine/tests/ai/jobs-corpus/`: at least 240 made-up emails as JSON
 - At least a third must be hard cases, marked `"hard": true`. Examples: a bulk-sent school notice with a real date (an `update`); a person you know sending a plain FYI (`update`) and the same person asking for approval (`ask`); a template with a first name dropped in (`other`) next to a real cold email (`newPerson`); a real cold email sent with a tracking pixel but no bulk headers (`newPerson`, since a tracker alone is only a hint, RETHINK Part 1 item 14); a failed payment or refund (`update`, not `record`); a shop's promo next to that shop's shipping notice.
 - Add a test that checks the set itself: valid shape, 40 or more per job, no duplicates, reserved domains only.
 
+## Later: grow the set for the confidence line
+
+The confidence line is placed so that at most 1 in 200 emails on the hidden side is wrongly hidden (RETHINK Part 1 item 9). Measuring that with 95% certainty needs about 600 emails that land in Everything else with none wrongly hidden. Before launch, the set grows by about 600 made-up emails: mostly ones whose right place is Everything else, plus hard look-alikes (a real ask in a bulk-looking email) that must not be hidden. The same rules apply: reserved domains only, no real company's wording, no real mail. This is its own pull request after Part B, not part of Part A.
+
 ## Part B: the sorter (second pull request, after A is merged)
 
 Add `jobFor` in a new file `packages/engine/src/ai/jobs.ts`: pure, deterministic, no model, same style and trust order as `laneFor`. It returns the job and a confidence of `sure` or `unsure`. A first-time sender with no bulk headers and no known sending tool is `newPerson` and `unsure`, never `other` (RETHINK Part 1 item 14).
