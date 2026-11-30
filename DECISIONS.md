@@ -2278,3 +2278,24 @@ From the owner's review of the UI council. A failed send ("Couldn’t send to Jo
 - **Rejected:** copying the defaults into your data folder on first run (every fix to our defaults would stop reaching you, even for blocks you never touched).
 - **Why:** updates keep reaching the defaults you haven't touched, and you can still change any of our blocks, panels included.
 - **Where:** `plans/RETHINK.md` Part 3 item 28; removed from "Still open". Nothing is built yet.
+
+## 2026-11-29: the onboarding steps
+
+- **Decision (owner):** onboarding runs during the first sync, on the newest two weeks sorted first. It shows the 5 highest-volume kinds one at a time, each with a real example and our default picked; one key accepts, another changes it, and "More" keeps going. Then one promos question (show or keep hidden), then Home. Esc skips it: defaults apply, promos stay hidden, and it can run again from Settings.
+- **Rejected:** a questionnaire first (slower, and corrections teach most of it); no questions (drops the promos question); a fixed 8 kinds (slower, and the last few are often small); waiting for the full sync (minutes of waiting on a large mailbox); no way to skip (a sign-up wall).
+- **Why:** it takes about a minute and uses your real mail, and the rest is learned from corrections.
+- **Where:** `plans/RETHINK.md` Part 2 "Onboarding"; removed from "Still open". Nothing is built yet.
+
+## 2026-11-29: how Aplos differs from Powermove
+
+- **Decision (owner):** Aplos is "an email app that sorts your mail well, which you can also reshape". The default version with good sorting is the product, and customising is the extra, so the site and onboarding lead with sorting, not blocks. Aplos also differs in safety: most blocks are settings files that run no code, every panel is walled off from the mail, and anything you can't undo asks first.
+- **Rejected:** "the email app you build yourself" (Powermove's kind of pitch), because most people never customise, and it puts the block system ahead of the sorting.
+- **Why:** the shape is borrowed from Powermove, but the sorting is what has to be good first.
+- **Where:** `plans/RETHINK.md` Part 3 item 29; removed from "Still open". Powermove's details come from the 2026-11-28 reviewers' research and were not checked further.
+
+## 2026-11-29: the confidence line's rate is 1 wrongly hidden email in 200
+
+- **Decision (owner):** the confidence line is placed so that at most 1 in 200 emails on the hidden side is wrongly hidden. Wrongly hidden means an email whose real job is ask, update or new person that ends up in Everything else or not shown. Every other misplaced email also counts as a mistake and is reported beside the rate on every run; the owner's words: "obviously a is more important but anything that ends up in the wrong place is bad". Job 2's made-up set grows by about 600 hidden-side emails before launch. After launch, your own corrections place the line again, kept on your Mac and never committed.
+- **Rejected:** 1 in 100 (about two real emails hidden a week for someone with 30 hidden a day, enough to lose trust); 1 in 1000 (needs about 3000 test emails and hides much less); counting only important mail as mistakes; made-up emails forever (they drift from real mail).
+- **Why:** about one real email hidden a week for a heavy user, which "check my work" catches early, and a test set size that can actually be built.
+- **Where:** `plans/RETHINK.md` Part 1 item 9; `plans/next/02-sorting-test-set.md` gains "Later: grow the set for the confidence line" (Job 2); removed from "Still open". No separate number is set for other misplaced mail. Nothing is built yet.
