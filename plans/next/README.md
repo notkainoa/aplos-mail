@@ -11,9 +11,9 @@ Job 1 is done. Jobs 2 and 3 are ready, and both are judged by tests. Two more wa
 | 1 | A test bar every mail provider must pass, and a list of Gmail-only leaks | [01-provider-test-bar.md](01-provider-test-bar.md) | Done: #590 ([provider-leaks.md](provider-leaks.md)), #591 (`packages/engine/tests/conformance-provider/`); two capability checks left as `todo` |
 | 2 | Made-up emails with known answers, then the no-AI sorter for the six jobs | [02-sorting-test-set.md](02-sorting-test-set.md) | Ready |
 | 3 | Remove the old screens and the old engine | [03-remove-old-app.md](03-remove-old-app.md) | Ready |
-| 4 | The record and corrections in the core | not written | Waits for review time (the store's write path) |
+| 4 | The record and corrections in the core | not written | What the record holds is settled (RETHINK.md Part 3 items 31 to 33). Waits for review time (the store's write path) |
 | 5 | Claude Code and Codex as model choices | not written | Waits for a terms check |
-| 6 | Screen blocks | not written | The block design is settled (RETHINK.md Part 3 items 11 to 20). Waits for one speed experiment: a walled-off panel must meet DESIGN.md §5's key budgets (item 13) |
+| 6 | Screen blocks | not written | The block design is settled (RETHINK.md Part 3 items 11 to 28). Waits for the speed experiment, now specified in item 30: two walls side by side against DESIGN.md §5's key budgets, with the owner's Mac run as the pass that counts |
 
 ## Rules for every job
 
