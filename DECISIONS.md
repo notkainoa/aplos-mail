@@ -2306,3 +2306,24 @@ From the owner's review of the UI council. A failed send ("Couldn’t send to Jo
 - **Rejected:** a fixed limit now, such as 95% right overall (a guess with no data behind it, which could block good changes or let bad ones through); only counting and reporting it (nothing would stop it getting worse).
 - **Why:** it stops quality from sliding quietly without guessing a number before any measurement exists.
 - **Where:** `plans/RETHINK.md` Part 1 item 9; `plans/next/02-sorting-test-set.md` "Done when" (Job 2's printed accuracy is the first baseline). Nothing is built yet.
+
+## 2026-11-30: the speed experiment
+
+- **Decision (owner):** a throwaway Home-like panel is built inside the app and behind the wall, and both walls are tested side by side (a sandboxed frame with its own origin, and a separate view in its own process). Keys land in the panel first; the panel changes its own copy, tells the core, and the core confirms. The panel reads keys from the keys file the core gives it, and the core always catches Esc and ⌘K. A worker gets rough numbers on Linux; the owner's packaged run on his Mac is the pass that counts.
+- **Rejected:** testing only one wall (a failure means a second round); the core deciding every key (a round trip across the wall on every press); the core reading every key and forwarding commands (one more hop per key); measuring only on the owner's Mac (every fix would need him).
+- **Why:** one round answers whether walled-off panels can meet DESIGN §5's budgets, and how.
+- **Where:** `plans/RETHINK.md` Part 3 item 30; `plans/next/README.md` Job 6 row. Nothing is built yet.
+
+## 2026-11-30: what the record holds
+
+- **Decision (owner):** the record is per conversation, with earlier decisions kept as history. Its fields are in RETHINK Part 3 item 31, including the exact facts of a brief, topic matches, the confidence number and who decided. "Record only" access sees all of these and none of the email's text. A correction fixes one conversation; generalising it ("do this for all from this sender") writes a block file. When a block file changes, fixed-field matches are redone at once over all mail, and topic matches and brief facts for the last two weeks, under the daily cap.
+- **Rejected:** a record per email (every panel would redo "newest email wins"); keeping "record only" to job, sender, subject and short version (most useful panels would then need full text); corrections generalising quietly inside the core (you could not see what Aplos learned); redoing only new mail (a new topic section starts empty) or all mail (real money on a large mailbox).
+- **Why:** everything on screen is a conversation, and "who decided" is what the "no worse" rule and "check my work" need.
+- **Where:** `plans/RETHINK.md` words table and Part 3 items 14 and 31 to 33; `plans/next/README.md` Job 4 row. Nothing is built yet.
+
+## 2026-11-30: the first release
+
+- **Decision (owner):** 0.1 is for the owner plus about 10 to 20 invited people, Gmail on Mac only, free. An opt-in "share my numbers" setting sends counts only (corrections per job, "see full email" presses), off until you turn it on; the site's "no telemetry" claim (`no-telemetry` in `apps/web/claims.json`, the Privacy page) must be rewritten before it ships. Onboarding asks for the user's own AI key, with a free Groq key as the easy path, or "skip, sort without AI". It includes the default version and the sidebar agent writing settings blocks; coding agents and custom panels come later. Pricing is decided once sorting meets its targets on other people's mail.
+- **Rejected:** a public download (support load before sorting is proven); only the owner (we never learn whether the defaults fit anyone else); no automatic numbers (fewer, vaguer answers); Aplos paying for AI through its own server (a server, abuse limits and a bill before anyone wants it); free and open source for good, or paid from 0.1; shipping coding agents in 0.1 (the most to support at once) or no agent at all (can't test "make a section for my kid's soccer").
+- **Why:** the cheapest way to learn whether the default version fits people who are not the owner.
+- **Where:** `plans/RETHINK.md` Part 5 (new). Nothing is built yet.
