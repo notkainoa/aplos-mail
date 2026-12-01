@@ -156,6 +156,35 @@ describe('kinds review: keys and the promos question', () => {
     reviewing = false;
   });
 
+  test('C in the review changes the kind on screen, and only there', () => {
+    const calls: string[] = [];
+    let onKind = true;
+    let drill = false;
+    const handlers = firstSyncCommands({
+      view: () => {
+        throw new Error('the view is not read for C');
+      },
+      drillOpen: () => drill,
+      notice: () => undefined,
+      onOpen: noop,
+      onDrill: noop,
+      onLeaveDrill: noop,
+      reviewOpen: () => true,
+      reviewCanChange: () => onKind,
+      onReviewChange: () => calls.push('change'),
+    });
+    const ctx = {} as never;
+    const change = handlers['onboarding.change']!;
+    assert.equal(change.when!(ctx), true);
+    change.run(ctx);
+    assert.deepEqual(calls, ['change']);
+    onKind = false;
+    assert.equal(change.when!(ctx), false);
+    onKind = true;
+    drill = true;
+    assert.equal(change.when!(ctx), false);
+  });
+
   test('focus lands on the filled button for each kind and for the question', () => {
     const start = startReview(kinds());
     assert.deepEqual(reviewFocus(start).focus, { kind: 'button', label: KINDS_COPY.keep });

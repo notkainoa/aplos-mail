@@ -54,6 +54,8 @@ export const COMMANDS: readonly CommandSpec[] = [
  */
 export const DISABLED_IN: Readonly<Partial<Record<ContextName, readonly CommandId[]>>> = {
   done: ['mail.done', 'mail.later'],
+  // The drill keeps every letter; C changes a kind only in the review.
+  drill: ['onboarding.change'],
 };
 
 /** The app's registry over the full catalog and the registered Settings rows, with the user's prefs applied. */

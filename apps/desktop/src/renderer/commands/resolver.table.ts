@@ -576,6 +576,12 @@ export const TABLE: readonly Row[] = [
     expect: 'onboarding.continue',
   },
   {
+    name: 'C on first sync changes the kind in the review',
+    stack: FIRST_SYNC,
+    event: keydown('c'),
+    expect: 'onboarding.change',
+  },
+  {
     name: 'Return in the drill goes back to progress',
     stack: DRILL,
     event: keydown('Enter'),
