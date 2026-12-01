@@ -54,6 +54,8 @@ export interface DeciderConfig {
   batchSize: number;
   /** A model answer counts as sure only at or above this stated confidence (placed by measurement). */
   sureAt: number;
+  /** Providers whose key is marked paid in Settings → AI (paid Gemini does not train on inputs). */
+  paid?: readonly string[];
 }
 
 /** Tokens spent per local day (`YYYY-MM-DD`), so the cap holds across batches and restarts. */
