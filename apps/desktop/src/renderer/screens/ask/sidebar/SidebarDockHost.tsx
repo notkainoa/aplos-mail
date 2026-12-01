@@ -2,7 +2,7 @@
  * The sidebar agent in the shell's dock slot (S7c): the controller on the engine bridge (`bridge.ts`), Aplos's agent
  * on the model Settings → AI picks for Ask, Today on its tab and the dock width shared with `askStore`.
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { api, useSettings } from '../../../data';
 import { navigate } from '../../../shell';
 import { FALLBACK_SUGGESTIONS } from '../ask.model';
@@ -38,6 +38,13 @@ export function SidebarDockHost({ client, tab, onTab, onClose }: SidebarDockHost
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [client, key],
   );
+  // The palette's Ask row: its question runs once an agent is ready.
+  useEffect(() => {
+    const question = dock.pendingQuestion;
+    if (!question || !agent.get().power) return;
+    askStore.update(s => ({ ...s, pendingQuestion: undefined }));
+    void agent.ask(question);
+  }, [agent, dock.pendingQuestion]);
   return (
     <SidebarAgentHost
       agent={agent}
