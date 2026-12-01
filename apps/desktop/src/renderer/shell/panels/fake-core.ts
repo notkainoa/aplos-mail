@@ -16,7 +16,7 @@ export interface FakeCore extends PanelCore {
   readonly applied: { id: string; action: PanelAction }[];
   readonly opened: string[];
   readonly keysHanded: string[];
-  /** Conversation ids whose next change the engine refuses, with the reason. */
+  /** Conversation ids whose next change the engine refuses once, with the reason. */
   readonly refuse: Map<string, string>;
   emit(changes: RecordChange[]): void;
 }
@@ -86,6 +86,7 @@ export function createFakeCore(records: PanelRecord[]): FakeCore {
       core.applied.push({ id, action });
       const target = 'conversationId' in action ? action.conversationId : action.draftId;
       const reason = core.refuse.get(target);
+      core.refuse.delete(target);
       return reason ? { ok: false, reason } : { ok: true };
     },
     open(conversationId) {
