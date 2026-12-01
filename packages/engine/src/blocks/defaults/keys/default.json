@@ -162,7 +162,8 @@
       "Escape": "onboarding.back"
     },
     "firstSync": {
-      "Escape": "onboarding.openAplos"
+      "Escape": "onboarding.openAplos",
+      "c": "onboarding.change"
     },
     "drill": {
       "j": "drill.next",

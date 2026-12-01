@@ -903,6 +903,10 @@ export interface FirstSyncKeyCallbacks {
   readonly reviewOpen?: () => boolean;
   /** The review's Return: keep the pick, or keep promos hidden. */
   readonly onReviewMain?: () => void;
+  /** True while a kind is on screen in the review, so C can change it. */
+  readonly reviewCanChange?: () => boolean;
+  /** C in the review: the next way to show the kind on screen. */
+  readonly onReviewChange?: () => void;
 }
 
 /**
@@ -920,6 +924,10 @@ export function firstSyncCommands(cb: FirstSyncKeyCallbacks): Record<CommandId, 
     'onboarding.continue': {
       when: () => !cb.notice() && (inReview() || opens()),
       run: () => (inReview() ? cb.onReviewMain?.() : cb.onOpen()),
+    },
+    'onboarding.change': {
+      when: () => !inDrill() && cb.reviewCanChange?.() === true,
+      run: () => cb.onReviewChange?.(),
     },
     'drill.next': { when: inDrill, run: () => cb.onDrill('next') },
     'drill.previous': { when: inDrill, run: () => cb.onDrill('previous') },

@@ -1,5 +1,5 @@
 /** Made-up blocks for the preview and the tests: no real mail, addresses only on .example. */
-import type { BlockVersion, BlocksSnapshot } from '../source';
+import type { BlockComparison, BlockVersion, BlocksSnapshot } from '../source';
 
 /** Nov 30 2026, 4:12 PM in UTC. */
 export const NOW = Date.UTC(2026, 10, 30, 16, 12);
@@ -12,7 +12,7 @@ export const SNAPSHOT: BlocksSnapshot = {
       name: 'needs-you',
       title: 'Needs you',
       origin: 'ours',
-      summary: 'Mail that is waiting on your answer',
+      summary: 'Mail that needs your answer',
       versions: 0,
     },
     {
@@ -142,7 +142,7 @@ export const HISTORY: Readonly<Record<string, readonly BlockVersion[]>> = {
     {
       id: 'needs-1',
       savedAt: NOW - 3 * HOUR,
-      summary: 'Mail that is waiting on your answer, oldest first',
+      summary: 'Mail that needs your answer, oldest first',
     },
   ],
 };
@@ -151,4 +151,36 @@ export const HISTORY: Readonly<Record<string, readonly BlockVersion[]>> = {
 export const WITH_BROKEN: BlocksSnapshot = {
   blocks: SNAPSHOT.blocks.filter(b => !(b.kind === 'rule' && b.name === 'shop-archive')),
   broken: BROKEN,
+};
+
+/** keys/standard.json as you edited it, and as Aplos updated the original. */
+export const COMPARISONS: Readonly<Record<string, BlockComparison>> = {
+  'keys:standard': {
+    mine: [
+      '{',
+      '  "lists": {',
+      '    "mail.done": "E",',
+      '    "mail.later": "H",',
+      '    "mail.reply": "R"',
+      '  },',
+      '  "reader": {',
+      '    "mail.done": "E",',
+      '    "mail.next": "J"',
+      '  }',
+      '}',
+    ].join('\n'),
+    ours: [
+      '{',
+      '  "lists": {',
+      '    "mail.done": "E",',
+      '    "mail.later": "H",',
+      '    "mail.pin": "P",',
+      '    "mail.reply": "R"',
+      '  },',
+      '  "reader": {',
+      '    "mail.next": "J"',
+      '  }',
+      '}',
+    ].join('\n'),
+  },
 };

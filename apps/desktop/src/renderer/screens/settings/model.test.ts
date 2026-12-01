@@ -417,7 +417,7 @@ describe('patches, nav, copy', () => {
     assert.deepEqual([...UNDO_SEND_SECONDS], [0, 5, 8, 10, 20, 30]);
   });
 
-  test('eight sections in DESIGN order; AI is the speech bubble', () => {
+  test('nine sections in DESIGN order, Blocks before Help; AI is the speech bubble', () => {
     const items = navItems();
     assert.deepEqual(
       items.map(i => i.label),
@@ -429,6 +429,7 @@ describe('patches, nav, copy', () => {
         'Notifications',
         'Accounts',
         'Keyboard',
+        'Blocks',
         'Help & about',
       ],
     );

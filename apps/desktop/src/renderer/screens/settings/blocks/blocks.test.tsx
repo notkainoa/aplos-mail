@@ -7,8 +7,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { BlocksPage, type BlocksPageActions } from './BlocksPage';
 import { createBlocksController, type BlocksController } from './controller';
 import { createFakeBlocksSource, type FakeBlocksSource } from './fake';
-import { applyPending, canReset, filePath, sameRef } from './model';
-import { DEFAULTS, HISTORY, SNAPSHOT, WITH_BROKEN } from './preview/fixtures';
+import { applyPending, canReset, diffLines, filePath, sameRef } from './model';
+import { COMPARISONS, DEFAULTS, HISTORY, SNAPSHOT, WITH_BROKEN } from './preview/fixtures';
 import type { BlockRef, BlocksSnapshot, BlockVersion } from './source';
 
 interface Undo {
@@ -24,7 +24,12 @@ function setup(
   controller: BlocksController;
   undos: Undo[];
 } {
-  const source = createFakeBlocksSource({ snapshot, history, defaults: DEFAULTS });
+  const source = createFakeBlocksSource({
+    snapshot,
+    history,
+    defaults: DEFAULTS,
+    comparisons: COMPARISONS,
+  });
   const undos: Undo[] = [];
   const controller = createBlocksController(source, {
     undoLine: (message, undo) => undos.push({ message, undo }),
@@ -38,6 +43,10 @@ const NOOP: BlocksPageActions = {
   openHistory: () => {},
   closeHistory: () => {},
   restore: () => {},
+  openCompare: () => {},
+  closeCompare: () => {},
+  keepMine: () => {},
+  useNew: () => {},
 };
 
 const html = (controller: BlocksController): string =>
@@ -45,6 +54,7 @@ const html = (controller: BlocksController): string =>
 
 const PEOPLE: BlockRef = { kind: 'section', name: 'people' };
 const SHOP: BlockRef = { kind: 'rule', name: 'shop-archive' };
+const STANDARD: BlockRef = { kind: 'keys', name: 'standard' };
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 describe('Settings → Blocks', () => {
@@ -168,6 +178,82 @@ describe('Settings → Blocks', () => {
     const now = source.current();
     assert.equal(now.blocks.find(b => sameRef(b, PEOPLE))?.origin, 'ours');
     assert.equal(now.broken.find(b => sameRef(b, PEOPLE))?.fallback, 'ours');
+  });
+
+  test('Settings draws the loader’s snapshot at once, before the read answers', () => {
+    const { controller } = setup();
+    assert.match(html(controller), />People</);
+  });
+
+  test('an updated original offers Compare, which shows both files and Keep mine / Use the new one', async () => {
+    const { source, controller } = setup();
+    await controller.load();
+    const page = html(controller);
+    assert.match(page, /Aplos updated the original\. Compare to see what changed\./);
+    assert.match(page, /aria-label="Compare standard"/);
+    await controller.openCompare(STANDARD);
+    const dialog = html(controller);
+    assert.match(dialog, />Keep mine</);
+    assert.match(dialog, />Use the new one</);
+    assert.match(
+      dialog,
+      /data-side="ours"[^>]*><span class="settings-diff__mark">\+<\/span> {4}&quot;mail\.pin&quot;/,
+    );
+    assert.match(
+      dialog,
+      /data-side="mine"[^>]*><span class="settings-diff__mark">−<\/span> {4}&quot;mail\.done&quot;/,
+    );
+    assert.ok(source.calls.includes('compare keys:standard'));
+  });
+
+  test('Keep mine keeps your copy and the notice goes; a refusal puts it back with the reason', async () => {
+    const { source, controller, undos } = setup();
+    await controller.load();
+    source.refuseNext('The data folder is read-only. Check its permissions, then try again.');
+    await controller.keepMine(STANDARD);
+    assert.equal(controller.getState().compare, null);
+    assert.match(html(controller), /data folder is read-only/);
+    assert.match(html(controller), /aria-label="Compare standard"/);
+    await controller.keepMine(STANDARD);
+    const kept = source.current().blocks.find(b => sameRef(b, STANDARD));
+    assert.equal(kept?.origin, 'edited');
+    assert.equal(kept?.originalUpdated, false);
+    assert.doesNotMatch(html(controller), /Aplos updated the original/);
+    assert.equal(undos.length, 0, 'nothing changed on disk, so there is nothing to undo');
+  });
+
+  test('Use the new one takes our original, with Undo putting your copy back', async () => {
+    const { source, controller, undos } = setup();
+    await controller.load();
+    await controller.openCompare(STANDARD);
+    await controller.useNew(STANDARD);
+    assert.equal(controller.getState().compare, null);
+    assert.equal(source.current().blocks.find(b => sameRef(b, STANDARD))?.origin, 'ours');
+    assert.equal(undos[0]?.message, 'standard is back to the default');
+    undos[0]!.undo();
+    await flush();
+    assert.equal(source.current().blocks.find(b => sameRef(b, STANDARD))?.origin, 'edited');
+  });
+
+  test('a compare that cannot be read says so and offers Retry', async () => {
+    const { source, controller } = setup();
+    await controller.load();
+    source.failNextRead();
+    await controller.openCompare(STANDARD);
+    assert.equal(
+      controller.getState().compare?.error,
+      'Couldn’t read the two files to compare. Nothing changed.',
+    );
+    assert.match(html(controller), />Try again</);
+  });
+
+  test('diffLines: shared lines once, then each side in file order', () => {
+    assert.deepEqual(diffLines('a\nb\nc', 'a\nc\nd'), [
+      { side: 'both', text: 'a' },
+      { side: 'mine', text: 'b' },
+      { side: 'both', text: 'c' },
+      { side: 'ours', text: 'd' },
+    ]);
   });
 
   test('a failed read says Home keeps working and offers Retry', async () => {
