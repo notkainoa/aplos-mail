@@ -72,7 +72,8 @@ export const JOB_SECTION: Readonly<Record<Job, string>> = {
 
 const PERSON_WHY = 'Plain facts: a person wrote it.';
 const AUTOMATED_SENDER =
-  /^((no|donot)repl(y|ies)|mailerdaemon|postmaster|bounces?|notifications?)$/;
+  /^((no|donot)repl(y|ies).*|mailerdaemon|postmaster|bounces?|notifications?)$/;
+const BULK_PRECEDENCE = /^(bulk|list|junk)$/;
 const BULK_CATEGORIES = [
   'category.promotions',
   'category.social',
@@ -85,8 +86,16 @@ export function fromPerson({ message }: LaneInput) {
   const local = (message.from?.address.split('@')[0] ?? '').normalize('NFKC').toLowerCase();
   if (!local) return false;
   if (message.list.listId?.trim() || message.list.listUnsubscribe) return false;
-  if (AUTOMATED_SENDER.test(local.replace(/[^a-z0-9]/g, ''))) return false;
+  if (automatedHeaders(message.list)) return false;
+  if (AUTOMATED_SENDER.test(local.split('+')[0].replace(/[^a-z0-9]/g, ''))) return false;
   return !message.roles.some(role => BULK_CATEGORIES.includes(role));
+}
+
+/** RFC 3834 Auto-Submitted other than `no`, or a bulk Precedence. */
+function automatedHeaders({ precedence, autoSubmitted }: LaneInput['message']['list']) {
+  const auto = autoSubmitted?.trim().toLowerCase();
+  if (auto && auto !== 'no') return true;
+  return BULK_PRECEDENCE.test(precedence?.trim().toLowerCase() ?? '');
 }
 
 /** Fixed sentences, so the plain-facts record carries no email text. */

@@ -288,7 +288,13 @@ test('a person is decided from the facts: list headers, an automated address or 
   assert.equal(fromPerson(input({ roles: ['inbox', 'important'] })), true);
   assert.equal(fromPerson(input({ list: { listId: '<l.example>' } })), false);
   assert.equal(fromPerson(input({ list: { listUnsubscribe: '<https://x.example/u>' } })), false);
-  for (const address of ['no-reply@x.example', 'DoNotReply@x.example', 'mailer-daemon@x.example'])
+  for (const address of [
+    'no-reply@x.example',
+    'DoNotReply@x.example',
+    'mailer-daemon@x.example',
+    'noreply+bills@x.example',
+    'no-reply-billing@x.example',
+  ])
     assert.equal(fromPerson(input({ from: { address } })), false, address);
   for (const role of [
     'category.promotions',
@@ -297,6 +303,10 @@ test('a person is decided from the facts: list headers, an automated address or 
     'category.forums',
   ] as const)
     assert.equal(fromPerson(input({ roles: [role] })), false, role);
+  assert.equal(fromPerson(input({ list: { autoSubmitted: 'auto-replied' } })), false);
+  assert.equal(fromPerson(input({ list: { autoSubmitted: 'no' } })), true);
+  assert.equal(fromPerson(input({ list: { precedence: 'Bulk' } })), false);
+  assert.equal(fromPerson(input({ from: { address: 'ana+work@mail.example' } })), true);
   assert.equal(fromPerson(input({ from: undefined })), false);
 });
 
