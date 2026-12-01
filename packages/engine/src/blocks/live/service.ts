@@ -20,7 +20,7 @@ import {
   type HistoryEntry,
 } from '../loader';
 import { readVersion } from '../loader/history';
-import { compileBlocks, type CompiledBlocks } from '../resolve';
+import { compileBlocks, type CompiledBlocks, type LoadedBlocks } from '../resolve';
 import { loadedBlocks } from './compiled';
 import { snapshotOf } from './snapshot';
 
@@ -31,8 +31,8 @@ export interface BlocksServiceOptions {
   commands?: CommandRegistry;
   /** After every change, whoever made it. */
   onSnapshot?(snapshot: BlocksSnapshot): void;
-  /** After every change: what Home and the record run on now. */
-  onCompiled?(compiled: CompiledBlocks): void;
+  /** After every change: what Home and the record run on now, and the blocks it was compiled from (the decider reads their kinds). */
+  onCompiled?(compiled: CompiledBlocks, loaded: LoadedBlocks): void;
 }
 
 export interface BlocksService {
@@ -88,7 +88,8 @@ export async function openBlocksService(options: BlocksServiceOptions): Promise<
   const changed = (set: BlockSet) => {
     queue = queue
       .then(async () => {
-        options.onCompiled?.(compileBlocks(loadedBlocks(set)));
+        const loaded = loadedBlocks(set);
+        options.onCompiled?.(compileBlocks(loaded), loaded);
         options.onSnapshot?.(await snapshotOf(loader, set, commands));
       })
       .catch(() => undefined);
