@@ -184,6 +184,27 @@ export const samples: Samples = {
   'Session/get': { args: () => ({}) },
   'Session/changes': { args: async c => ({ since: await c.state() }) },
   'Settings/get': { args: () => ({}) },
+  'Blocks/read': { args: () => ({}), allow: ['unavailable'] },
+  'Blocks/history': {
+    args: () => ({ ref: { kind: 'section', name: 'needsYou' } }),
+    allow: ['unavailable'],
+  },
+  'Blocks/compare': {
+    args: () => ({ ref: { kind: 'section', name: 'needsYou' } }),
+    allow: ['unavailable', 'notFound'],
+  },
+  'Blocks/keepMine': {
+    args: () => ({ ref: { kind: 'section', name: 'needsYou' } }),
+    allow: ['unavailable'],
+  },
+  'Blocks/reset': {
+    args: () => ({ ref: { kind: 'section', name: 'needsYou' } }),
+    allow: ['unavailable'],
+  },
+  'Blocks/restore': {
+    args: () => ({ ref: { kind: 'section', name: 'needsYou' }, versionId: 'none' }),
+    allow: ['unavailable'],
+  },
   'Settings/set': { args: () => ({ opId: opId(), patch: { ui: { density: 'roomy' } } }) },
   'Outbox/pending': { args: () => ({}) },
 

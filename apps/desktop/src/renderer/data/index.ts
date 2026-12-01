@@ -21,6 +21,7 @@
  * checked without a DOM.
  */
 
+import type { BlocksSource } from '../screens/settings/blocks/source';
 import type {
   Account,
   AccountId,
@@ -136,9 +137,16 @@ export interface DataRuntime {
   readonly undoStack: UndoStack;
   readonly useUndoTop: typeof useUndoTop;
   readonly api: DataApi;
+  /** Settings → Blocks over the engine (`./blocks-source.ts`). */
+  readonly blocks?: BlocksSource;
 }
 
 let runtime: DataRuntime | null = null;
+
+/** The connected engine's settings blocks, for Settings → Blocks; undefined until a data layer is connected. */
+export function blocksSource(): BlocksSource | undefined {
+  return runtime?.blocks;
+}
 
 /** Installs the data runtime (`connectDataLayer()` does this), or removes it with null. */
 export function installDataRuntime(next: DataRuntime | null): void {

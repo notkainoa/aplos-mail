@@ -7,6 +7,7 @@ import type { BlockFile } from '../types';
 import { contentHash } from './hash';
 import { blockAt, type BlockRef } from './paths';
 import type { Scan } from './scan';
+import type { CommandRegistry } from '../check/commands';
 import { checkBlockContent } from './content-check';
 import { BAD_NAME } from './lines';
 
@@ -44,8 +45,12 @@ interface Side {
   text: string;
 }
 
-async function load(ref: BlockRef, side: Side): Promise<LoadedBlock | SkippedBlock> {
-  const check = checkBlockContent(ref.kind, side.text);
+async function load(
+  ref: BlockRef,
+  side: Side,
+  commands: CommandRegistry | undefined,
+): Promise<LoadedBlock | SkippedBlock> {
+  const check = checkBlockContent(ref.kind, side.text, commands);
   if (!check.ok) return { ref, path: side.path, source: side.source, reason: check.reason };
   const file = { kind: ref.kind, name: ref.name, block: check.block } as BlockFile;
   const hash = await contentHash(side.text);
@@ -67,6 +72,7 @@ async function resolveOne(
   defaults: Scan,
   editedFrom: ReadonlyMap<string, string>,
   set: BlockSet,
+  commands: CommandRegistry | undefined,
 ) {
   const ref = blockAt(path);
   if (!ref) return;
@@ -78,7 +84,9 @@ async function resolveOne(
   if (defaults.unreadable.has(path))
     set.skipped.push({ ref, path, source: 'default', reason: UNREADABLE });
   const first =
-    mine === undefined ? undefined : await load(ref, { path, source: 'user', text: mine });
+    mine === undefined
+      ? undefined
+      : await load(ref, { path, source: 'user', text: mine }, commands);
   if (first && isLoaded(first)) {
     const base = editedFrom.get(path);
     const oursHash = ours === undefined ? undefined : await contentHash(ours);
@@ -89,7 +97,9 @@ async function resolveOne(
   }
   if (first) set.skipped.push(first);
   const fallback =
-    ours === undefined ? undefined : await load(ref, { path, source: 'default', text: ours });
+    ours === undefined
+      ? undefined
+      : await load(ref, { path, source: 'default', text: ours }, commands);
   if (!fallback) return;
   if (isLoaded(fallback)) set.blocks.push(fallback);
   else set.skipped.push(fallback);
@@ -99,6 +109,7 @@ export async function buildSet(
   user: Scan,
   defaults: Scan,
   editedFrom: ReadonlyMap<string, string>,
+  commands?: CommandRegistry,
 ): Promise<BlockSet> {
   const set: BlockSet = { blocks: [], skipped: [] };
   const paths = new Set([
@@ -107,7 +118,8 @@ export async function buildSet(
     ...defaults.texts.keys(),
     ...defaults.unreadable,
   ]);
-  for (const path of [...paths].sort()) await resolveOne(path, user, defaults, editedFrom, set);
+  for (const path of [...paths].sort())
+    await resolveOne(path, user, defaults, editedFrom, set, commands);
   for (const path of [...user.badNames].sort())
     set.skipped.push({ path, source: 'user', reason: badReason() });
   for (const path of [...defaults.badNames].sort())

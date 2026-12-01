@@ -93,6 +93,8 @@ function frameScope(frame: StampedFrame): Scope | null | undefined {
       return 'read';
     case 'Draft/changed':
       return 'draft';
+    case 'Blocks/changed':
+      return 'read';
     case 'connect':
       return 'admin';
     case 'progress':

@@ -4,6 +4,7 @@
  * `DataRuntime` that `connectDataLayer()` installs behind `./index.ts`.
  */
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { createBlocksSource } from './blocks-source';
 import type {
   AccountId,
   Event,
@@ -416,6 +417,7 @@ export function createHooks(layer: DataLayer): DataRuntime {
     useSetupStatus: () => useSingleton('setup', readSetup),
     useSettings: () => useSingleton('settings', readSettings),
     useConsent: () => useSingleton('consent', readConsent),
+    blocks: createBlocksSource(layer.client),
     useFrames: useFrames as DataRuntime['useFrames'],
     useNow,
     getNow: () => layer.clock.now(),

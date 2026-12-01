@@ -59,5 +59,10 @@ export function badNameLine(folder: string, file: string): string {
   return `Skipped ${folder}${file}: ${BAD_NAME}`;
 }
 
+/** A badly named file someone deleted: it leaves Settings' skipped list. */
+export function badNameGoneLine(path: string): string {
+  return `Removed ${path}.`;
+}
+
 export const BAD_NAME =
   'a block file name uses only letters, digits, - and _ (up to 64, starting with a letter or digit), then .json.';
