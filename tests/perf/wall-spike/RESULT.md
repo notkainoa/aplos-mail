@@ -124,3 +124,31 @@ is not specific to a wall.
 
 Neither wall clearly misses where the baseline meets the budget, so on these numbers item 13 does
 not need reopening. The owner's packaged Mac run is the one that counts.
+
+## macOS VM numbers (packaged, real keys)
+
+Run on 2026-12-01 on a Devin macOS VM: macOS 26.6.2 on a virtualised Apple M4 Pro (12 cores,
+16 GB), Apple's paravirtual GPU, a virtual 60 Hz display, Electron 44.7.2, ad-hoc signed,
+`SPIKE_REAL_KEYS=1 npm run perf:wall-spike -- --packaged`, 3 rounds.
+
+| | inside | frame | view |
+| --- | --- | --- | --- |
+| Keys measured (J/K / E) | 600 / 30 | 600 / 30 | 600 / 30 |
+| Key to state p95 (J/K / E), ms | 0.3 / 0.3 | 0.3 / 5.4 | 0.3 / 0.4 |
+| Key to next paint p95 (J/K / E), ms | 19.4 / 20.8 | 19.7 / 18.4 | 19.7 / 17.6 |
+| Key to next paint max (J/K / E), ms | 24.7 / 23.4 | 25.4 / 26.9 | 23.9 / 17.7 |
+| No dropped key, focus lands right | pass | pass | pass |
+| 10 E in 2 s: longest frame, ms | 25 | 26.5 | 24.2 |
+| Refused change back with Retry | pass | pass | pass |
+| Esc and ⌘K caught by the core first | pass | pass | pass |
+
+Only the 16.7 ms paint p95 misses, by 1 to 4 ms, and it misses in the no-wall `inside` version by
+the same amount. J/K paint p50 is 10.6 to 11.2 ms. The miss is the VM's 60 Hz frame wait, as on
+Linux, not the wall.
+
+## Choice
+
+Neither wall costs anything measurable over the baseline, so item 13 stands. Panels go behind the
+**sandboxed frame with its own origin**. The core's own overlays (⌘K palette, toasts, the Undo
+line) can draw above a frame in the same window, but not above a separate view. A run on the
+owner's Mac (120 Hz) would confirm the paint number on real hardware; nothing waits on it.

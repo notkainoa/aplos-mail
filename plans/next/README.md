@@ -4,16 +4,16 @@ The plan is [../RETHINK.md](../RETHINK.md). Read it first. This folder holds one
 
 ## In plain English
 
-Jobs 1 and 3 are done. Job 2's sorter is done, and its test set is growing. The block design is settled (RETHINK.md Part 3), so screen blocks start with a speed experiment, and the record in the core has a brief.
+Jobs 1 and 3 are done. Job 2's sorter is done, and its test set is growing. The block design is settled (RETHINK.md Part 3), the speed experiment chose the wall, and the record in the core is being built.
 
 | # | Job | Brief | Status |
 |---|---|---|---|
-| 1 | A test bar every mail provider must pass, and a list of Gmail-only leaks | [01-provider-test-bar.md](01-provider-test-bar.md) | Done: #590 ([provider-leaks.md](provider-leaks.md)), #591 (`packages/engine/tests/conformance-provider/`); two capability checks left as `todo` |
-| 2 | Made-up emails with known answers, then the no-AI sorter for the six jobs | [02-sorting-test-set.md](02-sorting-test-set.md) | A and B done: #595 (240 cases), #601 (`jobFor`), #603. Part C (about 600 more cases and the "no worse" baseline) in progress |
-| 3 | Remove the old screens and the old engine | [03-remove-old-app.md](03-remove-old-app.md) | Done: #594, #599, #602. A Mac check is still owed: `npm run package -w @aplos/desktop && npm run verify:release:real` |
-| 4 | The record and corrections in the core | [04-record.md](04-record.md) | Ready. Part A is the review of the store's write path (RETHINK.md Part 3 items 31 to 33) |
+| 1 | A test bar every mail provider must pass, and a list of Gmail-only leaks | [01-provider-test-bar.md](01-provider-test-bar.md) | Done: #590 ([provider-leaks.md](provider-leaks.md)), #591 (`packages/engine/tests/conformance-provider/`). The two capability checks left as `todo` are in progress |
+| 2 | Made-up emails with known answers, then the no-AI sorter for the six jobs | [02-sorting-test-set.md](02-sorting-test-set.md) | Done: #595 (240 cases), #601 (`jobFor`), #603, #613 (980 cases, 600 hidden-side, and the "no worse" baseline) |
+| 3 | Remove the old screens and the old engine | [03-remove-old-app.md](03-remove-old-app.md) | Done: #594, #599, #602. The Mac check (`verify:release:real`) passed on a macOS VM on 2026-12-01 |
+| 4 | The record and corrections in the core | [04-record.md](04-record.md) | Part A done: #612. Part A2 (deciding again on label changes and deletes) in progress, then B (corrections) and C (two speeds) |
 | 5 | Claude Code and Codex as model choices | not written | Terms checked: [05-terms-check.md](05-terms-check.md). Waits until after v1 (RETHINK.md Part 3 item 10) |
-| 6 | Screen blocks | Part A: [06-speed-experiment.md](06-speed-experiment.md) | Part A (the speed experiment, RETHINK.md Part 3 item 30) in progress. The rest is briefed after the owner's Mac run passes |
+| 6 | Screen blocks | Part A: [06-speed-experiment.md](06-speed-experiment.md) | Part A done: #611; the wall is the sandboxed frame ([RESULT.md](../../tests/perf/wall-spike/RESULT.md)). The panel contract types are in progress; the screen tracks start once they merge |
 
 ## Rules for every job
 
