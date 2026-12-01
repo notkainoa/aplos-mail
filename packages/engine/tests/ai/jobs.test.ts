@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { jobFor, type Job } from '../../src/ai/jobs';
 import type { LaneInput } from '../../src/ports';
-import { JOBS, loadJobCases, type JobCase } from './jobs-corpus';
+import { JOBS, loadOriginalCases, type JobCase } from './jobs-corpus';
 
 function fromPerson(c: JobCase) {
   if (c.job === 'newPerson') return true;
@@ -22,7 +22,7 @@ const percent = (right: number, total: number) =>
   total ? `${((100 * right) / total).toFixed(1)}%` : 'n/a';
 
 test('six-job corpus accuracy and safety', () => {
-  const cases = loadJobCases();
+  const cases = loadOriginalCases();
   const rows = cases.map(c => ({ c, result: jobFor(c.input) }));
   console.log('Job       | Easy correct/total | Hard correct/total | Overall correct/total');
   for (const job of [...JOBS, 'overall'] as const) {

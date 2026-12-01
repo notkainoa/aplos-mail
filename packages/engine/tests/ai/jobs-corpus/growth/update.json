@@ -1,0 +1,2293 @@
+[
+  {
+    "id": "growth-update-001",
+    "job": "update",
+    "hard": true,
+    "why": "The school changes the arrival route for the recipient's child's choir concert on a specific date.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+reedharbor@reedharbor.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Side gate for the choir concert on December 6",
+        "date": 1796428800000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "For your child's choir concert on December 6, families must use the side gate. The front entrance will be fenced off for repairs."
+    }
+  },
+  {
+    "id": "growth-update-002",
+    "job": "update",
+    "hard": true,
+    "why": "The school changes the arrival route for the recipient's child's string concert on a specific date.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+ashlantern@ashlantern.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Side gate for the string concert on December 6",
+        "date": 1796428860000,
+        "list": {
+          "listUnsubscribe": "<https://claymeadow.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "For your child's string concert on December 6, families must use the side gate. The front entrance will be fenced off for repairs."
+    }
+  },
+  {
+    "id": "growth-update-003",
+    "job": "update",
+    "hard": true,
+    "why": "The school changes the arrival route for the recipient's child's percussion concert on a specific date.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "carys.aven@tansyroom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Side gate for the percussion concert on December 6",
+        "date": 1796428920000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "For your child's percussion concert on December 6, families must use the side gate. The front entrance will be fenced off for repairs."
+    }
+  },
+  {
+    "id": "growth-update-004",
+    "job": "update",
+    "hard": true,
+    "why": "The class provider changes the room for the recipient's booked drawing lesson.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+claymeadow@claymeadow.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your drawing lesson is in Room Willow",
+        "date": 1796428980000,
+        "list": {
+          "listUnsubscribe": "<https://claymeadow.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your drawing lesson on December 9 is now in Room Willow. The start time is unchanged and signs will be posted at reception."
+    }
+  },
+  {
+    "id": "growth-update-005",
+    "job": "update",
+    "hard": true,
+    "why": "The class provider changes the room for the recipient's booked weaving lesson.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+pebbleloom@pebbleloom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your weaving lesson is in Room Willow",
+        "date": 1796429040000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your weaving lesson on December 9 is now in Room Willow. The start time is unchanged and signs will be posted at reception."
+    }
+  },
+  {
+    "id": "growth-update-006",
+    "job": "update",
+    "hard": true,
+    "why": "The class provider changes the room for the recipient's booked pottery lesson.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "fara.aven@elmparcel.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your pottery lesson is in Room Willow",
+        "date": 1796429100000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your pottery lesson on December 9 is now in Room Willow. The start time is unchanged and signs will be posted at reception."
+    }
+  },
+  {
+    "id": "growth-update-007",
+    "job": "update",
+    "hard": true,
+    "why": "The workshop reports shipment and an arrival estimate for the recipient's lamp shade order.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+mossquay@mossquay.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your lamp shade parcel is on its way",
+        "date": 1796429160000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The parcel containing your lamp shade has left the workshop. Tracking shows arrival on December 10 at the address on your order.",
+      "structured": [
+        {
+          "kind": "delivery"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-008",
+    "job": "update",
+    "hard": true,
+    "why": "The workshop reports shipment and an arrival estimate for the recipient's wooden tray order.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+rillworkshop@rillworkshop.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your wooden tray parcel is on its way",
+        "date": 1796429220000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The parcel containing your wooden tray has left the workshop. Tracking shows arrival on December 10 at the address on your order.",
+      "structured": [
+        {
+          "kind": "delivery"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-009",
+    "job": "update",
+    "hard": true,
+    "why": "The workshop reports shipment and an arrival estimate for the recipient's tea set order.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "ilva.aven@dunepaper.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your tea set parcel is on its way",
+        "date": 1796429280000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://copperthicket.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The parcel containing your tea set has left the workshop. Tracking shows arrival on December 10 at the address on your order.",
+      "structured": [
+        {
+          "kind": "delivery"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-010",
+    "job": "update",
+    "hard": true,
+    "why": "The seller reports a refund for the unavailable canvas bag in the recipient's order.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+willowspindle@willowspindle.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Refund issued for your canvas bag",
+        "date": 1796429340000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "We returned the cost of the unavailable canvas bag to your original payment method. The bank may take three working days to show the refund."
+    }
+  },
+  {
+    "id": "growth-update-011",
+    "job": "update",
+    "hard": true,
+    "why": "The seller reports a refund for the unavailable linen scarf in the recipient's order.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+sedgecourtyard@sedgecourtyard.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Refund issued for your linen scarf",
+        "date": 1796429400000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://copperthicket.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "We returned the cost of the unavailable linen scarf to your original payment method. The bank may take three working days to show the refund."
+    }
+  },
+  {
+    "id": "growth-update-012",
+    "job": "update",
+    "hard": true,
+    "why": "The seller reports a refund for the unavailable wool cap in the recipient's order.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "yara.brindle@brookkiln.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Refund issued for your wool cap",
+        "date": 1796429460000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@fernattic.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "We returned the cost of the unavailable wool cap to your original payment method. The bank may take three working days to show the refund."
+    }
+  },
+  {
+    "id": "growth-update-013",
+    "job": "update",
+    "hard": true,
+    "why": "The provider reports a failed renewal payment for the recipient's locker with an automatic retry planned.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+copperthicket@copperthicket.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your locker renewal payment failed",
+        "date": 1796429520000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://copperthicket.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The renewal payment for your locker failed. Access remains available while we retry automatically tomorrow."
+    }
+  },
+  {
+    "id": "growth-update-014",
+    "job": "update",
+    "hard": true,
+    "why": "The provider reports a failed renewal payment for the recipient's studio with an automatic retry planned.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+aldercup@aldercup.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your studio renewal payment failed",
+        "date": 1796429580000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@fernattic.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The renewal payment for your studio failed. Access remains available while we retry automatically tomorrow."
+    }
+  },
+  {
+    "id": "growth-update-015",
+    "job": "update",
+    "hard": true,
+    "why": "The provider reports a failed renewal payment for the recipient's allotment with an automatic retry planned.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "lyra.aven@rushcabinet.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your allotment renewal payment failed",
+        "date": 1796429640000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The renewal payment for your allotment failed. Access remains available while we retry automatically tomorrow."
+    }
+  },
+  {
+    "id": "growth-update-016",
+    "job": "update",
+    "hard": true,
+    "why": "The account service reports an unusually large furniture shop transaction and an automatic protective hold.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+fernattic@fernattic.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "We paused an unusual furniture shop charge",
+        "date": 1796429700000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@fernattic.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "A purchase at a furniture shop was flagged as unusually large. We paused that transaction automatically and our security team is investigating."
+    }
+  },
+  {
+    "id": "growth-update-017",
+    "job": "update",
+    "hard": true,
+    "why": "The account service reports an unusually large garden shop transaction and an automatic protective hold.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+thistledesk@thistledesk.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "We paused an unusual garden shop charge",
+        "date": 1796429760000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "A purchase at a garden shop was flagged as unusually large. We paused that transaction automatically and our security team is investigating."
+    }
+  },
+  {
+    "id": "growth-update-018",
+    "job": "update",
+    "hard": true,
+    "why": "The account service reports an unusually large craft shop transaction and an automatic protective hold.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "odel.aven@flintgarden.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "We paused an unusual craft shop charge",
+        "date": 1796429820000,
+        "list": {
+          "listUnsubscribe": "<https://ashlantern.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "A purchase at a craft shop was flagged as unusually large. We paused that transaction automatically and our security team is investigating."
+    }
+  },
+  {
+    "id": "growth-update-019",
+    "job": "update",
+    "hard": true,
+    "why": "The venue provides dated check-in information for the recipient's booked museum visit.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+birchcove@birchcove.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Check-in opens December 11 for your museum visit",
+        "date": 1796429880000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Online check-in for your museum visit opens on December 11. Your reservation code and arrival directions are in the attached booking details.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-020",
+    "job": "update",
+    "hard": true,
+    "why": "The venue provides dated check-in information for the recipient's booked observatory visit.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+hazeljetty@hazeljetty.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Check-in opens December 11 for your observatory visit",
+        "date": 1796429940000,
+        "list": {
+          "listUnsubscribe": "<https://ashlantern.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Online check-in for your observatory visit opens on December 11. Your reservation code and arrival directions are in the attached booking details.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-021",
+    "job": "update",
+    "hard": true,
+    "why": "The venue provides dated check-in information for the recipient's booked garden visit.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "riva.aven@ochreporch.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Check-in opens December 11 for your garden visit",
+        "date": 1796430000000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Online check-in for your garden visit opens on December 11. Your reservation code and arrival directions are in the attached booking details.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-022",
+    "job": "update",
+    "hard": true,
+    "why": "The workshop reports completion and collection availability for the recipient's clock repair.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+ashlantern@ashlantern.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your clock repair is ready",
+        "date": 1796430060000,
+        "list": {
+          "listUnsubscribe": "<https://ashlantern.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The clock repair you booked is complete. Collection is available from December 7 at the workshop counter under your repair reference."
+    }
+  },
+  {
+    "id": "growth-update-023",
+    "job": "update",
+    "hard": true,
+    "why": "The workshop reports completion and collection availability for the recipient's radio repair.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+tansyroom@tansyroom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your radio repair is ready",
+        "date": 1796430120000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The radio repair you booked is complete. Collection is available from December 7 at the workshop counter under your repair reference."
+    }
+  },
+  {
+    "id": "growth-update-024",
+    "job": "update",
+    "hard": true,
+    "why": "The workshop reports completion and collection availability for the recipient's lamp repair.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "belen.corven@mallowpress.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your lamp repair is ready",
+        "date": 1796430180000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The lamp repair you booked is complete. Collection is available from December 7 at the workshop counter under your repair reference."
+    }
+  },
+  {
+    "id": "growth-update-025",
+    "job": "update",
+    "hard": true,
+    "why": "The pool cancels the recipient's booked morning swim and reports its refund.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+pebbleloom@pebbleloom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your morning swim on December 8 is cancelled",
+        "date": 1796430240000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your registered morning swim on December 8 cannot run because of maintenance. The session fee has been refunded to your original payment method."
+    }
+  },
+  {
+    "id": "growth-update-026",
+    "job": "update",
+    "hard": true,
+    "why": "The pool cancels the recipient's booked lunchtime swim and reports its refund.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+elmparcel@elmparcel.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your lunchtime swim on December 8 is cancelled",
+        "date": 1796430300000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your registered lunchtime swim on December 8 cannot run because of maintenance. The session fee has been refunded to your original payment method."
+    }
+  },
+  {
+    "id": "growth-update-027",
+    "job": "update",
+    "hard": true,
+    "why": "The pool cancels the recipient's booked evening swim and reports its refund.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "ulla.aven@corkstudio.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your evening swim on December 8 is cancelled",
+        "date": 1796430360000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://sedgecourtyard.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your registered evening swim on December 8 cannot run because of maintenance. The session fee has been refunded to your original payment method."
+    }
+  },
+  {
+    "id": "growth-update-028",
+    "job": "update",
+    "hard": true,
+    "why": "The carrier revises the delivery estimate for the recipient's seed parcel.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+rillworkshop@rillworkshop.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Delivery of your seed parcel is delayed",
+        "date": 1796430420000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your seed parcel is delayed at the sorting depot. The new delivery estimate is December 12 and the tracking page has been updated.",
+      "structured": [
+        {
+          "kind": "delivery"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-029",
+    "job": "update",
+    "hard": true,
+    "why": "The carrier revises the delivery estimate for the recipient's book parcel.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+dunepaper@dunepaper.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Delivery of your book parcel is delayed",
+        "date": 1796430480000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://sedgecourtyard.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your book parcel is delayed at the sorting depot. The new delivery estimate is December 12 and the tracking page has been updated.",
+      "structured": [
+        {
+          "kind": "delivery"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-030",
+    "job": "update",
+    "hard": true,
+    "why": "The carrier revises the delivery estimate for the recipient's fabric parcel.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "xara.aven@brackentable.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Delivery of your fabric parcel is delayed",
+        "date": 1796430540000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@aldercup.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your fabric parcel is delayed at the sorting depot. The new delivery estimate is December 12 and the tracking page has been updated.",
+      "structured": [
+        {
+          "kind": "delivery"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-031",
+    "job": "update",
+    "hard": true,
+    "why": "The account service alerts the recipient to a new tablet sign-in.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+sedgecourtyard@sedgecourtyard.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A new tablet signed in to your account",
+        "date": 1796430600000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://sedgecourtyard.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "A new tablet signed in to your account. The session details and time are recorded in your account's security history."
+    }
+  },
+  {
+    "id": "growth-update-032",
+    "job": "update",
+    "hard": true,
+    "why": "The account service alerts the recipient to a new laptop sign-in.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+brookkiln@brookkiln.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A new laptop signed in to your account",
+        "date": 1796430660000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@aldercup.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "A new laptop signed in to your account. The session details and time are recorded in your account's security history."
+    }
+  },
+  {
+    "id": "growth-update-033",
+    "job": "update",
+    "hard": true,
+    "why": "The account service alerts the recipient to a new phone sign-in.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "adira.brindle@reedharbor.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A new phone signed in to your account",
+        "date": 1796430720000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "A new phone signed in to your account. The session details and time are recorded in your account's security history."
+    }
+  },
+  {
+    "id": "growth-update-034",
+    "job": "update",
+    "hard": true,
+    "why": "The hall changes the door code needed for the recipient's booked meeting.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+aldercup@aldercup.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "New door code for your meeting",
+        "date": 1796430780000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@aldercup.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your booked meeting on December 13 uses the new door code in the attachment. The previous code will stop working that morning."
+    }
+  },
+  {
+    "id": "growth-update-035",
+    "job": "update",
+    "hard": true,
+    "why": "The hall changes the door code needed for the recipient's booked rehearsal.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+rushcabinet@rushcabinet.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "New door code for your rehearsal",
+        "date": 1796430840000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your booked rehearsal on December 13 uses the new door code in the attachment. The previous code will stop working that morning."
+    }
+  },
+  {
+    "id": "growth-update-036",
+    "job": "update",
+    "hard": true,
+    "why": "The hall changes the door code needed for the recipient's booked workshop.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "dalia.brindle@claymeadow.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "New door code for your workshop",
+        "date": 1796430900000,
+        "list": {
+          "listUnsubscribe": "<https://hazeljetty.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your booked workshop on December 13 uses the new door code in the attachment. The previous code will stop working that morning."
+    }
+  },
+  {
+    "id": "growth-update-037",
+    "job": "update",
+    "hard": true,
+    "why": "The school changes the pickup location on the recipient's child's birch bus route.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+thistledesk@thistledesk.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The birch school bus stop is moving",
+        "date": 1796430960000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "From December 14 the birch bus route will stop at the library rather than the square. The pickup time for your child's stop stays the same."
+    }
+  },
+  {
+    "id": "growth-update-038",
+    "job": "update",
+    "hard": true,
+    "why": "The school changes the pickup location on the recipient's child's cedar bus route.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+flintgarden@flintgarden.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The cedar school bus stop is moving",
+        "date": 1796431020000,
+        "list": {
+          "listUnsubscribe": "<https://hazeljetty.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "From December 14 the cedar bus route will stop at the library rather than the square. The pickup time for your child's stop stays the same."
+    }
+  },
+  {
+    "id": "growth-update-039",
+    "job": "update",
+    "hard": true,
+    "why": "The school changes the pickup location on the recipient's child's elm bus route.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "galia.brindle@mossquay.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The elm school bus stop is moving",
+        "date": 1796431080000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "From December 14 the elm bus route will stop at the library rather than the square. The pickup time for your child's stop stays the same."
+    }
+  },
+  {
+    "id": "growth-update-040",
+    "job": "update",
+    "hard": true,
+    "why": "The building manager warns of a dated water interruption affecting the recipient's north wing flat.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+hazeljetty@hazeljetty.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Water off in the north wing on December 9",
+        "date": 1796431140000,
+        "list": {
+          "listUnsubscribe": "<https://hazeljetty.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The water supply to your north wing flat will be off from ten to noon on December 9. Maintenance staff will be replacing the basement valve."
+    }
+  },
+  {
+    "id": "growth-update-041",
+    "job": "update",
+    "hard": true,
+    "why": "The building manager warns of a dated water interruption affecting the recipient's east wing flat.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+ochreporch@ochreporch.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Water off in the east wing on December 9",
+        "date": 1796431200000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The water supply to your east wing flat will be off from ten to noon on December 9. Maintenance staff will be replacing the basement valve."
+    }
+  },
+  {
+    "id": "growth-update-042",
+    "job": "update",
+    "hard": true,
+    "why": "The building manager warns of a dated water interruption affecting the recipient's west wing flat.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "jora.brindle@willowspindle.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Water off in the west wing on December 9",
+        "date": 1796431260000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The water supply to your west wing flat will be off from ten to noon on December 9. Maintenance staff will be replacing the basement valve."
+    }
+  },
+  {
+    "id": "growth-update-043",
+    "job": "update",
+    "hard": true,
+    "why": "The accommodation provider confirms the recipient's dated cabin reservation.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+tansyroom@tansyroom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your cabin reservation is confirmed",
+        "date": 1796431320000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your cabin reservation is confirmed for December 16. The arrival instructions and booking reference are attached.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-044",
+    "job": "update",
+    "hard": true,
+    "why": "The accommodation provider confirms the recipient's dated campsite reservation.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+mallowpress@mallowpress.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your campsite reservation is confirmed",
+        "date": 1796431380000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your campsite reservation is confirmed for December 16. The arrival instructions and booking reference are attached.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-045",
+    "job": "update",
+    "hard": true,
+    "why": "The accommodation provider confirms the recipient's dated guest room reservation.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "elva.corven@copperthicket.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your guest room reservation is confirmed",
+        "date": 1796431440000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://dunepaper.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your guest room reservation is confirmed for December 16. The arrival instructions and booking reference are attached.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-046",
+    "job": "update",
+    "hard": true,
+    "why": "The clinic changes the location of the recipient's dental appointment.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+elmparcel@elmparcel.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your dental appointment is now in the annex",
+        "date": 1796431500000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your dental appointment on December 17 has moved to the annex. The time and clinician remain the same; the annex entrance is beside the courtyard.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-047",
+    "job": "update",
+    "hard": true,
+    "why": "The clinic changes the location of the recipient's eye appointment.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+corkstudio@corkstudio.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your eye appointment is now in the annex",
+        "date": 1796431560000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://dunepaper.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your eye appointment on December 17 has moved to the annex. The time and clinician remain the same; the annex entrance is beside the courtyard.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-048",
+    "job": "update",
+    "hard": true,
+    "why": "The clinic changes the location of the recipient's hearing appointment.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "mavi.brindle@fernattic.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your hearing appointment is now in the annex",
+        "date": 1796431620000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@brookkiln.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your hearing appointment on December 17 has moved to the annex. The time and clinician remain the same; the annex entrance is beside the courtyard.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-049",
+    "job": "update",
+    "hard": true,
+    "why": "The seller reports receipt of the recipient's returned stool and progress on the refund.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+dunepaper@dunepaper.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "We received your returned stool",
+        "date": 1796431680000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://dunepaper.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your returned stool arrived at the workshop today. The refund is being processed back to your original payment method."
+    }
+  },
+  {
+    "id": "growth-update-050",
+    "job": "update",
+    "hard": true,
+    "why": "The seller reports receipt of the recipient's returned shelf and progress on the refund.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+brackentable@brackentable.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "We received your returned shelf",
+        "date": 1796431740000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@brookkiln.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your returned shelf arrived at the workshop today. The refund is being processed back to your original payment method."
+    }
+  },
+  {
+    "id": "growth-update-051",
+    "job": "update",
+    "hard": true,
+    "why": "The seller reports receipt of the recipient's returned mirror and progress on the refund.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "pia.brindle@birchcove.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "We received your returned mirror",
+        "date": 1796431800000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your returned mirror arrived at the workshop today. The refund is being processed back to your original payment method."
+    }
+  },
+  {
+    "id": "growth-update-052",
+    "job": "update",
+    "hard": true,
+    "why": "The service provider reports restoration of the recipient's studio connection after an outage.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+brookkiln@brookkiln.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The connection to your studio is restored",
+        "date": 1796431860000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@brookkiln.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The connection serving your studio was restored after the outage. Our monitoring now shows normal service at your address."
+    }
+  },
+  {
+    "id": "growth-update-053",
+    "job": "update",
+    "hard": true,
+    "why": "The service provider reports restoration of the recipient's office connection after an outage.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+reedharbor@reedharbor.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The connection to your office is restored",
+        "date": 1796431920000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The connection serving your office was restored after the outage. Our monitoring now shows normal service at your address."
+    }
+  },
+  {
+    "id": "growth-update-054",
+    "job": "update",
+    "hard": true,
+    "why": "The service provider reports restoration of the recipient's workshop connection after an outage.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "suri.brindle@ashlantern.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The connection to your workshop is restored",
+        "date": 1796431980000,
+        "list": {
+          "listUnsubscribe": "<https://flintgarden.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The connection serving your workshop was restored after the outage. Our monitoring now shows normal service at your address."
+    }
+  },
+  {
+    "id": "growth-update-055",
+    "job": "update",
+    "hard": true,
+    "why": "The school changes the departure point for the recipient's child's river trip.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+rushcabinet@rushcabinet.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Rear entrance for the river trip on December 18",
+        "date": 1796432040000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your child's river trip on December 18 now departs from the rear entrance. Staff will meet the class beside the bicycle racks at the usual time."
+    }
+  },
+  {
+    "id": "growth-update-056",
+    "job": "update",
+    "hard": true,
+    "why": "The school changes the departure point for the recipient's child's forest trip.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+claymeadow@claymeadow.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Rear entrance for the forest trip on December 18",
+        "date": 1796432100000,
+        "list": {
+          "listUnsubscribe": "<https://flintgarden.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your child's forest trip on December 18 now departs from the rear entrance. Staff will meet the class beside the bicycle racks at the usual time."
+    }
+  },
+  {
+    "id": "growth-update-057",
+    "job": "update",
+    "hard": true,
+    "why": "The school changes the departure point for the recipient's child's quarry trip.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "veda.brindle@pebbleloom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Rear entrance for the quarry trip on December 18",
+        "date": 1796432160000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your child's quarry trip on December 18 now departs from the rear entrance. Staff will meet the class beside the bicycle racks at the usual time."
+    }
+  },
+  {
+    "id": "growth-update-058",
+    "job": "update",
+    "hard": true,
+    "why": "The venue cancels the recipient's booked lecture and reports automatic refunds.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices+flintgarden@flintgarden.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your lecture on December 19 is cancelled",
+        "date": 1796432220000,
+        "list": {
+          "listUnsubscribe": "<https://flintgarden.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your booked lecture on December 19 is cancelled because the venue has closed for emergency repairs. Ticket refunds are being sent automatically."
+    }
+  },
+  {
+    "id": "growth-update-059",
+    "job": "update",
+    "hard": true,
+    "why": "The venue cancels the recipient's booked performance and reports automatic refunds.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply+mossquay@mossquay.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your performance on December 19 is cancelled",
+        "date": 1796432280000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your booked performance on December 19 is cancelled because the venue has closed for emergency repairs. Ticket refunds are being sent automatically."
+    }
+  },
+  {
+    "id": "growth-update-060",
+    "job": "update",
+    "hard": true,
+    "why": "The venue cancels the recipient's booked screening and reports automatic refunds.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "hesta.corven@rillworkshop.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your screening on December 19 is cancelled",
+        "date": 1796432340000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your booked screening on December 19 is cancelled because the venue has closed for emergency repairs. Ticket refunds are being sent automatically."
+    }
+  }
+]

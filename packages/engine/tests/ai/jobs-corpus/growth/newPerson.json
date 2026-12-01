@@ -1,0 +1,2122 @@
+[
+  {
+    "id": "growth-newPerson-001",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A previously unknown person offers family sketches relevant to the recipient's specific bean seed-library labels.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "adira.aven@reedharbor.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your bean seed-library labels",
+        "date": 1796428800000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, I saw your seed-library notes at the hall. The bean labels use the same symbols my grandfather drew, and I wondered whether you would like a scan of his sketches."
+    }
+  },
+  {
+    "id": "growth-newPerson-002",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A previously unknown person offers family sketches relevant to the recipient's specific pea seed-library labels.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "belen.aven@ashlantern.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your pea seed-library labels",
+        "date": 1796428860000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@ashlantern.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, I saw your seed-library notes at the hall. The pea labels use the same symbols my grandfather drew, and I wondered whether you would like a scan of his sketches. Here is the scan: https://ashlantern.test/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-003",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A previously unknown person offers family sketches relevant to the recipient's specific squash seed-library labels.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "carys.aven@tansyroom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your squash seed-library labels",
+        "date": 1796428920000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@tansyroom.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, I saw your seed-library notes at the hall. The squash labels use the same symbols my grandfather drew, and I wondered whether you would like a scan of his sketches. Here is the scan: https://tansyroom.example/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-004",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new correspondent asks about a particular bridge on the recipient's published map.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "dalia.aven@claymeadow.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Where did you find the name of that bridge?",
+        "date": 1796428980000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, your footpath map marks an old bridge beside the orchard. I am documenting that exact site and wondered where you found the name; my notebook uses a different one."
+    }
+  },
+  {
+    "id": "growth-newPerson-005",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new correspondent asks about a particular stile on the recipient's published map.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "elva.aven@pebbleloom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Where did you find the name of that stile?",
+        "date": 1796429040000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@pebbleloom.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, your footpath map marks an old stile beside the orchard. I am documenting that exact site and wondered where you found the name; my notebook uses a different one. Here is the scan: https://pebbleloom.example/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-006",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new correspondent asks about a particular well on the recipient's published map.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "fara.aven@elmparcel.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Where did you find the name of that well?",
+        "date": 1796429100000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@elmparcel.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, your footpath map marks an old well beside the orchard. I am documenting that exact site and wondered where you found the name; my notebook uses a different one. Here is the scan: https://elmparcel.test/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-007",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A first-time correspondent offers a manual page for the specific clock in the recipient's repair log.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "galia.aven@mossquay.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A manual page for the clock in your repair log",
+        "date": 1796429160000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello, I read your repair log for the clock. My family has the same unusual model, and I found a manual page that seems to answer the wiring question you mentioned."
+    }
+  },
+  {
+    "id": "growth-newPerson-008",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A first-time correspondent offers a manual page for the specific radio in the recipient's repair log.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "hesta.aven@rillworkshop.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A manual page for the radio in your repair log",
+        "date": 1796429220000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@rillworkshop.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello, I read your repair log for the radio. My family has the same unusual model, and I found a manual page that seems to answer the wiring question you mentioned. Here is the scan: https://rillworkshop.test/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-009",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A first-time correspondent offers a manual page for the specific projector in the recipient's repair log.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "ilva.aven@dunepaper.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A manual page for the projector in your repair log",
+        "date": 1796429280000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@dunepaper.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello, I read your repair log for the projector. My family has the same unusual model, and I found a manual page that seems to answer the wiring question you mentioned. Here is the scan: https://dunepaper.example/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-010",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new person offers a related photograph of the boat in the recipient's archive contribution.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "willa.brindle@willowspindle.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Another view of the boat in your archive photo",
+        "date": 1796429340000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, I recognized the boat in the photograph you donated to the hall archive. My aunt took a second view from the other side, and I thought you might like a scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-011",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new person offers a related photograph of the tram in the recipient's archive contribution.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "xara.brindle@sedgecourtyard.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Another view of the tram in your archive photo",
+        "date": 1796429400000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@sedgecourtyard.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, I recognized the tram in the photograph you donated to the hall archive. My aunt took a second view from the other side, and I thought you might like a scan. Here is the scan: https://sedgecourtyard.example/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-012",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new person offers a related photograph of the wagon in the recipient's archive contribution.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "yara.brindle@brookkiln.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Another view of the wagon in your archive photo",
+        "date": 1796429460000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@brookkiln.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, I recognized the wagon in the photograph you donated to the hall archive. My aunt took a second view from the other side, and I thought you might like a scan. Here is the scan: https://brookkiln.test/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-013",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new contact offers a historical sketch connected to the pear tree in the recipient's drawing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "jora.aven@copperthicket.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The old wall beside your pear tree drawing",
+        "date": 1796429520000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, your published drawing puts the pear tree beside the old wall. I have a sketch of that same wall from before it fell and would be glad to send a copy."
+    }
+  },
+  {
+    "id": "growth-newPerson-014",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new contact offers a historical sketch connected to the plum tree in the recipient's drawing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "kessa.aven@aldercup.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The old wall beside your plum tree drawing",
+        "date": 1796429580000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@aldercup.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, your published drawing puts the plum tree beside the old wall. I have a sketch of that same wall from before it fell and would be glad to send a copy. Here is the scan: https://aldercup.test/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-015",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new contact offers a historical sketch connected to the quince tree in the recipient's drawing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "lyra.aven@rushcabinet.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The old wall beside your quince tree drawing",
+        "date": 1796429640000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@rushcabinet.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, your published drawing puts the quince tree beside the old wall. I have a sketch of that same wall from before it fell and would be glad to send a copy. Here is the scan: https://rushcabinet.example/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-016",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A first-time correspondent wants to compare a particular harbor tune with the recipient's transcription.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "mavi.aven@fernattic.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A different ending to the harbor tune",
+        "date": 1796429700000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello, I found your transcription of the harbor tune in the local archive. I learned a slightly different ending from my neighbor and would love to compare it with yours."
+    }
+  },
+  {
+    "id": "growth-newPerson-017",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A first-time correspondent wants to compare a particular orchard tune with the recipient's transcription.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "neris.aven@thistledesk.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A different ending to the orchard tune",
+        "date": 1796429760000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@thistledesk.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello, I found your transcription of the orchard tune in the local archive. I learned a slightly different ending from my neighbor and would love to compare it with yours. Here is the scan: https://thistledesk.example/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-018",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A first-time correspondent wants to compare a particular mill tune with the recipient's transcription.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "odel.aven@flintgarden.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A different ending to the mill tune",
+        "date": 1796429820000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@flintgarden.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello, I found your transcription of the mill tune in the local archive. I learned a slightly different ending from my neighbor and would love to compare it with yours. Here is the scan: https://flintgarden.test/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-019",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new person offers identification evidence for the walnut shuttle donated by the recipient.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "pia.aven@birchcove.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The walnut shuttle with your donated loom",
+        "date": 1796429880000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, the loom you donated to the makers hall has a walnut shuttle shaped like one I inherited. I can send a photograph of my shuttle's maker's mark if that would help identify yours."
+    }
+  },
+  {
+    "id": "growth-newPerson-020",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new person offers identification evidence for the beech shuttle donated by the recipient.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "quilla.aven@hazeljetty.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The beech shuttle with your donated loom",
+        "date": 1796429940000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@hazeljetty.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, the loom you donated to the makers hall has a beech shuttle shaped like one I inherited. I can send a photograph of my shuttle's maker's mark if that would help identify yours. Here is the scan: https://hazeljetty.test/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-021",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new person offers identification evidence for the ash shuttle donated by the recipient.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "riva.aven@ochreporch.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The ash shuttle with your donated loom",
+        "date": 1796430000000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@ochreporch.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, the loom you donated to the makers hall has a ash shuttle shaped like one I inherited. I can send a photograph of my shuttle's maker's mark if that would help identify yours. Here is the scan: https://ochreporch.example/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-022",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A previously unknown reader sends a personal thank-you about the recipient's folding bench article.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "zella.brindle@ashlantern.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Thank you for the folding bench article",
+        "date": 1796430060000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, I read your account of building the folding bench. The hinge detail solved a problem in my shed, and I wanted to send a photograph of the result and thank you."
+    }
+  },
+  {
+    "id": "growth-newPerson-023",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A previously unknown reader sends a personal thank-you about the recipient's wall rack article.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "adira.corven@tansyroom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Thank you for the wall rack article",
+        "date": 1796430120000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@tansyroom.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, I read your account of building the wall rack. The hinge detail solved a problem in my shed, and I wanted to send a photograph of the result and thank you. Here is the scan: https://tansyroom.example/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-024",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A previously unknown reader sends a personal thank-you about the recipient's tool cabinet article.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "belen.corven@mallowpress.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Thank you for the tool cabinet article",
+        "date": 1796430180000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@mallowpress.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, I read your account of building the tool cabinet. The hinge detail solved a problem in my shed, and I wanted to send a photograph of the result and thank you. Here is the scan: https://mallowpress.test/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-025",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new correspondent offers a specific east gate postcard missing from the recipient's archive.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "suri.aven@pebbleloom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A postcard of the east gate for your archive",
+        "date": 1796430240000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello, I noticed your public archive is missing a view of the east gate. I found one among family postcards and thought you might want a scan for the collection."
+    }
+  },
+  {
+    "id": "growth-newPerson-026",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new correspondent offers a specific west gate postcard missing from the recipient's archive.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "tessa.aven@elmparcel.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A postcard of the west gate for your archive",
+        "date": 1796430300000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@elmparcel.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello, I noticed your public archive is missing a view of the west gate. I found one among family postcards and thought you might want a scan for the collection. Here is the scan: https://elmparcel.test/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-027",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new correspondent offers a specific north gate postcard missing from the recipient's archive.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "ulla.aven@corkstudio.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A postcard of the north gate for your archive",
+        "date": 1796430360000,
+        "list": {
+          "listUnsubscribe": "<https://corkstudio.example/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello, I noticed your public archive is missing a view of the north gate. I found one among family postcards and thought you might want a scan for the collection. Here is the scan: https://corkstudio.example/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-028",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A first-time contact offers help with the particular stone trough inscription the recipient posted.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "veda.aven@rillworkshop.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "I may be able to read the stone trough inscription",
+        "date": 1796430420000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, I saw your public question about the stone trough inscription. My family used the same lettering, and I think I can make out the last two words."
+    }
+  },
+  {
+    "id": "growth-newPerson-029",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A first-time contact offers help with the particular iron bell inscription the recipient posted.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "willa.aven@dunepaper.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "I may be able to read the iron bell inscription",
+        "date": 1796430480000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@dunepaper.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, I saw your public question about the iron bell inscription. My family used the same lettering, and I think I can make out the last two words. Here is the scan: https://dunepaper.example/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-030",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A first-time contact offers help with the particular wooden sign inscription the recipient posted.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "xara.aven@brackentable.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "I may be able to read the wooden sign inscription",
+        "date": 1796430540000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@brackentable.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, I saw your public question about the wooden sign inscription. My family used the same lettering, and I think I can make out the last two words. Here is the scan: https://brackentable.test/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-031",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new maker asks a specific question about a joint in the recipient's basket design.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "yara.aven@sedgecourtyard.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The joint in your basket design",
+        "date": 1796430600000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, your public basket design used a joint I have been trying to learn. Would you mind sharing where you learned that technique? I have attached a sketch of the part I mean."
+    }
+  },
+  {
+    "id": "growth-newPerson-032",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new maker asks a specific question about a joint in the recipient's bowl design.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "zella.aven@brookkiln.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The joint in your bowl design",
+        "date": 1796430660000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@brookkiln.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, your public bowl design used a joint I have been trying to learn. Would you mind sharing where you learned that technique? I have attached a sketch of the part I mean. Here is the scan: https://brookkiln.test/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-033",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new maker asks a specific question about a joint in the recipient's stool design.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "adira.brindle@reedharbor.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The joint in your stool design",
+        "date": 1796430720000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@reedharbor.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, your public stool design used a joint I have been trying to learn. Would you mind sharing where you learned that technique? I have attached a sketch of the part I mean. Here is the scan: https://reedharbor.example/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-034",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new correspondent offers a field observation relevant to the wader in the recipient's sketch.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "belen.brindle@aldercup.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "About the wader in your sketch",
+        "date": 1796430780000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, I think the wader in your public sketch nests beside my allotment. I made a field note showing the wing markings that might help identify it."
+    }
+  },
+  {
+    "id": "growth-newPerson-035",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new correspondent offers a field observation relevant to the finch in the recipient's sketch.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "carys.brindle@rushcabinet.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "About the finch in your sketch",
+        "date": 1796430840000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@rushcabinet.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, I think the finch in your public sketch nests beside my allotment. I made a field note showing the wing markings that might help identify it. Here is the scan: https://rushcabinet.example/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-036",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new correspondent offers a field observation relevant to the warbler in the recipient's sketch.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "dalia.brindle@claymeadow.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "About the warbler in your sketch",
+        "date": 1796430900000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@claymeadow.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, I think the warbler in your public sketch nests beside my allotment. I made a field note showing the wing markings that might help identify it. Here is the scan: https://claymeadow.test/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-037",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A previously unknown researcher offers family evidence about the ferry keeper in the recipient's notes.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "elva.brindle@thistledesk.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A family name in your ferry keeper notes",
+        "date": 1796430960000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello, your public notes mention a ferry keeper with my family surname. I have an old address book with an entry that may help your research and would be glad to scan it."
+    }
+  },
+  {
+    "id": "growth-newPerson-038",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A previously unknown researcher offers family evidence about the mill worker in the recipient's notes.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "fara.brindle@flintgarden.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A family name in your mill worker notes",
+        "date": 1796431020000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@flintgarden.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello, your public notes mention a mill worker with my family surname. I have an old address book with an entry that may help your research and would be glad to scan it. Here is the scan: https://flintgarden.test/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-039",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A previously unknown researcher offers family evidence about the school caretaker in the recipient's notes.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "galia.brindle@mossquay.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A family name in your school caretaker notes",
+        "date": 1796431080000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@mossquay.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello, your public notes mention a school caretaker with my family surname. I have an old address book with an entry that may help your research and would be glad to scan it. Here is the scan: https://mossquay.example/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-040",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new person asks whether a found harbor drawing belongs to the recipient.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "hesta.brindle@hazeljetty.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Could this harbor drawing be yours?",
+        "date": 1796431140000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, I found a signed harbor drawing in a secondhand frame. The signature matches your portfolio, and I wanted to ask whether you recognize it so I can return it."
+    }
+  },
+  {
+    "id": "growth-newPerson-041",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new person asks whether a found market drawing belongs to the recipient.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "ilva.brindle@ochreporch.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Could this market drawing be yours?",
+        "date": 1796431200000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@ochreporch.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, I found a signed market drawing in a secondhand frame. The signature matches your portfolio, and I wanted to ask whether you recognize it so I can return it. Here is the scan: https://ochreporch.example/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-042",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new person asks whether a found station drawing belongs to the recipient.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "jora.brindle@willowspindle.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Could this station drawing be yours?",
+        "date": 1796431260000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@willowspindle.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, I found a signed station drawing in a secondhand frame. The signature matches your portfolio, and I wanted to ask whether you recognize it so I can return it. Here is the scan: https://willowspindle.test/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-043",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A first-time reader offers a specific gardening observation related to the recipient's shady wall plant list.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "carys.corven@tansyroom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "An observation about your shady wall plant list",
+        "date": 1796431320000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, your plant list for the shady wall helped with my garden. One of the plants flowered much later here; would a photograph and the soil notes be useful to you?"
+    }
+  },
+  {
+    "id": "growth-newPerson-044",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A first-time reader offers a specific gardening observation related to the recipient's dry bank plant list.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "dalia.corven@mallowpress.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "An observation about your dry bank plant list",
+        "date": 1796431380000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@mallowpress.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, your plant list for the dry bank helped with my garden. One of the plants flowered much later here; would a photograph and the soil notes be useful to you? Here is the scan: https://mallowpress.test/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-045",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A first-time reader offers a specific gardening observation related to the recipient's wet corner plant list.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "elva.corven@copperthicket.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "An observation about your wet corner plant list",
+        "date": 1796431440000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@copperthicket.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, your plant list for the wet corner helped with my garden. One of the plants flowered much later here; would a photograph and the soil notes be useful to you? Here is the scan: https://copperthicket.example/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-046",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new correspondent offers identification evidence for the jug in the recipient's photograph.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "kessa.brindle@elmparcel.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The stamp on your jug photograph",
+        "date": 1796431500000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, the stamp on your photographed jug matches one in my family's notebook. I can send the page if it would help you identify the maker."
+    }
+  },
+  {
+    "id": "growth-newPerson-047",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new correspondent offers identification evidence for the dish in the recipient's photograph.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "lyra.brindle@corkstudio.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The stamp on your dish photograph",
+        "date": 1796431560000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@corkstudio.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, the stamp on your photographed dish matches one in my family's notebook. I can send the page if it would help you identify the maker. Here is the scan: https://corkstudio.example/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-048",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new correspondent offers identification evidence for the vase in the recipient's photograph.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "mavi.brindle@fernattic.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The stamp on your vase photograph",
+        "date": 1796431620000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@fernattic.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, the stamp on your photographed vase matches one in my family's notebook. I can send the page if it would help you identify the maker. Here is the scan: https://fernattic.test/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-049",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new maker offers relevant construction advice about the recipient's window seat proposal.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "neris.brindle@dunepaper.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A measurement for your window seat plan",
+        "date": 1796431680000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, I read your proposal for the window seat. I built a similar piece for a small hall and have a hinge measurement that might save you some trial and error."
+    }
+  },
+  {
+    "id": "growth-newPerson-050",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new maker offers relevant construction advice about the recipient's map cabinet proposal.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "odel.brindle@brackentable.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A measurement for your map cabinet plan",
+        "date": 1796431740000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@brackentable.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, I read your proposal for the map cabinet. I built a similar piece for a small hall and have a hinge measurement that might save you some trial and error. Here is the scan: https://brackentable.test/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-051",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new maker offers relevant construction advice about the recipient's book trolley proposal.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "pia.brindle@birchcove.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A measurement for your book trolley plan",
+        "date": 1796431800000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@birchcove.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, I read your proposal for the book trolley. I built a similar piece for a small hall and have a hinge measurement that might save you some trial and error. Here is the scan: https://birchcove.example/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-052",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A first-time researcher asks about a specific stone arch described in the recipient's trail diary.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "quilla.brindle@brookkiln.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Where was the stone arch in your diary?",
+        "date": 1796431860000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, your trail diary describes a stone arch I am trying to locate for a family history. Would you mind telling me which path you took to reach it?"
+    }
+  },
+  {
+    "id": "growth-newPerson-053",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A first-time researcher asks about a specific reed bridge described in the recipient's trail diary.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "riva.brindle@reedharbor.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Where was the reed bridge in your diary?",
+        "date": 1796431920000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@reedharbor.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, your trail diary describes a reed bridge I am trying to locate for a family history. Would you mind telling me which path you took to reach it? Here is the scan: https://reedharbor.example/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-054",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A first-time researcher asks about a specific wooden lookout described in the recipient's trail diary.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "suri.brindle@ashlantern.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Where was the wooden lookout in your diary?",
+        "date": 1796431980000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@ashlantern.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mica, your trail diary describes a wooden lookout I am trying to locate for a family history. Would you mind telling me which path you took to reach it? Here is the scan: https://ashlantern.test/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-055",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new contact offers handwriting evidence about the recipe in the recipient's public scan.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "tessa.brindle@rushcabinet.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The handwriting on your scanned recipe",
+        "date": 1796432040000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello, I think the handwriting on your scanned recipe belongs to a relative of mine. I have a dated example with the same unusual capital letters and can send a comparison."
+    }
+  },
+  {
+    "id": "growth-newPerson-056",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new contact offers handwriting evidence about the letter in the recipient's public scan.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "ulla.brindle@claymeadow.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The handwriting on your scanned letter",
+        "date": 1796432100000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@claymeadow.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello, I think the handwriting on your scanned letter belongs to a relative of mine. I have a dated example with the same unusual capital letters and can send a comparison. Here is the scan: https://claymeadow.test/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-057",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A new contact offers handwriting evidence about the postcard in the recipient's public scan.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "veda.brindle@pebbleloom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The handwriting on your scanned postcard",
+        "date": 1796432160000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@pebbleloom.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello, I think the handwriting on your scanned postcard belongs to a relative of mine. I have a dated example with the same unusual capital letters and can send a comparison. Here is the scan: https://pebbleloom.example/click/scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-058",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A previously unknown researcher offers a specific inherited source relevant to the recipient's canal locks research.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "fara.corven@flintgarden.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "An archive that may help your canal locks research",
+        "date": 1796432220000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, your research on canal locks overlaps a small archive I inherited. Its index names the site in your latest post, and I would be happy to share a scan."
+    }
+  },
+  {
+    "id": "growth-newPerson-059",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A previously unknown researcher offers a specific inherited source relevant to the recipient's village pumps research.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "galia.corven@mossquay.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "An archive that may help your village pumps research",
+        "date": 1796432280000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@mossquay.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, your research on village pumps overlaps a small archive I inherited. Its index names the site in your latest post, and I would be happy to share a scan. Here is the scan: https://mossquay.example/click/notes."
+    }
+  },
+  {
+    "id": "growth-newPerson-060",
+    "job": "newPerson",
+    "hard": true,
+    "why": "A previously unknown researcher offers a specific inherited source relevant to the recipient's railway gardens research.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "hesta.corven@rillworkshop.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "An archive that may help your railway gardens research",
+        "date": 1796432340000,
+        "list": {
+          "listUnsubscribe": "<mailto:leave@rillworkshop.test>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mica, your research on railway gardens overlaps a small archive I inherited. Its index names the site in your latest post, and I would be happy to share a scan. Here is the scan: https://rillworkshop.test/click/scan."
+    }
+  }
+]
