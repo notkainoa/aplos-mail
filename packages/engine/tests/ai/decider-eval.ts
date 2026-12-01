@@ -14,7 +14,9 @@ import { JOBS, loadJobCases, type Job, type JobCase } from './jobs-corpus';
  * Runs the decider on Job 2's corpus (980 made-up cases) against Groq and prints misplacement against baseline.json.
  * Not a test and never run in CI: it needs a real key and the network.
  *   GROQ_API_KEY=... node scripts/audit/electron-node.mjs --import tsx packages/engine/tests/ai/decider-eval.ts
- * Optional: DECIDER_EVAL_LIMIT=<n> runs the first n cases of each job.
+ * Optional: DECIDER_EVAL_LIMIT=<n> runs the first n cases of each job; DECIDER_EVAL_BATCH=<n> sets the batch size
+ * (smaller batches fit a free key's tokens-per-minute limit). A failed call falls back to the plain facts, so the
+ * "failed calls" line must be 0 for the numbers to measure the models.
  */
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
@@ -69,6 +71,8 @@ async function groqChat(req: AiChatRequest, key: string): Promise<AiChatTurn> {
       throw new Error(`groq ${response.status}: ${(await response.text()).slice(0, 200)}`);
     }
     const wait = Number(response.headers.get('retry-after') ?? '0');
+    if (wait > 120) throw new Error(`groq ${response.status}: retry after ${wait}s (daily limit?)`);
+    console.error(`groq ${response.status}: waiting ${Math.max(wait, 2 * (attempt + 1))}s`);
     await sleep(Math.max(wait * 1000, 2000 * (attempt + 1)));
   }
   throw new Error('groq: still rate limited');
@@ -130,15 +134,31 @@ async function main() {
   ) as Baseline;
   const cases = selectCases();
   const usage = memoryUsage();
-  const transport = {
-    chat: (req: AiChatRequest) => groqChat(req, key),
-    keySource: () => 'env' as const,
+  let calls = 0;
+  let failed = 0;
+  const chat = async (req: AiChatRequest) => {
+    calls += 1;
+    console.error(`call ${calls}: ${req.model.model}`);
+    try {
+      return await groqChat(req, key);
+    } catch (error) {
+      failed += 1;
+      console.error(`call ${calls} failed: ${String(error).slice(0, 300)}`);
+      throw error;
+    }
   };
-  const config = { ...DEFAULT_DECIDER_CONFIG, dailyCap: { enabled: false, tokens: 0 } };
+  const transport = { chat, keySource: () => 'env' as const };
+  const batchSize = Number(process.env.DECIDER_EVAL_BATCH ?? DEFAULT_DECIDER_CONFIG.batchSize);
+  const config = {
+    ...DEFAULT_DECIDER_CONFIG,
+    batchSize,
+    dailyCap: { enabled: false, tokens: 0 },
+  };
   const started = Date.now();
   const writes = await decideMany(cases.map(item), config, { transport, usage, now: Date.now });
   report(cases, writes, baseline);
   const tokens = usage.spent(localDay(Date.now()));
+  console.log(`Calls: ${calls}, failed calls: ${failed}.`);
   console.log(`Tokens: ${tokens}. Time: ${Math.round((Date.now() - started) / 1000)}s.`);
 }
 
