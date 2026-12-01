@@ -68,7 +68,23 @@ export function CheckPanel({
   stateRef.current = state;
   const opSeq = useRef(0);
   const headingId = useId();
+  const columnRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+
+  const restoreFocusAfterRemoval = useCallback((remainingCount: number) => {
+    if (typeof document === 'undefined') return;
+    const activeEl = document.activeElement;
+    const inPanel = activeEl instanceof HTMLElement && columnRef.current?.contains(activeEl);
+    if (!inPanel) return;
+
+    if (remainingCount > 0) {
+      listRef.current?.focus();
+    } else {
+      queueMicrotask(() => {
+        columnRef.current?.focus();
+      });
+    }
+  }, []);
 
   useEffect(() => {
     if (!initialState) {
@@ -86,6 +102,7 @@ export function CheckPanel({
 
       stateRef.current = result.state;
       setState(result.state);
+      restoreFocusAfterRemoval(result.state.items.length);
 
       const id = result.op.opId;
       const conversationId = result.op.item.record.conversationId;
@@ -108,7 +125,7 @@ export function CheckPanel({
         },
       );
     },
-    [port],
+    [port, restoreFocusAfterRemoval],
   );
 
   const handleRetry = useCallback(
@@ -118,6 +135,7 @@ export function CheckPanel({
 
       stateRef.current = result.state;
       setState(result.state);
+      restoreFocusAfterRemoval(result.state.items.length);
 
       const { opId, correction } = result.op;
       void port.applyCorrection(opId, conversationId, correction).then(
@@ -139,7 +157,7 @@ export function CheckPanel({
         },
       );
     },
-    [port],
+    [port, restoreFocusAfterRemoval],
   );
 
   const handleKeyDown = useCallback(
@@ -205,10 +223,10 @@ export function CheckPanel({
 
   return (
     <div
-      ref={listRef}
+      ref={columnRef}
       className="chk-column"
       data-density={density}
-      tabIndex={0}
+      tabIndex={state.items.length === 0 ? 0 : undefined}
       onKeyDown={handleKeyDown}
       aria-label="Check my work"
     >
@@ -236,8 +254,10 @@ export function CheckPanel({
           </p>
 
           <div
+            ref={listRef}
             className="chk-list"
             role="listbox"
+            tabIndex={0}
             aria-labelledby={headingId}
             aria-activedescendant={activeOptionId}
           >
@@ -259,7 +279,17 @@ export function CheckPanel({
                   data-focused={isFocused ? 'true' : undefined}
                   data-unread={unread ? 'true' : undefined}
                   data-error={error ? 'true' : undefined}
-                  onClick={() => setState(current => setFocusIndex(current, index))}
+                  onClick={event => {
+                    setState(current => {
+                      const next = setFocusIndex(current, index);
+                      stateRef.current = next;
+                      return next;
+                    });
+                    const target = event.target as HTMLElement | null;
+                    if (target?.closest('button, a[href]') === null) {
+                      listRef.current?.focus();
+                    }
+                  }}
                   onDoubleClick={() => port.openConversation(id)}
                 >
                   <div className="chk-row__main">

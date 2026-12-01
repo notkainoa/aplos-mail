@@ -299,7 +299,7 @@ test('SSR renders CheckPanel and BlockPreviewCard across all states with accessi
   }
 
   const checkHtml = renderToStaticMarkup(createElement(CheckPanel, { items, port: checkPort }));
-  assert.match(checkHtml, /role="listbox"/);
+  assert.match(checkHtml, /role="listbox" tabindex="0"[^>]*aria-activedescendant="chk-row-/);
   assert.match(checkHtml, /Check my work/);
   assert.match(checkHtml, /Show on Home/);
   assert.match(checkHtml, /Looks right/);
