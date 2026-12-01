@@ -23,7 +23,8 @@ import { EMPTY_READER, type ReaderState } from '../readerPanelModel';
 
 const params = new URLSearchParams(window.location.search);
 const scheme = params.get('theme') === 'dark' ? 'night' : 'light';
-if (scheme === 'night') document.documentElement.dataset.theme = 'dark';
+const pageTheme = scheme === 'night' ? 'dark' : 'light';
+document.documentElement.dataset.theme = pageTheme;
 const conversationId = conversationOf(window.location.search) ?? 'conv-brief';
 
 const BODY = `<p>Hi there,</p><p>Here are the details we have so far. Reply to this email if anything looks wrong.</p>
@@ -55,7 +56,11 @@ function usePanel() {
     const panel = connectReaderPanel(channel.port2, {
       conversationId,
       onState: setState,
-      onTheme: theme => kit.applyTheme(themeTokensFrom(theme)),
+      onTheme: theme => {
+        kit.applyTheme(themeTokensFrom(theme));
+        // The kit drops data-theme for light; this page is the core too, and its MailFrame reads the attribute.
+        document.documentElement.dataset.theme = pageTheme;
+      },
     });
     setClient(panel);
     return () => {
