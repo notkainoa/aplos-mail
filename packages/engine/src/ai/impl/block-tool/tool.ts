@@ -27,11 +27,16 @@ export interface BlockToolDeps {
   now: () => number;
 }
 
-/** What Undo needs: the file, what this write left there (`null`: removed) and the copy to put back (`null`: none). */
+/**
+ * What Undo needs: the file, what this write left there (`null`: removed), the copy to put back (`null`: none) and
+ * the newest `.history/` copy of the file right after the write. Every later change through this tool to your file
+ * adds a newer copy, so a stale Undo is refused even when the file looks the same again.
+ */
 export interface BlockUndo {
   path: string;
   wrote: string | null;
   restore: string | null;
+  last: string | null;
 }
 
 export type BlockToolResult =
@@ -161,9 +166,22 @@ async function historyPath(deps: BlockToolDeps, path: string): Promise<string> {
   const base = `${HISTORY_FOLDER}${path.slice(0, -BLOCK_EXTENSION.length)}.${stamp}`;
   let candidate = `${base}${BLOCK_EXTENSION}`;
   for (let n = 1; (await deps.files.read(candidate)) !== null; n++) {
-    candidate = `${base}-${n}${BLOCK_EXTENSION}`;
+    candidate = `${base}-${String(n).padStart(4, '0')}${BLOCK_EXTENSION}`;
   }
   return candidate;
+}
+
+/** The newest `.history/` copy of `path`; names sort by stamp, and a same-moment copy's `-n` sorts after it. */
+async function newestHistory(deps: BlockToolDeps, path: string): Promise<string | null> {
+  const slash = path.lastIndexOf('/') + 1;
+  const folder = `${HISTORY_FOLDER}${path.slice(0, slash)}`;
+  const prefix = `${path.slice(slash, -BLOCK_EXTENSION.length)}.`;
+  const stems = (await deps.files.list(folder))
+    .filter(file => file.startsWith(prefix) && file.endsWith(BLOCK_EXTENSION))
+    .map(file => file.slice(0, -BLOCK_EXTENSION.length))
+    .sort();
+  const newest = stems.at(-1);
+  return newest === undefined ? null : `${folder}${newest}${BLOCK_EXTENSION}`;
 }
 
 /** Keeps the current text of `path` in `.history/` and returns where. */
@@ -198,7 +216,7 @@ async function write(call: Call, deps: BlockToolDeps): Promise<BlockToolResult> 
   return {
     ok: true,
     line: writeLine(call, labelOf(call.kind, call.name, call.block)),
-    undo: { path, wrote: text, restore },
+    undo: { path, wrote: text, restore, last: await newestHistory(deps, path) },
   };
 }
 
@@ -218,7 +236,7 @@ async function remove(call: Call, deps: BlockToolDeps): Promise<BlockToolResult>
   const restore = await keep(deps, path, mine);
   await deps.files.remove(path);
   const line = deleteLine(call.kind, labelOf(call.kind, call.name, parseJson(mine)), ours);
-  return { ok: true, line, undo: { path, wrote: null, restore } };
+  return { ok: true, line, undo: { path, wrote: null, restore, last: restore } };
 }
 
 /** Runs one `write_block` call from the model's raw arguments. */
@@ -239,7 +257,8 @@ export async function undoBlockWrite(
   deps: BlockToolDeps,
 ): Promise<BlockUndoResult> {
   const current = await deps.files.read(undo.path);
-  if (current !== undo.wrote) return refuse('The file changed since, so it was not undone.');
+  const stale = current !== undo.wrote || (await newestHistory(deps, undo.path)) !== undo.last;
+  if (stale) return refuse('The file changed since, so it was not undone.');
   const earlier = undo.restore === null ? null : await deps.files.read(undo.restore);
   if (undo.restore !== null && earlier === null)
     return refuse('The earlier version is gone from .history/.');

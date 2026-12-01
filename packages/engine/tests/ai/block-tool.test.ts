@@ -271,3 +271,41 @@ test('the tool offers every settings kind and never panels', () => {
   assert.deepEqual(props.kind.enum, ['section', 'treatment', 'rule', 'theme', 'keys', 'home']);
   assert.deepEqual(props.action.enum, ['create', 'edit', 'delete']);
 });
+
+test('an old Undo is refused after the block was recreated and deleted again', async t => {
+  const r = rig(t);
+  done(await r.run({ action: 'create', kind: 'section', name: 'soccer', block: SOCCER }));
+  const first = done(await r.run({ action: 'delete', kind: 'section', name: 'soccer' }));
+  done(await r.run({ action: 'create', kind: 'section', name: 'soccer', block: SOCCER }));
+  done(await r.run({ action: 'delete', kind: 'section', name: 'soccer' }));
+  const result = await undoBlockWrite(first.undo, r.deps);
+  assert.deepEqual(result, { ok: false, reason: 'The file changed since, so it was not undone.' });
+  assert.equal(r.read(r.mine, 'sections/soccer.json'), null);
+});
+
+test('an old Undo is refused after the same block was written again', async t => {
+  const r = rig(t);
+  const first = done(
+    await r.run({ action: 'create', kind: 'section', name: 'soccer', block: SOCCER }),
+  );
+  done(await r.run({ action: 'delete', kind: 'section', name: 'soccer' }));
+  done(await r.run({ action: 'create', kind: 'section', name: 'soccer', block: SOCCER }));
+  assert.equal((await undoBlockWrite(first.undo, r.deps)).ok, false);
+  assert.notEqual(r.read(r.mine, 'sections/soccer.json'), null);
+});
+
+test('several copies kept in the same moment stay in order', async t => {
+  const r = rig(t);
+  r.deps.now = () => T0;
+  done(await r.run({ action: 'create', kind: 'section', name: 'soccer', block: SOCCER }));
+  for (const title of ['A', 'B', 'C']) {
+    done(
+      await r.run({ action: 'edit', kind: 'section', name: 'soccer', block: { ...SOCCER, title } }),
+    );
+  }
+  const last = done(
+    await r.run({ action: 'edit', kind: 'section', name: 'soccer', block: SOCCER }),
+  );
+  assert.deepEqual(await undoBlockWrite(last.undo, r.deps), { ok: true, line: 'Undone.' });
+  assert.equal(JSON.parse(r.read(r.mine, 'sections/soccer.json') ?? '').title, 'C');
+});
