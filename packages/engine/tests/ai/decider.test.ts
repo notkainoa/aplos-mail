@@ -280,6 +280,15 @@ test('AI off, no key, or a provider that trains on mail falls back to factsRecor
   }
 });
 
+test('a Gemini key marked paid may read mail', async () => {
+  const transport = fakeTransport(() => [sure()]);
+  const gemini = { provider: 'gemini', model: 'g' };
+  const cfg = { ...config, decisions: gemini, thinking: gemini, paid: ['gemini'] } as DeciderConfig;
+  const write = await decide(item({ treatment: brief }), cfg, deps(transport));
+  assert.equal(transport.calls.length, 1);
+  assert.equal(write?.decidedBy, 'decisions');
+});
+
 test('a failed call falls back to the plain facts', async () => {
   const it = item();
   const transport = fakeTransport(() => new Error('down'));
