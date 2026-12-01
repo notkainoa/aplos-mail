@@ -40,6 +40,8 @@ export function SidebarDockHost({ client, tab, onTab, onClose }: SidebarDockHost
     [client, key],
   );
   const state = useSyncExternalStore(agent.subscribe, agent.get);
+  // A replaced or closed conversation stops its run, so nothing it writes lands out of sight.
+  useEffect(() => () => agent.stop(), [agent]);
   // The palette's Ask row: its question waits until an agent is ready and the last answer has finished.
   useEffect(() => {
     const question = dock.pendingQuestion;
