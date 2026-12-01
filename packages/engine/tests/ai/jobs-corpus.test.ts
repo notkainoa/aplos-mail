@@ -358,6 +358,46 @@ function diverseSignals(cases: JobCase[]) {
   );
 }
 
+function senderReuse(cases: JobCase[]) {
+  for (const field of ['name', 'local'] as const) {
+    const domains = new Map<string, Set<string>>();
+    for (const c of cases) {
+      const sender = c.input.message.from;
+      assert.ok(sender, c.id);
+      const [local, domain] = sender.address.toLowerCase().split('@');
+      const value = (field === 'name' ? sender.name : local)?.trim().toLowerCase();
+      if (!value) continue;
+      const used = domains.get(value) ?? new Set<string>();
+      used.add(domain);
+      domains.set(value, used);
+      assert.ok(used.size <= 12, `Sender ${field} reused across more than 12 domains: ${value}`);
+    }
+  }
+}
+
+test('jobs corpus: sender names and local parts are not reused across too many domains', () => {
+  senderReuse(loadOriginalCases());
+  senderReuse(loadJobCases());
+});
+
+test('sender reuse guard counts distinct domains independently for names and local parts', () => {
+  senderReuse([]);
+  const seed = loadOriginalCases()[0];
+  for (const field of ['name', 'local'] as const) {
+    const cases = Array.from({ length: 13 }, (_, index) => {
+      const c = structuredClone(seed);
+      c.input.message.from = {
+        name: field === 'name' ? (index % 2 ? 'Same Name' : 'same name') : `Person ${index}`,
+        address: `${field === 'local' ? (index % 2 ? 'Same' : 'same') : `person${index}`}@sender-${index}.example`,
+      };
+      return c;
+    });
+    senderReuse(cases.slice(0, 12));
+    senderReuse(Array.from({ length: 20 }, () => cases[0]));
+    assert.throws(() => senderReuse(cases), /reused across more than 12 domains/);
+  }
+});
+
 test('jobs corpus: sender domains and role sets cannot stand in for the job', () => {
   diverseSignals(loadJobCases());
 });
