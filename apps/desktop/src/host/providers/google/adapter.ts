@@ -1,33 +1,34 @@
 import { NotImplementedError } from '@aplos/contract/contract-error';
-import type {
-  AdapterAccount,
-  AdapterContext,
-  AttachmentRef,
-  BudgetSpec,
-  CalendarAdapter,
-  CoalescedOp,
-  ConnectContext,
-  ConnectRequest,
-  ConnectResult,
-  DraftSaveResult,
-  DraftUpload,
-  FindSentResult,
-  OpenedThread,
-  OpOutcome,
-  PendingOp,
-  PlanInput,
-  PlannedStep,
-  ProviderAdapter,
-  ProviderFactory,
-  RulesAdapter,
-  SearchResult,
-  SendReceipt,
-  ServerSearch,
-  StepResult,
-  SubmissionPayload,
-  SyncState,
-  ThreadOpenRef,
-  WorkflowChannel,
+import {
+  ProviderError,
+  type AdapterAccount,
+  type AdapterContext,
+  type AttachmentRef,
+  type BudgetSpec,
+  type CalendarAdapter,
+  type CoalescedOp,
+  type ConnectContext,
+  type ConnectRequest,
+  type ConnectResult,
+  type DraftSaveResult,
+  type DraftUpload,
+  type FindSentResult,
+  type OpenedThread,
+  type OpOutcome,
+  type PendingOp,
+  type PlanInput,
+  type PlannedStep,
+  type ProviderAdapter,
+  type ProviderFactory,
+  type RulesAdapter,
+  type SearchResult,
+  type SendReceipt,
+  type ServerSearch,
+  type StepResult,
+  type SubmissionPayload,
+  type SyncState,
+  type ThreadOpenRef,
+  type WorkflowChannel,
 } from '@aplos/engine/ports';
 import type { GoogleConnect } from '../oauth/connect';
 import { fetchAttachment, fetchOriginal, openThread } from './bodies';
@@ -65,6 +66,15 @@ export class NotInThisLaneError extends NotImplementedError {
     this.message = `${method} is built by ${lane}, not in this lane yet`;
   }
 }
+
+const searchOff = (): ProviderError =>
+  new ProviderError({
+    class: 'permanent',
+    provider: 'gmail',
+    method: 'gmail.search',
+    reason: 'capabilityOff',
+    providerMessage: 'Server search is off for this account',
+  });
 
 /**
  * Wiring the workflow channel on (`GoogleProviderOptions.workflow`): the adapter owns the sealed-copy transport
@@ -313,7 +323,9 @@ export class GmailAdapter implements ProviderAdapter {
     return fetchOriginal(this.rt.deps, remoteMessageId, this.paced(ctx), opts);
   }
 
+  /** Refused before any request when the account's `Capabilities.serverSearch` is off. */
   search(query: ServerSearch, ctx: AdapterContext): Promise<SearchResult> {
+    if (ctx.account.capabilities.serverSearch === false) return Promise.reject(searchOff());
     return search(this.rt.deps, query, this.paced(ctx));
   }
 

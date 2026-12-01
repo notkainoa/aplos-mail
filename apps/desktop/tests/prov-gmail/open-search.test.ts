@@ -3,7 +3,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PausedError } from '@aplos/engine/ports';
+import { PausedError, ProviderError } from '@aplos/engine/ports';
 import { gmailLog, rig, type Rig } from './harness';
 
 const SELF_FROM = 'Willa Pennick <willa.pennick@mail.example.test>';
@@ -241,4 +241,18 @@ test('prov-gmail-T37 D2 typing makes zero Google calls; Enter runs one list and 
     reason: 'rateLimitExceeded',
   });
   await assert.rejects(onEnter(query), PausedError);
+});
+
+test('prov-gmail-T37b with Capabilities.serverSearch off search refuses before any request', async () => {
+  const r = await rig({ threads: 5 });
+  const ctx = r.ctx();
+  ctx.account = {
+    ...ctx.account,
+    capabilities: { ...ctx.account.capabilities, serverSearch: false },
+  };
+  await assert.rejects(
+    r.adapter.search!({ text: 'subject:Notes', limit: 25 }, ctx),
+    (e: unknown) => e instanceof ProviderError && e.error.reason === 'capabilityOff',
+  );
+  assert.equal(r.fetches.length, 0, 'zero calls with search off');
 });

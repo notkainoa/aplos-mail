@@ -14,7 +14,8 @@
     "./measure": "./src/measure.ts",
     "./contract-error": "./src/contract-error.ts",
     "./generated/openapi.json": "./generated/openapi.json",
-    "./rules": "./src/rules.ts"
+    "./rules": "./src/rules.ts",
+    "./panels/*": "./src/panels/*.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",

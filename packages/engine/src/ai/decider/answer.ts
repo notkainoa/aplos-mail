@@ -1,0 +1,112 @@
+import type { Job } from '../jobs';
+import type { RecordFact, TopicMatch } from '../record';
+
+/** One conversation's answer from a model, after shape checks; exactness is checked when the record is built. */
+export interface ModelAnswer {
+  job: Job;
+  confidence: number;
+  sure: boolean;
+  kind: string | null;
+  why: string | null;
+  short: string | null;
+  facts: Record<string, string>;
+  topics: TopicMatch[];
+}
+
+const JOBS = new Set<string>(['ask', 'update', 'read', 'newPerson', 'record', 'other']);
+const WHY_LIMIT = 300;
+const SHORT_LIMIT = 400;
+const KIND_LIMIT = 80;
+
+type Loose = Record<string, unknown>;
+
+const isObject = (value: unknown): value is Loose =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function text(value: unknown, limit: number) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed && trimmed.length <= limit ? trimmed : null;
+}
+
+function factsOf(value: unknown) {
+  const facts: Record<string, string> = {};
+  if (!isObject(value)) return facts;
+  for (const [name, fact] of Object.entries(value))
+    if (typeof fact === 'string' && fact.trim()) facts[name] = fact;
+  return facts;
+}
+
+function topicsOf(value: unknown): TopicMatch[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(isObject)
+    .filter(t => typeof t.topic === 'string')
+    .map(t => ({ topic: String(t.topic), sure: t.sure === true }));
+}
+
+function answerOf(raw: Loose): ModelAnswer | undefined {
+  if (typeof raw.job !== 'string' || !JOBS.has(raw.job)) return undefined;
+  const confidence = typeof raw.confidence === 'number' ? raw.confidence : 0;
+  return {
+    job: raw.job as Job,
+    confidence: Math.min(1, Math.max(0, Number.isFinite(confidence) ? confidence : 0)),
+    sure: raw.sure === true,
+    kind: text(raw.kind, KIND_LIMIT),
+    why: text(raw.why, WHY_LIMIT),
+    short: text(raw.short, SHORT_LIMIT),
+    facts: factsOf(raw.facts),
+    topics: topicsOf(raw.topics),
+  };
+}
+
+/** The answers in a model's reply, by email id; anything malformed is left out (and so treated as unsure). */
+export function parseAnswers(content: string): Map<string, ModelAnswer> {
+  const answers = new Map<string, ModelAnswer>();
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content.slice(content.indexOf('{'), content.lastIndexOf('}') + 1));
+  } catch {
+    return answers;
+  }
+  const results = isObject(parsed) && Array.isArray(parsed.results) ? parsed.results : [];
+  for (const raw of results.filter(isObject)) {
+    const answer = answerOf(raw);
+    if (answer && !answers.has(String(raw.id))) answers.set(String(raw.id), answer);
+  }
+  return answers;
+}
+
+/** Each named fact copied exactly from the text, or undefined when any one is missing or not exact. */
+export function exactFacts(
+  named: readonly string[],
+  answer: Pick<ModelAnswer, 'facts'>,
+  source: string,
+): RecordFact[] | undefined {
+  const facts = named.map(name => ({ name, value: answer.facts[name] }));
+  const exact = facts.every(f => typeof f.value === 'string' && source.includes(f.value));
+  return exact ? (facts as RecordFact[]) : undefined;
+}
+
+/** Every number or code in the short version appears in the text as written (Part 1 item 6). */
+export function numbersCopied(short: string, source: string) {
+  const tokens = short.match(/[\w$€£#.,:/-]*\d[\w$€£#.,:/-]*/g) ?? [];
+  return tokens
+    .map(token => token.replace(/^[.,:/-]+|[.,:/-]+$/g, ''))
+    .every(token => wholeToken(token).test(source));
+}
+
+const escape = (token: string) => token.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');
+/** A code part such as `PP-48213` of `PP-48213-77` is not the code: no word character, or joiner then one, may touch it. */
+const wholeToken = (token: string) =>
+  new RegExp(`(?<![\\w]|[\\w][$€£#.,:/-])${escape(token)}(?![\\w]|[$€£#.,:/-][\\w])`);
+
+/** Only the topics asked about, each once. */
+export function askedTopics(answer: Pick<ModelAnswer, 'topics'>, asked: readonly string[]) {
+  const seen = new Set<string>();
+  return answer.topics.filter(t => {
+    if (!asked.includes(t.topic) || seen.has(t.topic)) return false;
+    seen.add(t.topic);
+    return true;
+  });
+}
