@@ -1,0 +1,139 @@
+/**
+ * The running block loader as Settings → Blocks and the record use it (RETHINK.md Part 3 items 15 to 22 and 28): a
+ * snapshot to read and one after every change on disk, each version's summary, Reset to default and restore, and the
+ * compiled blocks after every change.
+ */
+import type { BlockComparison, BlocksSnapshot, BlockVersion, BlockWrite } from '@aplos/contract';
+import { blockPath } from '../loader/paths';
+import type { Clock } from '../../ports/time';
+import type { CommandRegistry } from '../check/commands';
+import { previewBlock } from '../check/preview';
+import {
+  BlockFilesError,
+  checkBlockContent,
+  openBlockLoader,
+  type BlockFiles,
+  type BlockRef,
+  type BlockSet,
+  type ChangeLine,
+  type HistoryEntry,
+} from '../loader';
+import { readVersion } from '../loader/history';
+import { compileBlocks, type CompiledBlocks } from '../resolve';
+import { loadedBlocks } from './compiled';
+import { snapshotOf } from './snapshot';
+
+export interface BlocksServiceOptions {
+  user: BlockFiles;
+  defaults: BlockFiles;
+  clock: Pick<Clock, 'now'>;
+  commands?: CommandRegistry;
+  /** After every change, whoever made it. */
+  onSnapshot?(snapshot: BlocksSnapshot): void;
+  /** After every change: what Home and the record run on now. */
+  onCompiled?(compiled: CompiledBlocks): void;
+}
+
+export interface BlocksService {
+  read(): Promise<BlocksSnapshot>;
+  /** Newest first. */
+  history(ref: BlockRef): Promise<BlockVersion[]>;
+  reset(ref: BlockRef): Promise<BlockWrite>;
+  restore(ref: BlockRef, versionId: string): Promise<BlockWrite>;
+  /** Undefined when you have no copy of one of ours by that name. */
+  compare(ref: BlockRef): Promise<BlockComparison | undefined>;
+  keepMine(ref: BlockRef): Promise<BlockWrite>;
+  close(): Promise<void>;
+}
+
+const GONE = 'That earlier version is gone.';
+
+const REFUSALS: Readonly<Record<string, string>> = {
+  path: 'That is not the name of a block file.',
+  readOnly: 'Aplos cannot change that file.',
+  io: 'Aplos could not write the file. Try again.',
+  'there is no default with that name': 'There is no default with that name.',
+  'not an earlier version': GONE,
+  'that earlier version is gone': GONE,
+};
+
+function plainReason(error: unknown): string {
+  const key = error instanceof BlockFilesError ? error.reason : (error as Error)?.message;
+  return REFUSALS[key ?? ''] ?? 'Aplos could not change the file. Try again.';
+}
+
+async function written(change: () => Promise<ChangeLine | undefined>): Promise<BlockWrite> {
+  try {
+    const line = await change();
+    return line?.undo ? { ok: true, kept: line.undo } : { ok: true };
+  } catch (error) {
+    return { ok: false, reason: plainReason(error) };
+  }
+}
+
+function summaryOf(ref: BlockRef, text: string | undefined, commands?: CommandRegistry) {
+  if (text === undefined) return undefined;
+  const check = checkBlockContent(ref.kind, text, commands);
+  if (!check.ok) return undefined;
+  const file = { kind: ref.kind, name: ref.name, block: check.block };
+  return previewBlock(file as Parameters<typeof previewBlock>[0], { commands }).summary;
+}
+
+export async function openBlocksService(options: BlocksServiceOptions): Promise<BlocksService> {
+  const { user, commands } = options;
+  let queue = Promise.resolve();
+  const changed = (set: BlockSet) => {
+    queue = queue
+      .then(async () => {
+        options.onCompiled?.(compileBlocks(loadedBlocks(set)));
+        options.onSnapshot?.(await snapshotOf(loader, set, commands));
+      })
+      .catch(() => undefined);
+  };
+  const loader = await openBlockLoader({
+    user,
+    defaults: options.defaults,
+    clock: options.clock,
+    commands,
+    onChange: (_lines, set) => changed(set),
+  });
+  const versionOf = async (ref: BlockRef, entry: HistoryEntry): Promise<BlockVersion> => {
+    const text = await readVersion(user, entry).catch(() => undefined);
+    const summary = summaryOf(ref, text, commands);
+    return { id: entry.id, savedAt: entry.at, ...(summary ? { summary } : {}) };
+  };
+  return {
+    read: () => snapshotOf(loader, loader.current(), commands),
+    async history(ref) {
+      const entries = await loader.history(ref).catch(() => []);
+      return Promise.all(entries.map(entry => versionOf(ref, entry)));
+    },
+    reset: ref => written(() => loader.reset(ref)),
+    async restore(ref, versionId) {
+      const entries = await loader.history(ref).catch(() => []);
+      if (!entries.some(entry => entry.id === versionId)) return { ok: false, reason: GONE };
+      return written(() => loader.undo(versionId));
+    },
+    async compare(ref) {
+      const path = (() => {
+        try {
+          return blockPath(ref);
+        } catch {
+          return undefined;
+        }
+      })();
+      if (!path) return undefined;
+      const [mine, ours] = await Promise.all([user.read(path), loader.original(ref)]);
+      return mine === undefined || ours === undefined ? undefined : { mine, ours };
+    },
+    keepMine: ref =>
+      written(async () => {
+        await loader.keepMine(ref);
+        return undefined;
+      }),
+    async close() {
+      await loader.close();
+      await queue;
+    },
+  };
+}

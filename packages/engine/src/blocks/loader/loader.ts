@@ -45,6 +45,8 @@ export interface BlockLoader {
   edit(ref: BlockRef): Promise<ChangeLine | undefined>;
   /** "Reset to default": deletes your copy of one of ours. */
   reset(ref: BlockRef): Promise<ChangeLine | undefined>;
+  /** Keeps your copy of one of ours and clears "Aplos updated the original" until ours changes again. */
+  keepMine(ref: BlockRef): Promise<void>;
   /** Puts back the version a history entry kept (the `undo` of a line). Undo is a change too, so it can be undone. */
   undo(id: string): Promise<ChangeLine | undefined>;
   history(ref: BlockRef): Promise<HistoryEntry[]>;
@@ -88,11 +90,12 @@ async function syncEditedFrom(state: State, files: BlockFiles): Promise<void> {
     state.editedFrom.set(path, await contentHash(ours));
     changed = true;
   }
-  if (changed)
-    await files.write(
-      EDITED_FROM_FILE,
-      `${JSON.stringify(Object.fromEntries(state.editedFrom), null, 2)}\n`,
-    );
+  if (changed) await writeEditedFrom(state, files);
+}
+
+function writeEditedFrom(state: State, files: BlockFiles): Promise<void> {
+  const text = `${JSON.stringify(Object.fromEntries(state.editedFrom), null, 2)}\n`;
+  return files.write(EDITED_FROM_FILE, text);
 }
 
 function problemOf(
@@ -272,6 +275,17 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
         if (!state.defaults.texts.has(blockPath(ref)))
           throw new Error('there is no default with that name');
         return apply(ref, undefined);
+      }),
+    keepMine: ref =>
+      serial(async () => {
+        const path = blockPath(ref);
+        const ours = state.defaults.texts.get(path);
+        if (ours === undefined || !state.user.texts.has(path))
+          throw new Error('there is no default with that name');
+        state.editedFrom.set(path, await contentHash(ours));
+        await writeEditedFrom(state, user);
+        await rebuild([]);
+        options.onChange?.([], state.set);
       }),
     undo: id =>
       serial(async () => {

@@ -126,6 +126,13 @@ export function core(fx: Fixture) {
       return { settings: out, receipt };
     },
 
+    // The fixture has no block files: Settings → Blocks is empty and has nothing to write.
+    'Blocks/read': () => ({ blocks: [], broken: [] }),
+    'Blocks/history': () => ({ versions: [] }),
+    'Blocks/compare': () => fail('notFound', 'There is no copy of yours to compare.'),
+    'Blocks/keepMine': () => ({ ok: false, reason: 'There is no default with that name.' }),
+    'Blocks/reset': () => ({ ok: false, reason: 'There is no default with that name.' }),
+    'Blocks/restore': () => ({ ok: false, reason: 'That earlier version is gone.' }),
     'Outbox/pending': () => {
       const subs = fx.store.all('Submission');
       const scheduled = subs.filter(s => s.state === 'queued' || s.state === 'scheduled');

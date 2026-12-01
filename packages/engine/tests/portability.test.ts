@@ -165,11 +165,14 @@ const lazyDirs = [
   join(src, 'ai', 'decider') + sep,
   // eng-host's diagnostics bundle builder loads on first Diagnostics/* call (`import()` in methods/diagnostics.ts).
   join(src, 'diag', 'bundle') + sep,
-  // eng-blocks' settings-block types and folder names have no core caller yet; the loader that reads them comes later.
+  // eng-blocks: the loader, its checks, the resolver and our bundled defaults load on first use (`blocks/module.ts`).
   join(src, 'blocks') + sep,
 ];
+/** Core files inside a lazy dir: eng-blocks' lane module, which only `import()`s the rest of `blocks/`. */
+const coreInLazyDirs = [join(src, 'blocks', 'module.ts')];
 const isLazyFile = (file: string) => {
   const abs = resolve(file);
+  if (coreInLazyDirs.includes(abs)) return false;
   return lazyModules.includes(abs) || lazyDirs.some(dir => abs.startsWith(dir));
 };
 // The budget is for the bundle that ships, so it is measured minified (2026-10-28: 253,443 bytes; unminified the same

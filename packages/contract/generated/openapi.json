@@ -193,6 +193,254 @@
         }
       }
     },
+    "/call/Blocks/read": {
+      "post": {
+        "operationId": "Blocks_read",
+        "summary": "Every settings block in use, and every file Aplos skipped with its plain reason.",
+        "tags": ["blocks"],
+        "x-aplos-kind": "query",
+        "x-aplos-scope": "read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlocksSnapshot"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Blocks/history": {
+      "post": {
+        "operationId": "Blocks_history",
+        "summary": "One block's earlier versions kept in `.history/`, newest first.",
+        "tags": ["blocks"],
+        "x-aplos-kind": "query",
+        "x-aplos-scope": "read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Blocks_history_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Blocks_history_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Blocks/compare": {
+      "post": {
+        "operationId": "Blocks_compare",
+        "summary": "Your copy of one of ours beside our original, each as the file text; `notFound` when either is missing.",
+        "tags": ["blocks"],
+        "x-aplos-kind": "query",
+        "x-aplos-scope": "read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Blocks_compare_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockComparison"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Blocks/keepMine": {
+      "post": {
+        "operationId": "Blocks_keepMine",
+        "summary": "Keeps your copy and stops saying Aplos updated the original, until ours changes again.",
+        "tags": ["blocks"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Blocks_keepMine_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockWrite"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Blocks/reset": {
+      "post": {
+        "operationId": "Blocks_reset",
+        "summary": "Reset to default: deletes your copy of one of ours, keeping it in history.",
+        "tags": ["blocks"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "admin",
+        "x-aplos-audit": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Blocks_reset_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockWrite"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Blocks/restore": {
+      "post": {
+        "operationId": "Blocks_restore",
+        "summary": "Copies an earlier version back over the file, keeping the current one in history.",
+        "tags": ["blocks"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "admin",
+        "x-aplos-audit": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Blocks_restore_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockWrite"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/call/View/watch": {
       "post": {
         "operationId": "View_watch",
@@ -7040,6 +7288,231 @@
         },
         "required": ["blobId"]
       },
+      "BlockComparison": {
+        "type": "object",
+        "properties": {
+          "mine": {
+            "type": "string",
+            "maxLength": 100000
+          },
+          "ours": {
+            "type": "string",
+            "maxLength": 100000
+          }
+        },
+        "required": ["mine", "ours"]
+      },
+      "BlockEntry": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/BlockKind"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "origin": {
+            "type": "string",
+            "enum": ["ours", "yours", "edited"]
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "originalUpdated": {
+            "type": "boolean"
+          },
+          "versions": {
+            "$ref": "#/components/schemas/Count"
+          }
+        },
+        "required": ["kind", "name", "origin", "summary", "versions"]
+      },
+      "BlockFileKind": {
+        "type": "string",
+        "enum": ["section", "treatment", "rule", "theme", "keys", "home"]
+      },
+      "BlockKind": {
+        "type": "string",
+        "enum": ["section", "treatment", "rule", "theme", "keys"]
+      },
+      "BlockRef": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/BlockFileKind"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*$"
+          }
+        },
+        "required": ["kind", "name"]
+      },
+      "Blocks_compare_input": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/BlockRef"
+          }
+        },
+        "required": ["ref"]
+      },
+      "Blocks_history_input": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/BlockRef"
+          }
+        },
+        "required": ["ref"]
+      },
+      "Blocks_history_output": {
+        "type": "object",
+        "properties": {
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockVersion"
+            }
+          }
+        },
+        "required": ["versions"]
+      },
+      "Blocks_keepMine_input": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/BlockRef"
+          }
+        },
+        "required": ["ref"]
+      },
+      "Blocks_reset_input": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/BlockRef"
+          }
+        },
+        "required": ["ref"]
+      },
+      "Blocks_restore_input": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/BlockRef"
+          },
+          "versionId": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          }
+        },
+        "required": ["ref", "versionId"]
+      },
+      "BlocksSnapshot": {
+        "type": "object",
+        "properties": {
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockEntry"
+            }
+          },
+          "broken": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrokenBlock"
+            }
+          }
+        },
+        "required": ["blocks", "broken"]
+      },
+      "BlockVersion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "savedAt": {
+            "$ref": "#/components/schemas/EpochMs"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": ["id", "savedAt"]
+      },
+      "BlockWrite": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": true
+              },
+              "kept": {
+                "type": "string",
+                "maxLength": 500,
+                "pattern": "^[^\\r\\n]*$"
+              }
+            },
+            "required": ["ok"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": false
+              },
+              "reason": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            },
+            "required": ["ok", "reason"]
+          }
+        ]
+      },
+      "BrokenBlock": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/BlockFileKind"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "fallback": {
+            "type": "string",
+            "enum": ["ours", "none"]
+          },
+          "versions": {
+            "$ref": "#/components/schemas/Count"
+          }
+        },
+        "required": ["kind", "name", "reason", "fallback", "versions"]
+      },
       "Bytes": {
         "type": "string",
         "format": "binary"
@@ -9557,6 +10030,27 @@
               }
             },
             "required": ["frame", "dbEpoch", "seq", "draftId", "revision", "conflict"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "frame": {
+                "type": "string",
+                "const": "Blocks/changed"
+              },
+              "dbEpoch": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[^\\r\\n]*$"
+              },
+              "seq": {
+                "$ref": "#/components/schemas/Count"
+              },
+              "snapshot": {
+                "$ref": "#/components/schemas/BlocksSnapshot"
+              }
+            },
+            "required": ["frame", "dbEpoch", "seq", "snapshot"]
           },
           {
             "type": "object",

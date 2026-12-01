@@ -1,0 +1,60 @@
+import * as z from 'zod/mini';
+import { area } from '../registry/define';
+import { Empty, line } from '../schemas/common';
+import {
+  BlockComparison,
+  BlockRef,
+  BlocksSnapshot,
+  BlockVersion,
+  BlockWrite,
+} from '../schemas/blocks';
+
+/** Settings → Blocks (RETHINK.md Part 3 items 15 to 22 and 28). A change on disk arrives as a `Blocks/changed` frame. */
+export const blocks = area('blocks', {
+  'Blocks/read': {
+    summary: 'Every settings block in use, and every file Aplos skipped with its plain reason.',
+    kind: 'query',
+    scope: 'read',
+    input: Empty,
+    output: BlocksSnapshot,
+  },
+  'Blocks/history': {
+    summary: "One block's earlier versions kept in `.history/`, newest first.",
+    kind: 'query',
+    scope: 'read',
+    input: z.object({ ref: BlockRef }),
+    output: z.object({ versions: z.array(BlockVersion) }),
+  },
+  'Blocks/compare': {
+    summary:
+      'Your copy of one of ours beside our original, each as the file text; `notFound` when either is missing.',
+    kind: 'query',
+    scope: 'read',
+    input: z.object({ ref: BlockRef }),
+    output: BlockComparison,
+  },
+  'Blocks/keepMine': {
+    summary:
+      'Keeps your copy and stops saying Aplos updated the original, until ours changes again.',
+    kind: 'command',
+    scope: 'admin',
+    input: z.object({ ref: BlockRef }),
+    output: BlockWrite,
+  },
+  'Blocks/reset': {
+    summary: 'Reset to default: deletes your copy of one of ours, keeping it in history.',
+    kind: 'command',
+    scope: 'admin',
+    audit: true,
+    input: z.object({ ref: BlockRef }),
+    output: BlockWrite,
+  },
+  'Blocks/restore': {
+    summary: 'Copies an earlier version back over the file, keeping the current one in history.',
+    kind: 'command',
+    scope: 'admin',
+    audit: true,
+    input: z.object({ ref: BlockRef, versionId: line(500) }),
+    output: BlockWrite,
+  },
+});

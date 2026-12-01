@@ -1,0 +1,212 @@
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, sep } from 'node:path';
+import test, { type TestContext } from 'node:test';
+import type { BlocksSnapshot, Frame } from '@aplos/contract';
+import { nodeBlockFiles } from '../../../../apps/desktop/src/host/blocks/files';
+import { BUNDLED_DEFAULT_PATHS, bundledDefaults } from '../../src/blocks/live/defaults';
+import { openBlocksService } from '../../src/blocks/live/service';
+import type { CompiledBlocks } from '../../src/blocks/resolve';
+import { framesOf, testEngine } from '../runtime.helpers';
+
+const DEFAULTS = join(import.meta.dirname, '..', '..', 'src', 'blocks', 'defaults');
+const SOCCER = '{ "title": "Soccer", "match": { "sender": "coach@club.example" } }\n';
+
+async function userFolder(t: TestContext) {
+  const root = await mkdtemp(join(tmpdir(), 'aplos-live-blocks-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+async function put(root: string, path: string, text: string) {
+  await mkdir(dirname(join(root, path)), { recursive: true });
+  await writeFile(join(root, path), text);
+}
+
+/** Waits for a watcher-driven result: file events arrive on their own time. */
+async function until<T>(get: () => T | undefined | Promise<T | undefined>, ms = 5_000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await get();
+    if (value !== undefined) return value;
+    if (Date.now() > end) throw new Error('timed out');
+    await new Promise(r => setTimeout(r, 25));
+  }
+}
+
+async function engineOver(t: TestContext, root: string) {
+  const rig = await testEngine({ ports: { blockFiles: { user: nodeBlockFiles(root) } } });
+  t.after(() => rig.cleanup());
+  const session = rig.engine.connect();
+  const call = <T>(method: string, args: unknown) =>
+    session.call(method as never, args as never) as Promise<T>;
+  return { session, call, read: () => call<BlocksSnapshot>('Blocks/read', {}) };
+}
+
+const named = (snapshot: BlocksSnapshot, name: string) =>
+  snapshot.blocks.find(block => block.name === name);
+
+function filesUnder(dir: string): string[] {
+  return readdirSync(dir).flatMap(entry => {
+    const path = join(dir, entry);
+    return statSync(path).isDirectory() ? filesUnder(path) : [relative(DEFAULTS, path)];
+  });
+}
+
+test('the bundled defaults are exactly the files in blocks/defaults', () => {
+  const onDisk = filesUnder(DEFAULTS).map(path => path.split(sep).join('/'));
+  assert.deepEqual([...BUNDLED_DEFAULT_PATHS].sort(), onDisk.sort());
+});
+
+test('Blocks/read lists our defaults, read-only, when your folder is empty', async t => {
+  const { read } = await engineOver(t, await userFolder(t));
+  const snapshot = await read();
+  assert.equal(named(snapshot, 'needsYou')?.origin, 'ours');
+  assert.ok(named(snapshot, 'needsYou')?.summary);
+  assert.deepEqual(snapshot.broken, []);
+  await assert.rejects(bundledDefaults().write('sections/x.json', '{}'), /readOnly/);
+});
+
+test('an external edit reaches subscribe as a Blocks/changed frame', async t => {
+  const root = await userFolder(t);
+  const { session, read } = await engineOver(t, root);
+  const frames: Frame[] = framesOf(session);
+  await read();
+  await put(root, 'sections/Soccer.json', SOCCER);
+  const changed = await until(() =>
+    frames.find(
+      (f): f is Extract<Frame, { frame: 'Blocks/changed' }> =>
+        f.frame === 'Blocks/changed' && named(f.snapshot, 'Soccer') !== undefined,
+    ),
+  );
+  assert.equal(named(changed.snapshot, 'Soccer')?.origin, 'yours');
+  assert.equal(named(changed.snapshot, 'Soccer')?.title, 'Soccer');
+});
+
+test('Reset restores the default and keeps your copy for restore', async t => {
+  const root = await userFolder(t);
+  const { call, read } = await engineOver(t, root);
+  await read();
+  const ours = JSON.parse(await readFile(join(DEFAULTS, 'sections/needsYou.json'), 'utf8'));
+  await put(root, 'sections/needsYou.json', JSON.stringify({ ...ours, title: 'Needs me' }));
+  await until(async () =>
+    named(await read(), 'needsYou')?.origin === 'edited' ? true : undefined,
+  );
+  const ref = { kind: 'section', name: 'needsYou' };
+  const reset = await call<{ ok: boolean; kept?: string }>('Blocks/reset', { ref });
+  assert.equal(reset.ok, true);
+  assert.ok(reset.kept);
+  assert.equal(existsSync(join(root, 'sections/needsYou.json')), false);
+  const after = named(await read(), 'needsYou');
+  assert.equal(after?.origin, 'ours');
+  assert.equal(after?.title, ours.title);
+  const { versions } = await call<{ versions: { id: string; summary?: string }[] }>(
+    'Blocks/history',
+    { ref },
+  );
+  assert.equal(versions[0]?.id, reset.kept);
+  assert.ok(versions[0]?.summary);
+  const restored = await call<{ ok: boolean }>('Blocks/restore', { ref, versionId: reset.kept });
+  assert.equal(restored.ok, true);
+  assert.equal(named(await read(), 'needsYou')?.origin, 'edited');
+});
+
+test('Reset of a block with no default answers a plain reason', async t => {
+  const root = await userFolder(t);
+  await put(root, 'sections/Soccer.json', SOCCER);
+  const { call } = await engineOver(t, root);
+  const ref = { kind: 'section', name: 'Soccer' };
+  assert.deepEqual(await call('Blocks/reset', { ref }), {
+    ok: false,
+    reason: 'There is no default with that name.',
+  });
+  assert.deepEqual(await call('Blocks/restore', { ref, versionId: 'nope' }), {
+    ok: false,
+    reason: 'That earlier version is gone.',
+  });
+});
+
+test('broken files show their reasons and what runs instead, and Home keeps the rest', async t => {
+  const root = await userFolder(t);
+  await put(root, 'sections/needsYou.json', '{ "match": { "job": "ask" ');
+  await put(root, 'sections/Soccer.json', '{ "match": { "colour": "red" } }');
+  await put(root, 'sections/My Soccer.json', SOCCER);
+  const { read } = await engineOver(t, root);
+  const snapshot = await read();
+  const broken = new Map(snapshot.broken.map(b => [b.name, b]));
+  assert.equal(broken.get('needsYou')?.fallback, 'ours');
+  assert.match(broken.get('needsYou')?.reason ?? '', /\S/);
+  assert.equal(broken.get('Soccer')?.fallback, 'none');
+  assert.match(broken.get('Soccer')?.reason ?? '', /colour/);
+  assert.match(broken.get('My Soccer')?.reason ?? '', /\S/);
+  assert.equal(named(snapshot, 'needsYou')?.origin, 'ours');
+  assert.equal(named(snapshot, 'Soccer'), undefined);
+});
+
+test('without a block folder Blocks/* answer unavailable', async t => {
+  const rig = await testEngine();
+  t.after(() => rig.cleanup());
+  await assert.rejects(rig.engine.connect().call('Blocks/read', {}), /not running yet/);
+});
+
+test('every compiled change reaches the record hook', async t => {
+  const root = await userFolder(t);
+  const compiled: CompiledBlocks[] = [];
+  const service = await openBlocksService({
+    user: nodeBlockFiles(root),
+    defaults: bundledDefaults(),
+    clock: { now: () => Date.UTC(2026, 10, 30, 22) },
+    onCompiled: c => compiled.push(c),
+  });
+  t.after(() => service.close());
+  await put(root, 'sections/Soccer.json', SOCCER);
+  const last = await until(() =>
+    compiled.find(
+      c => c.sections.some(s => s.name === 'Soccer') || c.missingFromHome.includes('Soccer'),
+    ),
+  );
+  assert.ok(last.sections.length > 0);
+});
+
+test('compare shows your copy beside our update, and keepMine stops saying it changed', async t => {
+  const root = await userFolder(t);
+  const defaultsRoot = await userFolder(t);
+  const ours = await readFile(join(DEFAULTS, 'sections/needsYou.json'), 'utf8');
+  await put(defaultsRoot, 'sections/needsYou.json', ours);
+  const open = () =>
+    openBlocksService({
+      user: nodeBlockFiles(root),
+      defaults: nodeBlockFiles(defaultsRoot, { readOnly: true }),
+      clock: { now: () => Date.UTC(2026, 10, 30, 22) },
+    });
+  const mine = JSON.stringify({ ...JSON.parse(ours), title: 'Needs me' });
+  const first = await open();
+  await put(root, 'sections/needsYou.json', mine);
+  await until(async () =>
+    named(await first.read(), 'needsYou')?.origin === 'edited' ? true : undefined,
+  );
+  await first.close();
+  const updated = JSON.stringify({ ...JSON.parse(ours), title: 'Needs you now' });
+  await put(defaultsRoot, 'sections/needsYou.json', updated);
+  const service = await open();
+  t.after(() => service.close());
+  const ref = { kind: 'section', name: 'needsYou' } as const;
+  assert.equal(named(await service.read(), 'needsYou')?.originalUpdated, true);
+  assert.deepEqual(await service.compare(ref), { mine, ours: updated });
+  assert.equal(await service.compare({ kind: 'section', name: 'Soccer' }), undefined);
+  assert.deepEqual(await service.keepMine(ref), { ok: true });
+  const kept = named(await service.read(), 'needsYou');
+  assert.equal(kept?.origin, 'edited');
+  assert.ok(!kept?.originalUpdated);
+  assert.equal((await service.keepMine({ kind: 'section', name: 'Soccer' })).ok, false);
+});
+
+test('Blocks/compare answers notFound when you have no copy', async t => {
+  const { call } = await engineOver(t, await userFolder(t));
+  await assert.rejects(
+    call('Blocks/compare', { ref: { kind: 'section', name: 'needsYou' } }),
+    /no copy of yours/,
+  );
+});

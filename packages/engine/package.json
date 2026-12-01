@@ -19,7 +19,8 @@
     "./sync/governor": "./src/sync/governor.ts",
     "./sync/host": "./src/sync/host.ts",
     "./sync/lookup": "./src/sync/lookup.ts",
-    "./ports": "./src/ports.ts"
+    "./ports": "./src/ports.ts",
+    "./blocks/loader": "./src/blocks/loader/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
