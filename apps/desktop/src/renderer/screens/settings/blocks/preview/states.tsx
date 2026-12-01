@@ -57,21 +57,25 @@ export const STATES: Readonly<Record<string, BlocksStateSpec>> = {
 
 export function PreviewBlocks({ spec }: { spec: BlocksStateSpec }) {
   const [toasts, setToasts] = useState<readonly ToastData[]>([]);
+  const [undos] = useState(() => new Map<string, () => void>());
   const [{ controller, source }] = useState(() => {
     const fake = createFakeBlocksSource({ snapshot: spec.snapshot, history: HISTORY, now: NOW });
     const made = createBlocksController(fake, {
-      undoLine: message =>
+      undoLine: (message, undo) => {
+        const id = `undo-${undos.size}`;
+        undos.set(id, undo);
         setToasts(list => [
           ...list,
           {
-            id: `undo-${list.length}`,
+            id,
             kind: 'undone',
             message,
             undoable: true,
             persistent: true,
             actions: [{ id: 'undo', label: 'Undo' }],
           },
-        ]),
+        ]);
+      },
     });
     return { controller: made, source: fake };
   });
@@ -104,7 +108,10 @@ export function PreviewBlocks({ spec }: { spec: BlocksStateSpec }) {
       <BlocksPage state={state} actions={actions} />
       <ToastStack
         toasts={toasts}
-        onAction={() => setToasts([])}
+        onAction={id => {
+          undos.get(id)?.();
+          setToasts(list => list.filter(t => t.id !== id));
+        }}
         onDismiss={id => setToasts(list => list.filter(t => t.id !== id))}
       />
     </>
