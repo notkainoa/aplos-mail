@@ -15,6 +15,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { releaseBuild } from './oauth-config';
 import { isMailDocumentUrl } from '../host/protocol/relay';
+import { isPanelDocumentUrl } from '../host/panels/scheme';
 
 /**
  * Exit code of a release build started with a debugging switch (ADR 40-6); EX_CONFIG in sysexits.h.
@@ -233,6 +234,16 @@ function initiatorURL(event: { initiator?: { url: string } | null }): string | u
     return undefined;
   }
 }
+// A code panel's page (RETHINK Part 3 item 30): only once windows.ts installed the `aplos-panel://` handler, only in a
+// subframe, only exactly `aplos-panel://<name>/index.html`, and only when the app's own page started it.
+let panelFrames = false;
+function allowPanelFrames(): void {
+  panelFrames = true;
+}
+function panelFrameAllowed(event: { url: string; initiator?: { url: string } | null }): boolean {
+  const initiator = initiatorURL(event);
+  return panelFrames && isPanelDocumentUrl(event.url) && !!initiator && trustedURL(initiator);
+}
 function mailFrameAllowed(event: { url: string; initiator?: { url: string } | null }): boolean {
   const initiator = initiatorURL(event);
   return mailFrames && isMailDocumentUrl(event.url) && !!initiator && trustedURL(initiator);
@@ -251,7 +262,8 @@ function guardContents(contents: WebContents) {
   // prevented, so judging main frames here would hide the navigation from windows.ts's will-navigate (the
   // link would vanish instead of opening in the browser); will-navigate above blocks them instead.
   contents.on('will-frame-navigate', event => {
-    if (event.isMainFrame || navigationAllowed(event.url, false) || mailFrameAllowed(event)) return;
+    if (event.isMainFrame || navigationAllowed(event.url, false)) return;
+    if (mailFrameAllowed(event) || panelFrameAllowed(event)) return;
     event.preventDefault();
   });
   contents.on('will-redirect', event => {
@@ -291,6 +303,7 @@ export {
   external,
   installPermissionHandlers,
   allowMailFrames,
+  allowPanelFrames,
   DEBUG_GUARD_EXIT_CODE,
   debugSwitch,
   refuseDebugging,

@@ -14,6 +14,7 @@ import {
   stampWindow,
   type ServeArgs,
 } from '../host/protocol/relay';
+import { PANEL_PRIVILEGES, PANEL_SCHEME } from '../host/panels/scheme';
 
 /**
  * The `aplos-mail://` protocol in main (lane eng-html, html-5; ARCH 10), on the real engine path only. The decisions
@@ -28,10 +29,14 @@ import {
  * `webRequest.*` (a test greps for any other), and installing twice is a no-op.
  */
 
-/** Registers the scheme as `{standard: true, secure: true}` only. Must run before app ready; the real path only. */
+/**
+ * Registers the scheme as `{standard: true, secure: true}` only. Must run before app ready; the real path only.
+ * Electron takes this call once, so the code panels' `aplos-panel` scheme (host/panels/scheme.ts) joins it.
+ */
 export function registerMailScheme(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: MAIL_SCHEME, privileges: { ...MAIL_PRIVILEGES } },
+    { scheme: PANEL_SCHEME, privileges: { ...PANEL_PRIVILEGES } },
   ]);
 }
 

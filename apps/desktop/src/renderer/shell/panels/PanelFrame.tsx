@@ -7,7 +7,7 @@ import { useEffect, useRef, type JSX } from 'react';
 import type { PanelManifest } from '@aplos/contract/panels/manifest';
 import type { PanelGrant } from '@aplos/contract/panels/protocol';
 import { PANEL_PORT_MESSAGE, PANEL_SANDBOX, panelUrl } from './frame';
-import { replayCoreChord, type PanelChordSubscribe } from './keys';
+import { replayCoreChord, type PanelChordSubscribe, bridgeChords } from './keys';
 import { createPanelWall, type DropReason, type PanelCore, type PanelWall } from './wall';
 import './panels.css';
 
@@ -71,7 +71,10 @@ export function PanelFrame(props: PanelFrameProps): JSX.Element | null {
     if (!node) return undefined;
     return connect(node, { ...latest.current, manifest, grant, core });
   }, [manifest, grant, core, src, srcDoc]);
-  useEffect(() => subscribeChords?.(chord => replayCoreChord(chord)), [subscribeChords]);
+  useEffect(() => {
+    const subscribe = subscribeChords === undefined ? bridgeChords() : subscribeChords;
+    return subscribe?.(chord => replayCoreChord(chord));
+  }, [subscribeChords]);
   if (!src && srcDoc === undefined) return null;
   return (
     <div className="panel-host" data-panel={manifest.name}>

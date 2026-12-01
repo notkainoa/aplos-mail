@@ -1,10 +1,10 @@
-import { app, BrowserWindow, nativeTheme } from 'electron';
+import { app, BrowserWindow, nativeTheme, session } from 'electron';
 import { join } from 'node:path';
 import { DraftOwnership } from './desktop-policy';
 import type { Listener } from '../shared/native-bridge';
 
 type Theme = 'light' | 'dark' | 'system';
-import { rendererFile, devURL, trustedURL, external } from './security';
+import { rendererFile, devURL, trustedURL, external, allowPanelFrames } from './security';
 import { handleLink, pendingLinks } from './protocol';
 import { realEngine } from './engine-host';
 import { closing, quitting, finishQuit, failedStart } from './lifecycle';
@@ -33,6 +33,9 @@ import { engineWindowArguments } from '../host/transports/port';
 import { isMailDocumentUrl } from '../host/protocol/relay';
 import { attachSealedFrameRelays } from '../host/protocol/frame-relays';
 import type { FrameLinkSinks } from '../host/protocol/frame-links';
+import { isPanelDocumentUrl } from '../host/panels/scheme';
+import { installPanelProtocol } from '../host/panels/protocol';
+import { attachPanelKeyRelay } from '../host/panels/keys';
 
 const windows = new Set<BrowserWindow>();
 const claims = new DraftOwnership();
@@ -133,7 +136,17 @@ const webPreferences = () => ({
  */
 function mailFrameURL(event: { url: string; initiator?: { url: string } | null }) {
   if (/^about:(blank|srcdoc)$/.test(event.url)) return true;
-  return isMailDocumentUrl(event.url) && !!event.initiator && trustedURL(event.initiator.url);
+  const frameDocument = isMailDocumentUrl(event.url) || isPanelDocumentUrl(event.url);
+  return frameDocument && !!event.initiator && trustedURL(event.initiator.url);
+}
+/** Where code panels live, first wins: the owner's copies in the data folder, then ours beside the app. */
+const panelRoots = () => [
+  join(dataDirOverride ?? app.getPath('userData'), 'panels'),
+  join(__dirname, '..', 'panels'),
+];
+/** The `aplos-panel://` handler, once, before the first window can frame a panel. */
+function installPanels() {
+  if (installPanelProtocol(session.defaultSession, panelRoots)) allowPanelFrames();
 }
 /** The app's own data directory: the oauth-return nonce registry the utility process writes lives under it. */
 const oauthReturnsDir = () => join(dataDirOverride ?? app.getPath('userData'), 'oauth-returns');
@@ -201,6 +214,8 @@ function lockNavigation(win: BrowserWindow) {
   contents.on('will-redirect', (event, url) => {
     if (!trustedURL(url)) event.preventDefault();
   });
+  // A code panel's frame: Esc, Cmd+K and Ctrl+K are the core's, cancelled before the panel sees them.
+  attachPanelKeyRelay(contents);
   // The sealed letter: its listed keys go to the renderer (the frame is out of process), and its links and every
   // window.open go to Compose (mailto), the browser (http, https) or nowhere (javascript:, data:, file:, blob:, tel:...).
   attachSealedFrameRelays(contents, frameLinks);
@@ -221,6 +236,7 @@ function announceShown(win: BrowserWindow) {
   win.webContents.send('aplos:event', { type: 'shown' });
 }
 function createWindow() {
+  installPanels();
   const mac = process.platform === 'darwin';
   // macOS: a transparent window base lets the native sidebar material show through the
   // renderer's transparent sidebar; the content pane paints its own opaque surface.
