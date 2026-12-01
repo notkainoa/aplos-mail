@@ -22,6 +22,9 @@ import { keyPrefsFor } from '../flow';
 import type { FirstSyncSlotProps } from '../OnboardingApp';
 import { FirstSync } from './FirstSync';
 import { DRILL_START, drillPick, drillReduce, type DrillKey, type DrillState } from './drill.model';
+import { KindsReview } from '../kinds/KindsReview';
+import { reviewFocus, reviewMain } from '../kinds/kinds.model';
+import { useKindsReview, type KindsPorts } from '../kinds/useKindsReview';
 import {
   AUTO_OPEN_DELAY_MS,
   buildFirstSyncView,
@@ -48,6 +51,8 @@ const PROVIDER_NAMES: Readonly<Record<string, string>> = {
 export interface FirstSyncContainerProps extends FirstSyncSlotProps {
   /** The onboarding window's registry; the screen attaches its first-sync and drill handlers to it. */
   readonly registry?: Registry;
+  /** The kinds review's panel host and block writer; without them the screen shows progress as before. */
+  readonly kinds?: KindsPorts;
 }
 
 export function FirstSyncContainer({
@@ -58,6 +63,7 @@ export function FirstSyncContainer({
   bindKeys,
   keysSuspended = false,
   registry,
+  kinds,
 }: FirstSyncContainerProps) {
   const status = useSetupStatus();
   const accounts = useAccounts();
@@ -86,14 +92,16 @@ export function FirstSyncContainer({
   // Esc, Return, a button or the clean finish: the window's step machine decides whether to ask for the mail window
   // (once at a time, and again after a failed handoff), so a failed handoff never leaves these keys dead.
   const open = () => onOpen();
+  const review = useKindsReview(kinds, now, open);
+  const reviewing = review.state !== null;
 
   // Aplos opens by itself only on a clean finish, after "Your mail is ready" has shown, and not while the drill is open.
   useEffect(() => {
-    if (!view.autoOpen || drill) return;
+    if (!view.autoOpen || drill || reviewing) return;
     const timer = setTimeout(open, AUTO_OPEN_DELAY_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view.autoOpen, drill !== null]);
+  }, [view.autoOpen, drill !== null, reviewing]);
 
   // One Try again in flight per account [F5].
   const inFlight = useRef(new Set<string>());
@@ -109,7 +117,7 @@ export function FirstSyncContainer({
   const drillKey = (key: DrillKey) => setDrill(d => (d ? drillReduce(d, key) : d));
 
   // Focus (F12): the filled button or Continue anyway on entering, again when the button turns on, the drill's list.
-  const focus = firstSyncFocus(view, drill !== null);
+  const focus = review.state ? reviewFocus(review.state) : firstSyncFocus(view, drill !== null);
   useLayoutEffect(() => {
     bindKeys?.(focus);
   });
@@ -118,8 +126,8 @@ export function FirstSyncContainer({
   const prefs = keyPrefsFor(settings?.ui);
 
   // Keys come through the registry; the handlers read the latest view and drill at key time.
-  const latest = useRef({ view, drill, open, drillKey, prefs, keysSuspended, notice });
-  latest.current = { view, drill, open, drillKey, prefs, keysSuspended, notice };
+  const latest = useRef({ view, drill, open, drillKey, prefs, keysSuspended, notice, review });
+  latest.current = { view, drill, open, drillKey, prefs, keysSuspended, notice, review };
   // Without the window's registry the screen still owns Esc [F8]: it resolves keys through a registry of its
   // own, so a missing wiring can never leave Esc stuck — and the drill's keycaps read the same remaps.
   const own = useMemo(
@@ -140,6 +148,8 @@ export function FirstSyncContainer({
       onOpen: () => latest.current.open(),
       onDrill: key => latest.current.drillKey(key),
       onLeaveDrill: () => setDrill(null),
+      reviewOpen: () => latest.current.review.state !== null,
+      onReviewMain: () => reviewKey(latest.current.review),
     });
     const detach = Object.entries(handlers).map(([id, h]) => target.attach(id, h));
     let unlisten = () => undefined as void;
@@ -179,6 +189,20 @@ export function FirstSyncContainer({
     };
   }, [registry, own]);
 
+  if (review.state)
+    return (
+      <KindsReview
+        state={review.state}
+        failed={review.failed}
+        onKeep={review.keep}
+        onChange={review.change}
+        onMore={review.more}
+        onPromos={review.promos}
+        onRetry={review.retry}
+        {...(notice ? { notice } : {})}
+      />
+    );
+
   return (
     <FirstSync
       view={view}
@@ -196,4 +220,10 @@ export function FirstSyncContainer({
       {...(notice ? { notice } : {})}
     />
   );
+}
+
+function reviewKey(review: ReturnType<typeof useKindsReview>): void {
+  if (!review.state) return;
+  if (reviewMain(review.state) === 'keep') review.keep();
+  else review.promos(false);
 }

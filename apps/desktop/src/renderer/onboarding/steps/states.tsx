@@ -26,6 +26,9 @@ import { buildGroups, type FirstLookState } from '../firstLook/firstLook.model';
 import { fakeRecords } from '../firstLook/fakeHost';
 import { drillPreset, DRILL_START, type DrillState } from '../firstSync/drill.model';
 import { KeysStep } from './Keys';
+import { KindsReview } from '../kinds/KindsReview';
+import { fakeKindRecords } from '../kinds/fakeKinds';
+import { buildKinds, reviewReduce, startReview, type ReviewState } from '../kinds/kinds.model';
 import { Welcome } from './Welcome';
 
 const noop = () => {};
@@ -283,6 +286,27 @@ function keys(drill: DrillState, notice?: string): JSX.Element {
 
 /* ---------- The table ---------- */
 
+function review(...events: Array<'keep' | 'change' | 'more'>): ReviewState {
+  return events.reduce(
+    (state, type) => reviewReduce(state, { type }),
+    startReview(buildKinds(fakeKindRecords(NOW), NOW)),
+  );
+}
+
+function kinds(state: ReviewState, failed = false): JSX.Element {
+  return (
+    <KindsReview
+      state={state}
+      failed={failed}
+      onKeep={noop}
+      onChange={noop}
+      onMore={noop}
+      onPromos={noop}
+      onRetry={noop}
+    />
+  );
+}
+
 export const stepStates: Record<
   string,
   { title: string; render: () => JSX.Element; height?: number }
@@ -373,6 +397,30 @@ export const stepStates: Record<
   'first-look-failed': {
     title: 'First look · the read was refused (Try again)',
     render: () => firstLook({ phase: 'failed' }),
+  },
+  'kinds-first': {
+    title: 'Kinds review · first kind, our pick',
+    render: () => kinds(review()),
+  },
+  'kinds-changed': {
+    title: 'Kinds review · Change picked the next treatment',
+    render: () => kinds(review('change')),
+  },
+  'kinds-fifth': {
+    title: 'Kinds review · fifth of five',
+    render: () => kinds(review('keep', 'keep', 'keep', 'keep')),
+  },
+  'kinds-save-failed': {
+    title: 'Kinds review · a choice could not be saved',
+    render: () => kinds(review('keep'), true),
+  },
+  'kinds-promos': {
+    title: 'Kinds review · promos question, More kinds',
+    render: () => kinds(review('keep', 'keep', 'keep', 'keep', 'keep')),
+  },
+  'kinds-more': {
+    title: 'Kinds review · More kinds, the sixth',
+    render: () => kinds(review('keep', 'keep', 'keep', 'keep', 'keep', 'more')),
   },
   'keys-start': {
     title: 'Keys · J and K move',
