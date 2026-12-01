@@ -1,6 +1,6 @@
-import type { BlocksService } from './live/service';
+import type { BlocksService } from '../blocks/live/service';
 import { contractError } from '../runtime/errors';
-import type { AreaHandlers, MethodContext } from '../methods/types';
+import type { AreaHandlers, MethodContext } from './types';
 
 /** The `blocks` area (Settings → Blocks), served by lane `eng-blocks`' running loader (`blocks/module.ts`). */
 
