@@ -100,7 +100,8 @@ export function copiedFacts(
   source: string,
 ): RecordFact[] {
   return named.flatMap(name => {
-    const value = answer.facts[name]?.trim();
+    const given = Object.hasOwn(answer.facts, name) ? answer.facts[name] : undefined;
+    const value = typeof given === 'string' ? given.trim() : '';
     return value && wholeToken(value).test(source) ? [{ name, value }] : [];
   });
 }

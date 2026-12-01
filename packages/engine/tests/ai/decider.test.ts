@@ -208,6 +208,14 @@ test('a fact cut short of its whole code is not copied, and a bad short version 
   assert.equal(kept?.facts?.length, 3);
 });
 
+test('a fact named like an object property the model left out is just missing', async () => {
+  const transport = fakeTransport(() => [sure()]);
+  const odd = { shape: 'brief' as const, facts: ['constructor', 'carrier'], required: ['carrier'] };
+  const write = await decide(item({ treatment: odd }), config, deps(transport));
+  assert.equal(write?.treatment, 'brief');
+  assert.deepEqual(write?.facts, [{ name: 'carrier', value: 'Pelican Post' }]);
+});
+
 test('a brief shows with an optional fact missing, but never without a required one, and is never hidden', async () => {
   const partial = sure({ facts: { 'arrival date': '3 December', carrier: 'Pelican Post' } });
   const transport = fakeTransport(() => [partial]);
