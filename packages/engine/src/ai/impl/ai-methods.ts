@@ -6,6 +6,7 @@ import { AiCallError } from '../host';
 import { providerRow } from '../providers';
 import { auditWrites } from '../../host/audit';
 import { hexId } from '../../sync/connect-sessions';
+import { requestAiCatchUp } from '../writes';
 import { accountAllowed } from './gate';
 import { enqueue, inputHashOf, jobOf, jobRow, priorityOf, type JobRow } from './jobs';
 import { callMessage } from './runtime';
@@ -142,6 +143,8 @@ async function setKey(args: Input<'Ai/setKey'>, ctx: MethodContext): Promise<Out
     origin: 'local',
     writes: auditWrites(ctx.caller, 'Ai/setKey', args.provider),
   });
+  // Mail the queue skipped for want of a key is sorted now.
+  requestAiCatchUp(ctx.services.store, ctx.services.clock.now());
   return { keySource };
 }
 
