@@ -1,0 +1,391 @@
+/* The Paper kit's stylesheet: what a panel's rows, lists, buttons and key hints look like (DESIGN 6.1-6.3, 6.11).
+   It brings the tokens with it, so a panel frame needs nothing else from the core. Colours are only var(--token):
+   the core's theme message sets them on the panel root (applyTheme), and tokens.css keys night on data-theme. */
+@import url('../generated/tokens.css');
+
+/* ---------- Key hints ---------- */
+.kit-key-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--dim);
+  font: var(--type-small);
+  letter-spacing: var(--track-small);
+}
+.kit-key-hint__label {
+  color: var(--ink-2);
+}
+.kit-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-half);
+}
+.kit-keys__or {
+  padding: 0 var(--space-half);
+  color: var(--dim);
+  font: var(--type-small);
+  letter-spacing: var(--track-small);
+}
+.kit-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: var(--kbd);
+  height: var(--kbd);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-xs);
+  background: var(--keycap);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
+  color: var(--keycap-ink);
+  font: var(--type-caption);
+  letter-spacing: var(--track-caption);
+  white-space: nowrap;
+}
+
+/* ---------- Tooltip ---------- */
+.kit-tip {
+  position: fixed;
+  z-index: var(--z-tooltip);
+  left: var(--tip-x);
+  top: calc(var(--tip-y) + var(--space-1) + var(--space-half));
+  translate: -50% 0;
+  display: flex;
+  max-width: calc(var(--space-10) * 5);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--elev-float);
+  font: var(--type-small);
+  letter-spacing: var(--track-small);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: kit-tip-in var(--dur-reveal-in) var(--ease-out) both;
+}
+.kit-tip[hidden] {
+  display: none;
+}
+.kit-tip[data-instant='true'] {
+  animation: none;
+}
+.kit-tip__line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.kit-tip__label {
+  font-weight: 500;
+}
+@keyframes kit-tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--move-reveal)) scale(var(--scale-reveal));
+  }
+}
+
+/* ---------- Button ---------- */
+.kit-button {
+  position: relative;
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--space-1) + var(--space-half));
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-2);
+  font: var(--type-ui);
+  font-weight: 500;
+  letter-spacing: var(--track-ui);
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+  transition:
+    transform var(--dur-press-up) var(--ease-out),
+    background-color var(--dur-hover) var(--ease-std),
+    color var(--dur-hover) var(--ease-std),
+    box-shadow var(--dur-hover) var(--ease-std);
+}
+.kit-button:active {
+  transform: scale(var(--press-scale));
+  transition-duration: var(--dur-press-down);
+}
+.kit-button:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-gap);
+}
+.kit-button__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kit-button > .kit-keys {
+  flex: none;
+  margin-right: calc(-1 * var(--space-1));
+}
+.kit-button[data-variant='plain']:active,
+.kit-button[data-variant='quiet']:active {
+  background: var(--press);
+}
+.kit-button[data-variant='quiet'] {
+  color: var(--dim);
+  font-weight: 400;
+}
+/* primary: the screen's one accent fill; the top highlight and bottom shade swap on press */
+.kit-button[data-variant='primary'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow:
+    inset 0 1px 0 var(--press-hi),
+    inset 0 -1px 0 var(--press-lo);
+}
+.kit-button[data-variant='primary']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: transparent;
+  pointer-events: none;
+  transition: background-color var(--dur-hover) var(--ease-std);
+}
+.kit-button[data-variant='primary']:active {
+  box-shadow:
+    inset 0 1px 0 var(--press-lo),
+    inset 0 -1px 0 var(--press-hi);
+}
+.kit-button[data-variant='primary'] .kit-kbd {
+  background: color-mix(in srgb, var(--accent-ink) 12%, transparent);
+  box-shadow: inset 0 0 0 var(--hairline) color-mix(in srgb, var(--accent-ink) 32%, transparent);
+  color: var(--accent-ink);
+}
+.kit-button:disabled {
+  color: var(--dim);
+  pointer-events: none;
+}
+.kit-button[data-variant='primary']:disabled {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--dim);
+  box-shadow: none;
+}
+.kit-button[data-variant='primary']:disabled .kit-kbd {
+  background: var(--raised);
+  box-shadow: none;
+  color: var(--dim);
+}
+@media (hover: hover) {
+  .kit-button:is([data-variant='plain'], [data-variant='quiet']):hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+  /* the DESIGN hover strength laid over the accent */
+  .kit-button[data-variant='primary']:hover::after {
+    background: var(--hover);
+  }
+}
+
+/* ---------- Row ---------- */
+.kit-row {
+  box-sizing: border-box;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--sender-w) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  height: var(--row);
+  padding: 0 var(--space-3) 0 var(--space-5);
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--ink-2);
+  font: var(--type-base);
+  letter-spacing: var(--track-base);
+  cursor: default;
+  user-select: none;
+  transition: background-color var(--dur-hover) var(--ease-std);
+}
+.kit-row[data-density='roomy'] {
+  height: var(--row-roomy);
+}
+.kit-row[data-density='compact'] {
+  height: var(--row-compact);
+}
+.kit-row__primary,
+.kit-row__secondary,
+.kit-row__muted,
+.kit-row__reason {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kit-row__primary {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.kit-row__line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--dim);
+}
+/* One calm line: the secondary text at its own width (at most 60 %), then the muted text takes the rest. */
+.kit-row__secondary {
+  flex: 0 1 auto;
+  max-width: 60%;
+  color: var(--ink-2);
+}
+.kit-row__muted {
+  flex: 1 1 0;
+  min-width: 4rem;
+  color: var(--dim);
+}
+.kit-row__meta {
+  color: var(--dim);
+  font: var(--type-small);
+  letter-spacing: var(--track-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Unread reads in weight, not in a dot: 600 primary over a 500 line. */
+.kit-row[data-unread='true'] .kit-row__primary {
+  color: var(--ink);
+  font-weight: 600;
+}
+.kit-row[data-unread='true'] .kit-row__secondary {
+  font-weight: 500;
+}
+.kit-row[data-unread='true'] .kit-row__line {
+  color: var(--ink-2);
+}
+@media (hover: hover) {
+  .kit-row:hover {
+    background-color: var(--puck);
+  }
+  .kit-row__retry:hover {
+    color: var(--ink);
+  }
+}
+/* The keyboard cursor is neutral: --puck plus a 2 px accent bar on the leading edge. In a list the shared cursor
+   layer draws it, so it can slide; a row on its own draws it itself. */
+.kit-row[data-cursor='true']:not([data-in-list]) {
+  background-color: var(--puck);
+}
+.kit-row[data-cursor='true']:not([data-in-list])::before,
+.kit-list__cursor::before {
+  content: '';
+  position: absolute;
+  top: var(--space-3);
+  bottom: var(--space-3);
+  left: var(--space-1);
+  width: var(--select-bar);
+  border-radius: var(--radius-pill);
+  background-color: var(--accent);
+}
+/* A refused write: the stamp tint, the plain reason and Retry in place of the line. */
+.kit-row[data-state='refused'] {
+  background-color: var(--stamp-tint);
+}
+.kit-row[data-state='refused'] .kit-row__primary {
+  color: var(--ink);
+}
+.kit-row__reason {
+  flex: 0 1 auto;
+  color: var(--ink-2);
+}
+.kit-row__retry {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent);
+  font: var(--type-ui);
+  font-weight: 500;
+  letter-spacing: var(--track-ui);
+  cursor: default;
+  transition: color var(--dur-hover) var(--ease-std);
+}
+.kit-row__retry:active {
+  background: var(--press);
+}
+
+/* ---------- List ---------- */
+.kit-list {
+  --kit-row-h: var(--row);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.kit-list[data-density='roomy'] {
+  --kit-row-h: var(--row-roomy);
+}
+.kit-list[data-density='compact'] {
+  --kit-row-h: var(--row-compact);
+}
+.kit-list__label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-5);
+  color: var(--ink);
+  font: var(--type-title);
+  letter-spacing: var(--track-title);
+}
+.kit-list__label[hidden] {
+  display: none;
+}
+.kit-list__count {
+  color: var(--dim);
+  font: var(--type-small);
+  letter-spacing: var(--track-small);
+  font-variant-numeric: tabular-nums;
+}
+.kit-list__viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+.kit-list__viewport:focus-visible .kit-list__cursor {
+  box-shadow: inset 0 0 0 var(--focus-width) var(--accent);
+}
+.kit-list__track {
+  position: relative;
+  height: calc(var(--kit-count) * var(--kit-row-h));
+}
+.kit-list__track > .kit-row {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  transform: translateY(calc(var(--kit-index) * var(--kit-row-h)));
+}
+/* The shared cursor: one layer under the rows that slides on transform alone; a key repeat or a press jumps. */
+.kit-list__cursor {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--kit-row-h);
+  border-radius: var(--radius-md);
+  background-color: var(--puck);
+  pointer-events: none;
+  transform: translateY(calc(var(--kit-index) * var(--kit-row-h)));
+  transition: transform var(--dur-cursor) var(--ease-out);
+}
+.kit-list__cursor[data-rapid='true'] {
+  transition: none;
+}
+.kit-list__cursor[hidden] {
+  display: none;
+}
