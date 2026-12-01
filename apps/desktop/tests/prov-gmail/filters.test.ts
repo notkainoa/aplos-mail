@@ -195,9 +195,14 @@ test('prov-gmail-T74b with Capabilities.filters off every rules call refuses and
   const ctx = r.ctx();
   ctx.account = { ...ctx.account, capabilities: { ...ctx.account.capabilities, filters: false } };
   const since = r.emu.log.length;
-  await assert.rejects(rules(r).list(ctx), isPermissionError);
-  await assert.rejects(rules(r).create(block('x@y.test'), ctx), isPermissionError);
-  await assert.rejects(rules(r).delete('ANe1BmAnything', ctx), isPermissionError);
+  const isCapabilityOff = (e: unknown): boolean =>
+    e instanceof ProviderError &&
+    e.error.class === 'permanent' &&
+    e.error.reason === 'capabilityOff' &&
+    e.error.missingScopes === undefined;
+  await assert.rejects(rules(r).list(ctx), isCapabilityOff);
+  await assert.rejects(rules(r).create(block('x@y.test'), ctx), isCapabilityOff);
+  await assert.rejects(rules(r).delete('ANe1BmAnything', ctx), isCapabilityOff);
   assert.equal(filterCalls(r, since).length, 0, 'zero filter requests with the flag off');
   assert.equal(
     r.fetches.filter(f => f.path.includes('/settings/filters')).length,
