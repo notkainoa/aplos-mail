@@ -233,3 +233,34 @@ test('a send card lists every recipient, Cc and Bcc included', () => {
   assert.equal(draftRecipients({ to: [], bcc: [a('list@club.example')] }), 'Bcc list@club.example');
   assert.equal(draftRecipients({ to: [] }), 'No recipients yet');
 });
+
+test('Stop during one tool call starts none of the calls still queued after it', async () => {
+  const files = memoryFiles();
+  const stop = new AbortController();
+  const events: AgentEvent[] = [];
+  const emit = (e: AgentEvent) => void events.push(e);
+  const mail: AgentMail = {
+    ...fakeMail,
+    search: async () => {
+      stop.abort();
+      return [];
+    },
+  };
+  const toolbox = createToolbox({ blocks: blocks(files), mail, emit });
+  const write = {
+    action: 'create',
+    kind: 'section',
+    name: 'soccer',
+    block: { title: 'Soccer', match: {} },
+  };
+  const chat = async (): Promise<AiChatTurn> => ({
+    content: '',
+    toolCalls: [
+      { id: 'a', name: 'search_mail', arguments: JSON.stringify({ query: 'soccer' }) },
+      { id: 'b', name: 'write_block', arguments: JSON.stringify(write) },
+    ],
+  });
+  await runAplosAgent({ question: 'q', chat, toolbox, signal: stop.signal }, emit);
+  assert.equal(files.map.size, 0);
+  assert.ok(!events.some(e => e.type === 'wrote' || e.type === 'failed'));
+});

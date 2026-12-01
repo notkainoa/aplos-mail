@@ -43,6 +43,8 @@ async function round(
   if (turn.toolCalls.length === 0) return true;
   messages.push({ role: 'assistant', content: turn.content || null, toolCalls: turn.toolCalls });
   for (const call of turn.toolCalls) {
+    // Stop wins over the calls still queued in this answer: none of them starts once the run is stopped.
+    if (input.signal.aborted) return true;
     const content = await input.toolbox.call(call.name, call.arguments);
     messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content });
   }
