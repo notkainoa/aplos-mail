@@ -97,7 +97,9 @@ export function numbersCopied(short: string, source: string) {
 }
 
 const escape = (token: string) => token.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');
-const wholeToken = (token: string) => new RegExp(`(?<![\\w])${escape(token)}(?![\\w])`);
+/** A code part such as `PP-48213` of `PP-48213-77` is not the code: no word character, or joiner then one, may touch it. */
+const wholeToken = (token: string) =>
+  new RegExp(`(?<![\\w]|[\\w][$€£#.,:/-])${escape(token)}(?![\\w]|[$€£#.,:/-][\\w])`);
 
 /** Only the topics asked about, each once. */
 export function askedTopics(answer: Pick<ModelAnswer, 'topics'>, asked: readonly string[]) {

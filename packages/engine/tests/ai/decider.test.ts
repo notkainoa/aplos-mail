@@ -191,6 +191,13 @@ test('a number in the short version that the email does not have means it is not
   const transport = fakeTransport(() => [sure({ short: 'Arrives 4 December with Pelican Post.' })]);
   const write = await decide(item(), config, deps(transport));
   assert.equal(write?.treatment, 'full');
+  for (const short of [
+    'Pelican Post tracking PP-48213.',
+    'Tracking 48213-77 arrives 3 December.',
+  ]) {
+    const cut = fakeTransport(() => [sure({ short })]);
+    assert.equal((await decide(item(), config, deps(cut)))?.treatment, 'full', short);
+  }
   const ok = fakeTransport(() => [sure()]);
   assert.equal((await decide(item(), config, deps(ok)))?.treatment, 'line');
 });
