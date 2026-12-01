@@ -13,7 +13,7 @@ Jobs 1, 2 and 3 are done. The block design is settled (RETHINK.md Part 3) and it
 | 3 | Remove the old screens and the old engine | [03-remove-old-app.md](03-remove-old-app.md) | Done: #594, #599, #602. The Mac check (`verify:release:real`) passed on a macOS VM on 2026-12-01 |
 | 4 | The record and corrections in the core | [04-record.md](04-record.md) | Parts A and A2 done: #612, #617. Part B (corrections) in progress, then C (two speeds) |
 | 5 | Claude Code and Codex as model choices | not written | Terms checked: [05-terms-check.md](05-terms-check.md). Waits until after v1 (RETHINK.md Part 3 item 10) |
-| 6 | Screen blocks | Part A: [06-speed-experiment.md](06-speed-experiment.md) | Part A done: #611; the wall is the sandboxed frame ([RESULT.md](../../tests/perf/wall-spike/RESULT.md)). The panel contract types are in progress; the screen tracks start once they merge |
+| 6 | Screen blocks | Part A: [06-speed-experiment.md](06-speed-experiment.md) | Part A done: #611; the wall is the sandboxed frame ([RESULT.md](../../tests/perf/wall-spike/RESULT.md)). Panel contract types done: #622. Eight screen tracks are in progress: the panel host, the Paper kit, Home, the reader, Settings for blocks, onboarding, the sidebar agent, and check my work with the block preview |
 
 ## Rules for every job
 
