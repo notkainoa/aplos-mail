@@ -35,7 +35,7 @@ import { useAccounts, useSettings } from '../data';
 import type { Account } from '../data';
 import { activeFocus, focusTarget, showTop } from './focusTarget';
 import { createAppRegistry, focusKindOf } from '../commands';
-import type { CommandContext } from '../commands';
+import type { CommandContext, Registry } from '../commands';
 import { WINDOW_COPY } from './copy';
 import { FirstSyncContainer } from './firstSync/FirstSyncContainer';
 import { ReconnectFlow } from './reconnect/ReconnectFlow';
@@ -74,7 +74,9 @@ import {
 } from './flow';
 import { AccountsStep, type AccountRowData } from './steps/Accounts';
 import { AiContainer, type AiPorts } from './steps/Ai';
-import { PermissionsContainer, type SystemPorts } from './steps/Permissions';
+import { KeysContainer } from './steps/Keys';
+import { FirstLookContainer } from './firstLook/FirstLook';
+import type { FirstLookPorts } from './firstLook/firstLook.model';
 import { Welcome } from './steps/Welcome';
 
 /** What the first-sync screen (`onboarding/firstSync/`) gets from the window. */
@@ -109,7 +111,8 @@ export interface OnboardingAppProps {
   readonly reconnectPorts?: Partial<ReconnectPorts>;
   readonly connectPorts?: Partial<ConnectPorts>;
   readonly aiPorts?: Partial<AiPorts>;
-  readonly systemPorts?: Partial<SystemPorts>;
+  /** The first look's reads of Home; a fake panel host in tests and previews until the real one lands. */
+  readonly firstLookPorts?: FirstLookPorts;
 }
 
 /* ---------- Focus (F12) ---------- */
@@ -135,6 +138,33 @@ export function accountRows(accounts: readonly Account[]): AccountRowData[] {
 const noop = () => {};
 
 const defaultFirstSync = (slot: FirstSyncSlotProps) => <FirstSyncContainer {...slot} />;
+
+/** The steps that bind their own keys and focus: AI, the first look and the keys. */
+type OwnStepId = 'ai' | 'firstLook' | 'keys';
+const OWN_STEPS: readonly StepId[] = ['ai', 'firstLook', 'keys'];
+
+function isOwnStep(step: StepId): step is OwnStepId {
+  return OWN_STEPS.includes(step);
+}
+
+interface OwnStepProps {
+  readonly step: OwnStepId;
+  readonly chrome: StepChrome;
+  readonly bindKeys: (keys: StepKeys) => void;
+  readonly registry: Registry;
+  readonly onDone: () => void;
+  readonly aiPorts?: Partial<AiPorts>;
+  readonly firstLookPorts?: FirstLookPorts;
+}
+
+function OwnStep({ step, registry, aiPorts, firstLookPorts, ...shared }: OwnStepProps) {
+  if (step === 'ai') return <AiContainer {...shared} {...(aiPorts ? { ports: aiPorts } : {})} />;
+  if (step === 'firstLook')
+    return (
+      <FirstLookContainer {...shared} {...(firstLookPorts ? { ports: firstLookPorts } : {})} />
+    );
+  return <KeysContainer {...shared} registry={registry} />;
+}
 
 export function OnboardingApp(props: OnboardingAppProps) {
   const ports = useRef({ ...defaultWindowPorts, ...props.ports }).current;
@@ -390,7 +420,7 @@ export function OnboardingApp(props: OnboardingAppProps) {
     [dispatchAcc],
   );
 
-  // The root draws Welcome, Accounts and first sync itself, so it names their keys; AI and permissions bind their own.
+  // The root draws Welcome, Accounts and first sync itself, so it names their keys; AI, the first look and the keys bind their own.
   useLayoutEffect(() => {
     if (view.step === 'welcome') {
       bindKeys({
@@ -400,19 +430,16 @@ export function OnboardingApp(props: OnboardingAppProps) {
       });
     } else if (view.step === 'accounts') {
       const main = accountsMain(mode);
+      const actions = {
+        discover: () => dispatchAcc({ type: 'submit' }),
+        connect: () => connect(accRef.current.address),
+        retry: () => connect(accRef.current.loginHint ?? accRef.current.address),
+        continue: nextFrom('accounts'),
+      };
       bindKeys({
         focusKey: `accounts:${mode}`,
         focus: accountsFocus(mode),
-        main:
-          main === 'discover'
-            ? () => dispatchAcc({ type: 'submit' })
-            : main === 'connect'
-              ? () => connect(accRef.current.address)
-              : main === 'retry'
-                ? () => connect(accRef.current.loginHint ?? accRef.current.address)
-                : main === 'continue'
-                  ? nextFrom('accounts')
-                  : undefined,
+        main: main === null ? undefined : actions[main],
         esc: () => {
           const out = accountsEsc(accRef.current, accountsRef.current.length > 0);
           if (out.handled) applyAcc(out);
@@ -453,19 +480,15 @@ export function OnboardingApp(props: OnboardingAppProps) {
           onContinue={nextFrom('accounts')}
           onAddAnother={() => dispatchAcc({ type: 'addAnother' })}
         />
-      ) : view.step === 'ai' ? (
-        <AiContainer
+      ) : isOwnStep(view.step) ? (
+        <OwnStep
+          step={view.step}
           chrome={chrome}
           bindKeys={bindKeys}
-          onDone={nextFrom('ai')}
-          {...(props.aiPorts ? { ports: props.aiPorts } : {})}
-        />
-      ) : view.step === 'permissions' ? (
-        <PermissionsContainer
-          chrome={chrome}
-          bindKeys={bindKeys}
-          onFinish={nextFrom('permissions')}
-          {...(props.systemPorts ? { ports: props.systemPorts } : {})}
+          registry={registry}
+          onDone={nextFrom(view.step)}
+          {...(props.aiPorts ? { aiPorts: props.aiPorts } : {})}
+          {...(props.firstLookPorts ? { firstLookPorts: props.firstLookPorts } : {})}
         />
       ) : (
         renderFirstSync({

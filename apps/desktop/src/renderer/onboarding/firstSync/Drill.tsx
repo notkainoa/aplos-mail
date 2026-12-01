@@ -51,9 +51,11 @@ export interface DrillProps {
   readonly onKey: (key: DrillKey) => void;
   /** A row was clicked: move the cursor there. */
   readonly onPick: (index: number) => void;
+  /** Draw the drill's own head; off when the drill is a whole step whose title says the same. Default on. */
+  readonly head?: boolean;
 }
 
-export function Drill({ state, now, registry, onKey, onPick }: DrillProps) {
+export function Drill({ state, now, registry, onKey, onPick, head = true }: DrillProps) {
   const uid = useId();
   const headId = `${uid}-head`;
   const listId = DRILL_LIST_ID;
@@ -147,15 +149,22 @@ export function Drill({ state, now, registry, onKey, onPick }: DrillProps) {
   };
 
   return (
-    <section className="fs-drill" aria-labelledby={headId} data-keyctx="drill">
-      <div className="fs-drill__head">
-        <Text variant="title" as="h2" id={headId}>
-          {DRILL_COPY.heading}
-        </Text>
-        <Text variant="small" as="span">
-          {DRILL_COPY.sub}
-        </Text>
-      </div>
+    <section
+      className="fs-drill"
+      aria-labelledby={head ? headId : 'onb-title'}
+      data-keyctx="drill"
+      data-head={head ? undefined : 'off'}
+    >
+      {head ? (
+        <div className="fs-drill__head">
+          <Text variant="title" as="h2" id={headId}>
+            {DRILL_COPY.heading}
+          </Text>
+          <Text variant="small" as="span">
+            {DRILL_COPY.sub}
+          </Text>
+        </div>
+      ) : null}
 
       {state.ran && !finished ? (
         <Text variant="small" as="p" tone="ink-2" icon="check">
