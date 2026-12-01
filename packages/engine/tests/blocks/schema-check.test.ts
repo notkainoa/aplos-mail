@@ -155,3 +155,17 @@ test('the bundled schemas are the published files', () => {
   for (const [kind, schema] of Object.entries(BLOCK_SCHEMAS))
     assert.deepEqual(schema, loadSchema(`${kind}.schema.json`), kind);
 });
+
+test('a field named like a JavaScript built-in is still an undeclared field', () => {
+  const check = checkBlock('section', '{ "match": {}, "constructor": 1 }');
+  assert.equal(check.ok, false);
+  assert.match(check.ok ? '' : check.reason, /"constructor" is not allowed here/);
+  assert.equal(checkBlock('section', '{ "constructor": {} }').ok, false);
+});
+
+test('lengths count characters, so a 200-emoji title fits a 200-character limit', () => {
+  const title = (n: number) => JSON.stringify({ title: '🥅'.repeat(n), match: {} });
+  assert.equal(checkBlock('section', title(200)).ok, true);
+  const over = checkBlock('section', title(201));
+  assert.equal(over.ok ? '' : over.reason, 'In title: should be at most 200 characters.');
+});

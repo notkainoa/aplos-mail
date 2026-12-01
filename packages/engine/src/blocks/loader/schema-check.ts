@@ -104,11 +104,11 @@ function checkObject(
 ) {
   const props = (s.properties ?? {}) as Record<string, Schema>;
   for (const key of (s.required ?? []) as string[]) {
-    if (!(key in v)) out.push({ at, text: `${quote(key)} is missing` });
+    if (!Object.hasOwn(v, key)) out.push({ at, text: `${quote(key)} is missing` });
   }
   for (const [key, value] of Object.entries(v)) {
     if (s.propertyNames) checkName(s.propertyNames as Schema, key, at, scope, out);
-    if (key in props) walk(props[key], value, child(at, key), scope, out);
+    if (Object.hasOwn(props, key)) walk(props[key], value, child(at, key), scope, out);
     else if (s.additionalProperties === false)
       out.push({ at, text: `${quote(key)} is not allowed here` });
     else if (isObject(s.additionalProperties))
@@ -134,14 +134,20 @@ function checkArray(s: Schema, v: unknown[], at: string, scope: Scope, out: Prob
   if (s.items) v.forEach((entry, i) => walk(s.items as Schema, entry, item(at, i), scope, out));
 }
 
+/** JSON Schema lengths count characters (code points), not UTF-16 units. */
+function charCount(v: string): number {
+  return [...v].length;
+}
+
 function checkString(s: Schema, v: string, at: string, out: Problem[]) {
-  if (typeof s.minLength === 'number' && v.length < s.minLength)
+  const length = charCount(v);
+  if (typeof s.minLength === 'number' && length < s.minLength)
     out.push({
       at,
       text:
         s.minLength === 1 ? 'should not be empty' : `should be at least ${s.minLength} characters`,
     });
-  if (typeof s.maxLength === 'number' && v.length > s.maxLength)
+  if (typeof s.maxLength === 'number' && length > s.maxLength)
     out.push({ at, text: `should be at most ${s.maxLength} characters` });
   if (typeof s.pattern === 'string' && !new RegExp(s.pattern, 'u').test(v))
     out.push({ at, text: `${quote(v)} is not ${patternWords(s)}` });
