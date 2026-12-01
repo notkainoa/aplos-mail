@@ -1,5 +1,5 @@
 import type { AccountStatus } from '@aplos/contract';
-import type { LaneFor } from '../ports/content';
+import type { LaneFor, LaneInput } from '../ports/content';
 import type { SqlRow, SqlValue } from './sql';
 
 /**
@@ -734,6 +734,7 @@ export const LANE_WRITE_KINDS = {
   plan: 'eng-ai',
   aiUsage: 'eng-ai',
   conversation: 'eng-ai',
+  record: 'eng-ai',
   senderRule: 'eng-views',
   settings: 'eng-contract',
   client: 'eng-host',
@@ -761,6 +762,14 @@ export interface CommitExtensionTx {
   /** A lane table that is part of a store type changed (a summary on the Thread row): bumps rev, writes its change row. */
   touchThread(accountId: string, remoteThreadId: string): void;
   touchMessage(accountId: string, remoteId: string): void;
+  /**
+   * `LaneInput` for a thread from its newest inbound message, as the store gives `laneFor`, plus that message's remote
+   * id; undefined when the thread is unknown or the owner wrote every message.
+   */
+  laneInput(
+    accountId: string,
+    remoteThreadId: string,
+  ): { messageRemoteId: string; input: LaneInput } | undefined;
 }
 
 /** Seam 2 (phase 1 plan section 2): a lane's writer for its own tables, run inside `store.commit`. */

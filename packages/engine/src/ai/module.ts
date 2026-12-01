@@ -4,6 +4,7 @@ import type { EngineServices, LaneModule } from '../runtime/services';
 import { detachedTransport, type AiTransport } from './host';
 import { consentExtension } from './consent';
 import { aiWritesExtension } from './writes';
+import { recordExtension } from './record';
 
 declare module '../runtime/services' {
   interface EngineServices {
@@ -66,7 +67,11 @@ export function createAiService(): AiService {
 export const lane = 'eng-ai';
 
 /** The lane's writers for its own tables (seam 2); the host passes every module's list to `openStore`. */
-export const extensions: readonly CommitExtension[] = [consentExtension, aiWritesExtension];
+export const extensions: readonly CommitExtension[] = [
+  consentExtension,
+  aiWritesExtension,
+  recordExtension,
+];
 
 /** The earliest queued job's `next_at`: the `jobs` deadline the timer loop sleeps on. */
 function jobsSource(services: EngineServices): DeadlineSource {
