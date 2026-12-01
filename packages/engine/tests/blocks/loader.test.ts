@@ -423,3 +423,21 @@ test('a theme below the contrast minimums or a keys file that breaks the key rul
   );
   assert.match(line?.line ?? '', /^Theme pale2 has a problem, so it is skipped: /);
 });
+
+test('a file that was never readable and is then deleted is reported as removed, not as readable again', async t => {
+  if (process.getuid?.() === 0) {
+    t.skip('root can read any file');
+    return;
+  }
+  const r = await rig(t);
+  const mine = join(r.user, 'sections/Soccer.json');
+  await put(r.user, 'sections/Soccer.json', SOCCER);
+  await chmod(mine, 0o000);
+  const loader = await r.open('unwatched');
+  await unlink(mine);
+  assert.deepEqual(
+    (await loader.refresh()).map(l => l.line),
+    ['Removed section Soccer.'],
+  );
+  assert.deepEqual(loader.current().skipped, []);
+});

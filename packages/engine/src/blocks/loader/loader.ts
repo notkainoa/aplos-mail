@@ -170,6 +170,11 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     };
   }
 
+  function removedLine(ref: BlockRef, path: string): string {
+    const hasDefault = state.defaults.texts.has(path);
+    return changeLine(ref, { before: undefined, after: undefined, hasDefault });
+  }
+
   /** A file that stops (or starts again) being readable changes what loads, so it gets a line too; no Undo. */
   function readabilityLines(next: Scan): ChangeLine[] {
     const lines: ChangeLine[] = [];
@@ -179,9 +184,12 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
       const was = state.user.unreadable.has(path);
       const now = next.unreadable.has(path);
       if (!ref || was === now) continue;
+      const before = state.user.texts.get(path);
       if (now) lines.push({ path, ref, line: unreadableLine(ref) });
-      else if (state.user.texts.get(path) === next.texts.get(path))
+      else if (next.texts.has(path) && before === next.texts.get(path))
         lines.push({ path, ref, line: readableLine(ref) });
+      else if (!next.texts.has(path) && before === undefined)
+        lines.push({ path, ref, line: removedLine(ref, path) });
     }
     return lines;
   }
