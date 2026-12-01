@@ -251,3 +251,8 @@
   width: var(--space-4);
   color: var(--dim);
 }
+
+/* A block row's buttons, grouped only so focus can find them after a Compare choice. */
+.settings-blocks-controls {
+  display: contents;
+}

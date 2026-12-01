@@ -45,6 +45,19 @@ export interface BlocksPageActions {
 const rowDomId = (ref: BlockRef): string =>
   `set-blocks-${'reason' in ref ? 'skipped-' : ''}${ref.kind}-${ref.name}`;
 
+const controlsDomId = (ref: BlockRef): string => `${rowDomId(ref)}-controls`;
+
+/** A Compare choice removes the Compare button the dialog would hand focus back to, so focus goes to the row's
+    next control once the row has redrawn. */
+const focusRowAfter = (ref: BlockRef): void => {
+  requestAnimationFrame(() => {
+    document
+      .getElementById(controlsDomId(ref))
+      ?.querySelector<HTMLElement>('button')
+      ?.focus({ preventScroll: true });
+  });
+};
+
 function Controls({
   block,
   label,
@@ -57,7 +70,7 @@ function Controls({
   const labelledBy = rowDomId(block);
   const updated = 'origin' in block && block.origin === 'edited' && block.originalUpdated;
   return (
-    <>
+    <span id={controlsDomId(block)} className="settings-blocks-controls">
       {updated ? (
         <Button
           variant="text"
@@ -85,7 +98,7 @@ function Controls({
           onPress={() => actions.reset(block)}
         />
       ) : null}
-    </>
+    </span>
   );
 }
 
@@ -255,11 +268,21 @@ function CompareDialog({ view, actions }: { view: CompareView; actions: BlocksPa
       footer={
         files ? (
           <>
-            <Button variant="text" label="Keep mine" onPress={() => actions.keepMine(view.ref)} />
+            <Button
+              variant="text"
+              label="Keep mine"
+              onPress={() => {
+                actions.keepMine(view.ref);
+                focusRowAfter(view.ref);
+              }}
+            />
             <Button
               variant="filled"
               label="Use the new one"
-              onPress={() => actions.useNew(view.ref)}
+              onPress={() => {
+                actions.useNew(view.ref);
+                focusRowAfter(view.ref);
+              }}
             />
           </>
         ) : (
