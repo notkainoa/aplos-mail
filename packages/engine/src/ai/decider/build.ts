@@ -19,12 +19,27 @@ export const SHORT_PERSON_CHARS = 300;
 
 const HIDDEN_SIDE = new Set<Job>(['record', 'other']);
 
-/** The text the short version and the copied facts must come from: only what is new since `seenUpTo`. */
-export function newText(item: DeciderItem) {
+/** The emails after `seenUpTo`, oldest first; at least the newest. */
+function unseen(item: DeciderItem) {
   const emails = [...(item.earlier ?? []), item.newest];
   const seen = item.seenUpTo ? emails.findIndex(e => e.remoteId === item.seenUpTo) : -1;
-  const unseen = emails.slice(seen + 1);
-  return (unseen.length ? unseen : [item.newest]).map(e => e.text).join('\n\n');
+  const after = emails.slice(seen + 1);
+  return after.length ? after : [item.newest];
+}
+
+/** The text the short version and the copied facts must come from: only what is new since `seenUpTo`. */
+export function newText(item: DeciderItem) {
+  return unseen(item)
+    .map(e => e.text)
+    .join('\n\n');
+}
+
+/** The unseen emails before the newest, the context a model reads after the newest one. */
+export function earlierNewText(item: DeciderItem) {
+  return unseen(item)
+    .slice(0, -1)
+    .map(e => e.text)
+    .join('\n\n');
 }
 
 export interface Decided {

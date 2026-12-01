@@ -4,7 +4,7 @@ import { providerRow, trainsOnInputs } from '../providers';
 import { factsRecord, type RecordWrite } from '../record';
 import { parseAnswers, type ModelAnswer } from './answer';
 import { capOpen, spend, turnTokens } from './budget';
-import { DEFAULT_SHAPE, modelRecord, newText } from './build';
+import { DEFAULT_SHAPE, earlierNewText, modelRecord } from './build';
 import { DECIDER_SYSTEM, deciderPrompt, type PromptEmail } from './prompts';
 import type { DeciderConfig, DeciderDeps, DeciderItem } from './types';
 
@@ -65,7 +65,8 @@ function promptEmail(p: Pending, id: string): PromptEmail {
   return {
     id,
     input: p.item.input,
-    newText: newText(p.item),
+    newest: p.item.newest.text,
+    earlier: earlierNewText(p.item),
     job: p.pinned,
     facts: p.item.treatment?.shape === 'brief' ? (p.item.treatment.facts ?? []) : [],
     topics: (p.item.topics ?? []).map(t => t.topic),

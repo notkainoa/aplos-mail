@@ -245,6 +245,16 @@ test('the short version and facts come only from what is new since seenUpTo', as
   assert.equal(write?.treatment, 'full', 'a fact only in seen mail is not exact for the new text');
 });
 
+test('long earlier unseen emails never crowd the newest one out of the prompt', async () => {
+  const earlier = [{ remoteId: 'm1', text: `Older chatter. ${'x'.repeat(6000)} End of older.` }];
+  const transport = fakeTransport(() => [sure()]);
+  await decide(item({ earlier }), config, deps(transport));
+  const prompt = userText(transport.calls[0]);
+  assert.match(prompt, /PP-48213-77/);
+  assert.match(prompt, /End of older\./);
+  assert.doesNotMatch(prompt, /Older chatter/);
+});
+
 test('AI off, no key, or a provider that trains on mail falls back to factsRecord exactly', async () => {
   const it = item();
   const expected = factsRecord('acc', 't1', 'm2', it.input);

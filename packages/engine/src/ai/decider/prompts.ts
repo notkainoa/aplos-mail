@@ -28,7 +28,10 @@ export const TEXT_LIMIT = 4000;
 export interface PromptEmail {
   id: string;
   input: LaneInput;
-  newText: string;
+  /** The newest email's text; always sent first. */
+  newest: string;
+  /** Unseen emails before it, sent in what room the newest leaves. */
+  earlier: string;
   job?: Job;
   facts: readonly string[];
   topics: readonly string[];
@@ -59,8 +62,17 @@ function emailBlock(email: PromptEmail) {
   if (email.job) lines.push(`Job (given): ${email.job}`);
   if (email.facts.length) lines.push(`Facts to copy: ${email.facts.join('; ')}`);
   if (email.topics.length) lines.push(`Topics: ${email.topics.join('; ')}`);
-  lines.push('New text:', '<<<', email.newText.slice(0, TEXT_LIMIT), '>>>');
+  lines.push(...newTextLines(email));
   return lines.join('\n');
+}
+
+/** The newest email comes first and is never crowded out; earlier unseen text keeps its most recent end. */
+function newTextLines(email: PromptEmail) {
+  const newest = email.newest.slice(0, TEXT_LIMIT);
+  const room = TEXT_LIMIT - newest.length;
+  const lines = ['New text (newest email):', '<<<', newest, '>>>'];
+  if (!email.earlier || room <= 0) return lines;
+  return [...lines, 'Earlier new emails, oldest first:', '<<<', email.earlier.slice(-room), '>>>'];
 }
 
 /** One request's user message: every email of the batch, numbered. */
