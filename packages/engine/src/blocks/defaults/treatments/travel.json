@@ -1,0 +1,8 @@
+{
+  "$schema": "../../schemas/treatment.schema.json",
+  "match": {
+    "kind": "travel"
+  },
+  "shape": "brief",
+  "facts": ["date", "time", "flight or booking number", "place"]
+}

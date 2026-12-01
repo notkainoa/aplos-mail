@@ -1,0 +1,7 @@
+{
+  "$schema": "../../schemas/section.schema.json",
+  "title": "Everything else",
+  "match": {
+    "job": "other"
+  }
+}
