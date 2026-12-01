@@ -1,0 +1,257 @@
+import {
+  rematchFixed,
+  sectionFor,
+  treatmentFor,
+  type CompiledBlocks,
+  type ConversationFacts,
+  type RematchChange,
+  type SlowItem,
+} from '../../blocks/resolve';
+import { decideMany } from '../decider';
+import { capOpen } from '../decider/budget';
+import type {
+  DeciderConfig,
+  DeciderDeps,
+  DeciderItem,
+  MatchedTreatment,
+  TopicSection,
+} from '../decider';
+import type { StorePort } from '../../store/port';
+import type { DecidedBy, RecordWrite, Treatment } from '../record';
+import { readRecords, type StoredRecord } from './redo-read';
+
+/*
+ * The two-speed redo (RETHINK.md Part 3 item 33). When block files change, the fast speed matches every record again
+ * on its fixed fields with no model and writes the moves at once; the slow speed sends the last two weeks' topic and
+ * brief checks through the decider, in batches, while the daily cap is open (Part 4 item 4). Corrections never move.
+ */
+
+/** Only this many days of mail are worth a model call when a block changes. */
+export const SLOW_DAYS = 14;
+const DAY_MS = 86_400_000;
+const WRITES_PER_COMMIT = 500;
+
+/** The decider's input for one conversation (its emails' text), read by the wiring. */
+export interface SlowSource {
+  item(
+    accountId: string,
+    remoteThreadId: string,
+  ): Omit<DeciderItem, 'topics' | 'treatment' | 'current'> | undefined;
+}
+
+export interface SlowDeps {
+  config: DeciderConfig;
+  decider: DeciderDeps;
+  source: SlowSource;
+}
+
+export interface RedoDeps {
+  store: StorePort;
+  now: () => number;
+  /** Absent, or the decider turned off: AI is off and nothing is queued. */
+  slow?: SlowDeps;
+}
+
+/** One conversation waiting for the slow speed. */
+export interface Queued {
+  accountId: string;
+  remoteThreadId: string;
+  topics: readonly TopicSection[];
+  treatment?: MatchedTreatment;
+  decidedBy: DecidedBy;
+  facts: ConversationFacts;
+}
+
+export interface RedoReport {
+  /** Records the fast speed moved. */
+  moved: number;
+  /** Records the slow speed wrote. */
+  decided: number;
+  /** Conversations still queued, such as when the cap closed. */
+  left: number;
+}
+
+/** The trigger the block loader calls after it compiles a change of block files. */
+export interface BlocksChanged {
+  onBlocksChanged(compiled: CompiledBlocks): Promise<RedoReport>;
+  /** Drains what the cap left, such as on the next day. */
+  resume(): Promise<RedoReport>;
+}
+
+/** A line or brief needs its short version; without one the email is shown in full (Part 1 item 6). */
+function shapeOf(w: RecordWrite, change: RematchChange): Treatment {
+  const shape = change.treatment?.shape ?? 'full';
+  if ((shape === 'line' || shape === 'brief') && !w.short) return 'full';
+  return shape;
+}
+
+function moveOf(s: StoredRecord, change: RematchChange): RecordWrite {
+  return {
+    ...s.write,
+    section: change.section?.name ?? s.write.section,
+    treatment: shapeOf(s.write, change),
+  };
+}
+
+const unchanged = (a: RecordWrite, b: RecordWrite) =>
+  a.section === b.section && a.treatment === b.treatment;
+
+/** A stable id per batch, so a crashed run that commits the same moves again is a replay. */
+function opIdOf(writes: readonly RecordWrite[]) {
+  let hash = 0x811c9dc5;
+  const text = JSON.stringify(writes);
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  return `blocks-redo:${(hash >>> 0).toString(36)}:${writes.length}`;
+}
+
+function commitAll(store: StorePort, writes: readonly RecordWrite[]) {
+  for (let i = 0; i < writes.length; i += WRITES_PER_COMMIT) {
+    const batch = writes.slice(i, i + WRITES_PER_COMMIT);
+    store.commit({ opId: opIdOf(batch), origin: 'system', writes: batch });
+  }
+}
+
+function topicSections(compiled: CompiledBlocks, topics: readonly string[]): TopicSection[] {
+  const wanted = new Set(topics);
+  const blocks = [...compiled.sections, ...compiled.treatments, ...compiled.rules];
+  const out = new Map<string, TopicSection>();
+  for (const b of blocks) {
+    const topic = b.match.topic;
+    if (topic !== undefined && wanted.has(topic) && !out.has(topic))
+      out.set(topic, { name: b.name, topic });
+  }
+  return [...out.values()];
+}
+
+function queuedOf(
+  compiled: CompiledBlocks,
+  s: StoredRecord,
+  topics: readonly string[],
+  now: number,
+) {
+  const matched = treatmentFor(compiled, s.conversation, { ai: true, now });
+  return {
+    accountId: s.write.accountId,
+    remoteThreadId: s.write.remoteThreadId,
+    topics: topicSections(compiled, topics),
+    treatment: matched ? { shape: matched.shape, facts: matched.facts } : undefined,
+    decidedBy: s.write.decidedBy,
+    facts: s.conversation.facts,
+  };
+}
+
+interface Fast {
+  moved: number;
+  queue: Queued[];
+}
+
+/** The slow speed looks only at the last two weeks, and never at a correction. */
+function slowQueue(
+  compiled: CompiledBlocks,
+  byId: ReadonlyMap<string, StoredRecord>,
+  wanted: readonly { id: string; topics: readonly string[] }[],
+  now: number,
+) {
+  const since = now - SLOW_DAYS * DAY_MS;
+  const queue: Queued[] = [];
+  for (const { id, topics } of wanted) {
+    const s = byId.get(id);
+    if (!s || s.write.decidedBy === 'you' || s.conversation.facts.date < since) continue;
+    queue.push(queuedOf(compiled, s, topics, now));
+  }
+  return queue;
+}
+
+function fastPass(deps: RedoDeps, compiled: CompiledBlocks, ai: boolean): Fast {
+  const now = deps.now();
+  const stored = deps.store.read(readRecords);
+  const byId = new Map(stored.map(s => [s.id, s]));
+  const items = stored.map(s => ({ id: s.id, conversation: s.conversation }));
+  const { changes, slow } = rematchFixed(compiled, items, { ai, now });
+  const writes: RecordWrite[] = [];
+  const shortless: SlowItem[] = [];
+  for (const change of changes) {
+    const s = byId.get(change.id);
+    if (!s) continue;
+    const next = moveOf(s, change);
+    if (ai && next.treatment !== (change.treatment?.shape ?? 'full'))
+      shortless.push({ id: s.id, topics: [], facts: false });
+    if (!unchanged(next, s.write)) writes.push(next);
+  }
+  commitAll(deps.store, writes);
+  const queue = ai ? slowQueue(compiled, byId, [...slow, ...shortless], now) : [];
+  return { moved: writes.length, queue };
+}
+
+function itemOf(q: Queued, source: SlowSource): DeciderItem[] {
+  const base = source.item(q.accountId, q.remoteThreadId);
+  if (!base) return [];
+  return [
+    { ...base, topics: q.topics, treatment: q.treatment, current: { decidedBy: q.decidedBy } },
+  ];
+}
+
+/** A model's record goes to the section the blocks give it, now that its topics are checked. */
+function placed(compiled: CompiledBlocks, w: RecordWrite, facts: ConversationFacts, now: number) {
+  const { job, mailKind, topics, section, treatment, decidedBy } = w;
+  const record = { job, mailKind, topics, section, treatment, facts: w.facts, decidedBy };
+  const choice = sectionFor(compiled, { record, facts }, { ai: true, now });
+  return choice ? { ...w, section: choice.name } : w;
+}
+
+async function drainOnce(
+  deps: RedoDeps,
+  slow: SlowDeps,
+  compiled: CompiledBlocks,
+  batch: Queued[],
+) {
+  const items = batch.flatMap(q => itemOf(q, slow.source));
+  const results = await decideMany(items, slow.config, slow.decider);
+  const writes: RecordWrite[] = [];
+  results.forEach((w, i) => {
+    // The plain facts already had their say in the fast speed; a failed or capped call writes nothing.
+    if (!w || w.decidedBy === 'facts') return;
+    const q = batch.find(
+      b => b.remoteThreadId === items[i].remoteThreadId && b.accountId === items[i].accountId,
+    );
+    if (q) writes.push(placed(compiled, w, q.facts, deps.now()));
+  });
+  commitAll(deps.store, writes);
+  return writes.length;
+}
+
+/** The slow speed: one decider batch at a time while the daily cap is open. */
+async function drain(deps: RedoDeps, state: State) {
+  const slow = deps.slow;
+  let decided = 0;
+  if (!slow || !state.compiled) return decided;
+  const { config, decider } = slow;
+  while (state.queue.length > 0 && capOpen(config.dailyCap, decider.usage, decider.now())) {
+    const batch = state.queue.splice(0, Math.max(1, config.batchSize));
+    decided += await drainOnce(deps, slow, state.compiled, batch);
+  }
+  return decided;
+}
+
+interface State {
+  compiled?: CompiledBlocks;
+  queue: Queued[];
+}
+
+export function blocksRedo(deps: RedoDeps): BlocksChanged {
+  const state: State = { queue: [] };
+  const ai = () => Boolean(deps.slow?.config.enabled);
+  const report = async (moved: number): Promise<RedoReport> => {
+    const decided = await drain(deps, state);
+    return { moved, decided, left: state.queue.length };
+  };
+  return {
+    onBlocksChanged(compiled) {
+      state.compiled = compiled;
+      const fast = fastPass(deps, compiled, ai());
+      state.queue = fast.queue;
+      return report(fast.moved);
+    },
+    resume: () => report(0),
+  };
+}
