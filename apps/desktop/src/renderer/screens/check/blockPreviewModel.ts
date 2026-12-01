@@ -51,6 +51,7 @@ export function startKeepBlock(
     return { state };
   }
   const opId = state.pendingOpId ?? newOpId;
+  const isShared = state.preview.change === 'shared';
   return {
     opId,
     state: {
@@ -58,19 +59,20 @@ export function startKeepBlock(
       status: 'applying',
       pendingOpId: opId,
       errorReason: undefined,
-      announcement: 'Applying block.',
+      announcement: isShared ? 'Adding block.' : 'Applying block.',
     },
   };
 }
 
 export function confirmKeepBlock(state: BlockPreviewState): BlockPreviewState {
   if (state.status !== 'applying') return state;
+  const isShared = state.preview.change === 'shared';
   return {
     ...state,
     status: 'kept',
     pendingOpId: undefined,
     errorReason: undefined,
-    announcement: 'Block kept.',
+    announcement: isShared ? 'Block added.' : 'Block kept.',
   };
 }
 
@@ -86,12 +88,13 @@ export function refuseKeepBlock(state: BlockPreviewState, reason: string): Block
 
 export function markBlockUndone(state: BlockPreviewState): BlockPreviewState {
   if (state.status === 'undone') return state;
+  const isShared = state.preview.change === 'shared';
   return {
     ...state,
     status: 'undone',
     pendingOpId: undefined,
     errorReason: undefined,
-    announcement: 'Block undone. Nothing changed.',
+    announcement: isShared ? 'Canceled. Nothing was added.' : 'Block undone. Nothing changed.',
   };
 }
 

@@ -59,7 +59,9 @@ export function BlockPreviewCard({ preview, port, initialState, onDone }: BlockP
     setState(result.state);
 
     const opId = result.opId;
-    void port.keep(preview.id, opId).then(
+    const isShared = preview.change === 'shared';
+    const request = isShared && port.add ? port.add(preview.id, opId) : port.keep(preview.id, opId);
+    void request.then(
       res => {
         if (res.ok) {
           setState(current => {
@@ -72,7 +74,10 @@ export function BlockPreviewCard({ preview, port, initialState, onDone }: BlockP
           setState(current => {
             const next = refuseKeepBlock(
               current,
-              res.reason ?? "Couldn't apply this block. Nothing changed.",
+              res.reason ??
+                (isShared
+                  ? "Couldn't add this block. Nothing changed."
+                  : "Couldn't apply this block. Nothing changed."),
             );
             stateRef.current = next;
             return next;
@@ -81,19 +86,26 @@ export function BlockPreviewCard({ preview, port, initialState, onDone }: BlockP
       },
       () => {
         setState(current => {
-          const next = refuseKeepBlock(current, "Couldn't apply this block. Nothing changed.");
+          const next = refuseKeepBlock(
+            current,
+            isShared
+              ? "Couldn't add this block. Nothing changed."
+              : "Couldn't apply this block. Nothing changed.",
+          );
           stateRef.current = next;
           return next;
         });
       },
     );
-  }, [onDone, port, preview.id]);
+  }, [onDone, port, preview.change, preview.id]);
 
   const handleUndo = useCallback(() => {
     const next = markBlockUndone(stateRef.current);
     stateRef.current = next;
     setState(next);
-    void port.undo(preview.id).then(
+    const request =
+      preview.change === 'shared' && port.cancel ? port.cancel(preview.id) : port.undo(preview.id);
+    void request.then(
       () => {
         onDone?.('undone');
       },
@@ -101,7 +113,7 @@ export function BlockPreviewCard({ preview, port, initialState, onDone }: BlockP
         onDone?.('undone');
       },
     );
-  }, [onDone, port, preview.id]);
+  }, [onDone, port, preview.change, preview.id]);
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLElement>) => {
@@ -135,10 +147,13 @@ export function BlockPreviewCard({ preview, port, initialState, onDone }: BlockP
   const speedNote = describePreviewSpeed(preview.speed);
   const origin = describeBlockOrigin(preview);
   const headline = describeBlockPreview(preview);
+  const isShared = preview.change === 'shared';
   const isInvalid = state.status === 'invalid';
   const isRefused = state.status === 'refused';
   const isApplying = state.status === 'applying';
   const isFinished = state.status === 'kept' || state.status === 'undone';
+  const primaryLabel = isRefused ? 'Retry' : isShared ? 'Add' : 'Keep';
+  const secondaryLabel = isInvalid ? 'Dismiss' : isShared ? 'Cancel' : 'Undo';
 
   return (
     <section
@@ -167,8 +182,21 @@ export function BlockPreviewCard({ preview, port, initialState, onDone }: BlockP
         </h2>
 
         <p id={detailId} className="chk-preview-card__detail">
-          {speedNote ?? 'Review what this block will do before it applies.'}
+          {speedNote ??
+            (isShared
+              ? 'Nothing is added until you press Add.'
+              : 'Review what this block will do before it applies.')}
         </p>
+
+        {preview.details.length > 0 ? (
+          <ul className="chk-preview-card__details" aria-label="Block details">
+            {preview.details.map(line => (
+              <li key={line} className="chk-preview-card__detail-line">
+                {line}
+              </li>
+            ))}
+          </ul>
+        ) : null}
 
         {preview.permissions && preview.permissions.length > 0 ? (
           <ul className="chk-preview-card__perms" aria-label="Panel permissions">
@@ -206,8 +234,12 @@ export function BlockPreviewCard({ preview, port, initialState, onDone }: BlockP
         {isFinished ? (
           <p className="chk-preview-card__settled">
             {state.status === 'kept'
-              ? 'Applied. You can undo this change at any time.'
-              : 'Undone. Nothing changed.'}
+              ? isShared
+                ? 'Added. You can remove or undo this block in Settings at any time.'
+                : 'Applied. You can undo this change at any time.'
+              : isShared
+                ? 'Canceled. Nothing was added.'
+                : 'Undone. Nothing changed.'}
           </p>
         ) : (
           <div className="chk-preview-card__actions">
@@ -215,7 +247,7 @@ export function BlockPreviewCard({ preview, port, initialState, onDone }: BlockP
               <Button
                 variant="filled"
                 size="md"
-                label={isRefused ? 'Retry' : 'Keep'}
+                label={primaryLabel}
                 keys="Return"
                 keyHint="always"
                 busy={isApplying}
@@ -226,9 +258,9 @@ export function BlockPreviewCard({ preview, port, initialState, onDone }: BlockP
             <Button
               variant="text"
               size="md"
-              label={isInvalid ? 'Dismiss' : 'Undo'}
-              commandId="app.undo"
-              keyHint="hint"
+              label={secondaryLabel}
+              commandId={isShared || isInvalid ? undefined : 'app.undo'}
+              keyHint={isShared || isInvalid ? undefined : 'hint'}
               disabled={isApplying}
               onPress={handleUndo}
             />

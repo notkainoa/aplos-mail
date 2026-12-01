@@ -329,6 +329,25 @@ test('SSR renders CheckPanel and BlockPreviewCard across all states with accessi
   assert.match(ruleHtml, /Keep/);
   assert.match(ruleHtml, /Undo/);
 
+  const sharedRuleHtml = renderToStaticMarkup(
+    createElement(BlockPreviewCard, { preview: previews.sharedRule!, port: previewPort }),
+  );
+  assert.match(sharedRuleHtml, /Shared rule · shop-archive\.json/);
+  assert.match(sharedRuleHtml, /Archives mail from shop\.example, 12 conversations now\./);
+  assert.match(sharedRuleHtml, />Add</);
+  assert.match(sharedRuleHtml, />Cancel</);
+  assert.doesNotMatch(sharedRuleHtml, />Keep</);
+  assert.equal(previewPort.added.length, 0);
+
+  const sharedKeysHtml = renderToStaticMarkup(
+    createElement(BlockPreviewCard, { preview: previews.sharedKeys!, port: previewPort }),
+  );
+  assert.match(sharedKeysHtml, /Shared keys · fast-triage\.json/);
+  assert.match(sharedKeysHtml, /Done: E in home/);
+  assert.match(sharedKeysHtml, /Nothing is added until you press Add\./);
+  assert.match(sharedKeysHtml, />Add</);
+  assert.match(sharedKeysHtml, />Cancel</);
+
   const sectionHtml = renderToStaticMarkup(
     createElement(BlockPreviewCard, { preview: previews.sectionChanged!, port: previewPort }),
   );
@@ -338,6 +357,8 @@ test('SSR renders CheckPanel and BlockPreviewCard across all states with accessi
     createElement(BlockPreviewCard, { preview: previews.panelNew!, port: previewPort }),
   );
   assert.match(panelHtml, /A panel that wants: the Soccer section, record only\./);
+  assert.match(panelHtml, />Add</);
+  assert.match(panelHtml, />Cancel</);
 
   const invalidHtml = renderToStaticMarkup(
     createElement(BlockPreviewCard, { preview: previews.invalidTheme!, port: previewPort }),
@@ -345,4 +366,5 @@ test('SSR renders CheckPanel and BlockPreviewCard across all states with accessi
   assert.match(invalidHtml, /role="alert"/);
   assert.match(invalidHtml, /Dismiss/);
   assert.doesNotMatch(invalidHtml, />Keep</);
+  assert.doesNotMatch(invalidHtml, />Add</);
 });

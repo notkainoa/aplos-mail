@@ -70,12 +70,20 @@ const STATES: Readonly<Record<string, StateEntry>> = {
     title: 'Block preview — new rule (immediate speed)',
     render: () => <BlockPreviewCard preview={samplePreviews.ruleNew!} port={previewPort} />,
   },
+  'block-shared-rule': {
+    title: 'Shared block consent — rule (Add / Cancel)',
+    render: () => <BlockPreviewCard preview={samplePreviews.sharedRule!} port={previewPort} />,
+  },
+  'block-shared-keys': {
+    title: 'Shared block consent — keys with details (Add / Cancel)',
+    render: () => <BlockPreviewCard preview={samplePreviews.sharedKeys!} port={previewPort} />,
+  },
   'block-section-changed': {
     title: 'Block preview — changed topic section (batched speed)',
     render: () => <BlockPreviewCard preview={samplePreviews.sectionChanged!} port={previewPort} />,
   },
   'block-panel-new': {
-    title: 'Block preview — new panel permissions',
+    title: 'Shared block consent — panel permissions (Add / Cancel)',
     render: () => <BlockPreviewCard preview={samplePreviews.panelNew!} port={previewPort} />,
   },
   'block-refused': {

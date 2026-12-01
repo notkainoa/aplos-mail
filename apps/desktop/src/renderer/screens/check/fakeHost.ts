@@ -184,6 +184,7 @@ export function createSampleBlockPreviews(): Readonly<Record<string, BlockPrevie
       blockKind: 'rule',
       change: 'new',
       summary: 'Archives mail from shop.example',
+      details: [],
       affectedNow: 12,
       speed: 'immediate',
       samples: [
@@ -207,12 +208,46 @@ export function createSampleBlockPreviews(): Readonly<Record<string, BlockPrevie
         },
       ],
     },
+    sharedRule: {
+      id: 'block-shared-shop-archive',
+      fileName: 'shop-archive.json',
+      blockKind: 'rule',
+      change: 'shared',
+      summary: 'Archives mail from shop.example',
+      details: [],
+      affectedNow: 12,
+      speed: 'immediate',
+      samples: [
+        {
+          conversationId: 'conv-sample-1',
+          sender: 'Northwind Outfitters',
+          subject: 'Your member credit expires Friday',
+          dateLabel: '1h',
+        },
+        {
+          conversationId: 'conv-sample-2',
+          sender: 'Northwind Outfitters',
+          subject: 'Autumn jacket restock',
+          dateLabel: 'Yesterday',
+        },
+      ],
+    },
+    sharedKeys: {
+      id: 'block-shared-keys',
+      fileName: 'fast-triage.json',
+      blockKind: 'keys',
+      change: 'shared',
+      summary: 'Keys "fast-triage": Done: E in home; Later: L in home',
+      details: ['Done: E in home', 'Later: L in home'],
+      speed: 'none',
+    },
     sectionChanged: {
       id: 'block-soccer-section',
       fileName: 'sections/soccer.json',
       blockKind: 'section',
       change: 'changed',
-      summary: 'Puts mail about "my kid\'s soccer team" into Soccer',
+      summary: 'Section "Soccer": shows mail about "my kid\'s soccer team"',
+      details: [],
       affectedNow: 4,
       speed: 'batched',
       samples: [
@@ -234,8 +269,9 @@ export function createSampleBlockPreviews(): Readonly<Record<string, BlockPrevie
       id: 'block-soccer-panel',
       fileName: 'panels/soccer-board.json',
       blockKind: 'panel',
-      change: 'new',
+      change: 'shared',
       summary: 'A panel that wants: the Soccer section, record only',
+      details: [],
       speed: 'none',
       permissions: [
         'Mail: Soccer section only',
@@ -248,7 +284,8 @@ export function createSampleBlockPreviews(): Readonly<Record<string, BlockPrevie
       fileName: 'themes/low-contrast.json',
       blockKind: 'theme',
       change: 'new',
-      summary: 'Changes Paper colors for light and night',
+      summary: 'Theme "low-contrast": changes 1 night color (--ink)',
+      details: ['Night --ink: low contrast against --canvas (2.9:1)'],
       speed: 'none',
       invalidReason:
         'Text contrast on --canvas in night mode is 2.9:1; Paper requires at least 4.5:1.',
@@ -300,6 +337,8 @@ export function createFakeCheckPort(options: FakeCheckPortOptions = {}): FakeChe
 export interface FakeBlockPreviewPort extends BlockPreviewPort {
   readonly kept: Array<{ blockId: string; opId: string }>;
   readonly undone: string[];
+  readonly added: Array<{ blockId: string; opId: string }>;
+  readonly canceled: string[];
   failNextKeep(reason: string): void;
 }
 
@@ -309,10 +348,14 @@ export function createFakeBlockPreviewPort(
   let failReason: string | undefined;
   const kept: Array<{ blockId: string; opId: string }> = [];
   const undone: string[] = [];
+  const added: Array<{ blockId: string; opId: string }> = [];
+  const canceled: string[] = [];
 
   return {
     kept,
     undone,
+    added,
+    canceled,
     failNextKeep(reason: string) {
       failReason = reason;
     },
@@ -332,6 +375,19 @@ export function createFakeBlockPreviewPort(
     },
     async undo(blockId): Promise<CheckActionResult> {
       undone.push(blockId);
+      return { ok: true };
+    },
+    async add(blockId, opId): Promise<CheckActionResult> {
+      if (failReason) {
+        const reason = failReason;
+        failReason = undefined;
+        return { ok: false, reason };
+      }
+      added.push({ blockId, opId });
+      return { ok: true };
+    },
+    async cancel(blockId): Promise<CheckActionResult> {
+      canceled.push(blockId);
       return { ok: true };
     },
   };

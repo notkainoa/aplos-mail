@@ -37,7 +37,24 @@ export interface CheckPort {
   openConversation(conversationId: string): void;
 }
 
-export type BlockFileChange = 'new' | 'changed';
+/**
+ * Matches the output shape of `previewBlock` in `packages/engine/src/blocks/check/preview.ts`
+ * (the renderer never imports the engine directly).
+ */
+export interface BlockPreviewOutput {
+  /** One plain-words sentence describing what the block does, e.g. "Archives mail from shop.example". */
+  readonly summary: string;
+  /** Extra plain-words lines (such as individual key bindings or color overrides). */
+  readonly details: readonly string[];
+}
+
+/**
+ * How the block file arrived:
+ * - `new` / `changed`: a block file in the blocks folder (offers Keep and Undo).
+ * - `shared`: a shared block file opened by the user (RETHINK Part 3 item 20 consent sheet: offers Add and Cancel;
+ *   nothing applies before Add).
+ */
+export type BlockFileChange = 'new' | 'changed' | 'shared';
 
 export type PreviewBlockKind =
   'rule' | 'section' | 'treatment' | 'theme' | 'keys' | 'home' | 'panel';
@@ -58,16 +75,14 @@ export interface BlockPreviewSample {
 }
 
 /**
- * Plain-words preview shown when a block file is new or changed (RETHINK.md Part 3 items 20 and 33),
- * with Keep and Undo before it applies.
+ * Plain-words preview shown when a block file is new, changed, or shared (RETHINK.md Part 3 items 20 and 33).
+ * Extends the `previewBlock` output shape (`summary`, `details`) with live counts, speed, samples, and permissions.
  */
-export interface BlockPreview {
+export interface BlockPreview extends BlockPreviewOutput {
   readonly id: string;
   readonly fileName: string;
   readonly blockKind: PreviewBlockKind;
   readonly change: BlockFileChange;
-  /** Plain-words description of what the block will do, e.g. "Archives mail from shop.example". */
-  readonly summary: string;
   /** Number of existing conversations affected right now (omitted for theme/keys/home/panel). */
   readonly affectedNow?: number;
   readonly speed: BlockPreviewSpeed;
@@ -75,15 +90,21 @@ export interface BlockPreview {
   readonly samples?: readonly BlockPreviewSample[];
   /** Extra permission lines for a panel manifest (RETHINK.md Part 3 items 14 and 20). */
   readonly permissions?: readonly string[];
-  /** Present when the block file failed validation and cannot be kept (items 15, 18, 19, 25). */
+  /** Present when the block file failed validation and cannot be kept or added (items 15, 18, 19, 25). */
   readonly invalidReason?: string;
 }
 
-/** Engine port for Block preview on open. */
+/**
+ * Engine port for Block preview on open.
+ * For `new`/`changed` blocks: `keep` confirms and `undo` reverts.
+ * For `shared` blocks (item 20 consent sheet): `add` installs (nothing applies before `add`), `cancel` closes without applying.
+ */
 export interface BlockPreviewPort {
   preview(blockId: string): Promise<BlockPreview>;
   keep(blockId: string, opId: string): Promise<CheckActionResult>;
   undo(blockId: string): Promise<CheckActionResult>;
+  add?(blockId: string, opId: string): Promise<CheckActionResult>;
+  cancel?(blockId: string): Promise<CheckActionResult>;
 }
 
 /** Suggested one-key correction for an item: hidden mail returns to Home; shortened mail shows in full. */
@@ -138,9 +159,10 @@ export function describePreviewSpeed(speed: BlockPreviewSpeed): string | undefin
   return undefined;
 }
 
-/** Plain-words label for the block file badge, e.g. "New rule · shop-archive.json". */
+/** Plain-words label for the block file badge, e.g. "New rule · shop-archive.json" or "Shared rule · shop-archive.json". */
 export function describeBlockOrigin(preview: BlockPreview): string {
-  const verb = preview.change === 'new' ? 'New' : 'Changed';
+  const verb =
+    preview.change === 'shared' ? 'Shared' : preview.change === 'new' ? 'New' : 'Changed';
   const kindLabels: Readonly<Record<PreviewBlockKind, string>> = {
     rule: 'rule',
     section: 'section',

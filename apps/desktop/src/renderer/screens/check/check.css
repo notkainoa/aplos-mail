@@ -244,6 +244,7 @@
   letter-spacing: var(--track-base);
 }
 
+.chk-preview-card__details,
 .chk-preview-card__perms {
   display: flex;
   flex-direction: column;
@@ -251,6 +252,13 @@
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
   background-color: var(--raised);
+  list-style: none;
+}
+
+.chk-preview-card__detail-line {
+  color: var(--ink-2);
+  font: var(--type-ui);
+  letter-spacing: var(--track-ui);
 }
 
 .chk-preview-card__perm {

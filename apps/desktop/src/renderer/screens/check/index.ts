@@ -9,6 +9,7 @@ export {
   suggestedCorrectionFor,
   type BlockFileChange,
   type BlockPreview,
+  type BlockPreviewOutput,
   type BlockPreviewPort,
   type BlockPreviewSample,
   type BlockPreviewSpeed,
