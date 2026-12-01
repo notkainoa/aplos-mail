@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { jobFor } from '../../src/ai/jobs';
 import { JOB_SECTION, type Treatment } from '../../src/ai/record';
+import { canonicalChord, checkKeys, checkThemeContrast } from '../../src/blocks/check';
 import { BLOCK_EXTENSION, BLOCK_FOLDERS, BLOCK_NAME, HOME_FILE } from '../../src/blocks/folders';
 import type {
   HomeOrder,
@@ -185,13 +186,16 @@ const CATALOG: readonly CatalogSpec[] = [
   ...CONTROLS,
 ];
 
-/** Every catalog binding not guarded by a condition: one key runs one command (Part 3 item 19). */
+/**
+ * Every catalog binding not guarded by a condition, written the way the keys check writes chords: one key runs one
+ * command (Part 3 item 19).
+ */
 function catalogBindings() {
   const bindings: Record<string, Record<string, string>> = {};
   for (const spec of CATALOG.filter(s => !s.onlyWhen)) {
     for (const key of spec.keys) {
       const k = typeof key === 'string' ? { chord: key } : key;
-      const chord = `${k.phase === 'hold' ? 'hold ' : ''}${k.chord}`;
+      const chord = canonicalChord(`${k.phase === 'hold' ? 'hold ' : ''}${k.chord}`);
       for (const context of k.contexts ?? spec.contexts) {
         bindings[context] ??= {};
         assert.equal(bindings[context][chord], undefined, `${context} ${chord} is bound twice`);
@@ -368,4 +372,18 @@ test('a conversation awaiting your reply lands in Waiting on, not in Needs you o
   assert.equal(place(facts('newPerson', true), 0), 'waitingOn');
   assert.equal(place(facts('newPerson', false), 0), 'newPeople');
   assert.equal(place(facts('update', true), 0), 'updates');
+});
+
+test('Paper passes the theme contrast check in light and night', () => {
+  const paperTheme = blocksOf<ThemeBlock>('theme').get('paper');
+  assert.ok(paperTheme);
+  assert.deepEqual(checkThemeContrast(paperTheme).reasons, []);
+});
+
+test('the default keys file passes the keys check with no issues and keeps every binding', () => {
+  const defaultKeys = blocksOf<KeysBlock>('keys').get('default');
+  assert.ok(defaultKeys);
+  const result = checkKeys(defaultKeys);
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.bindings, defaultKeys.bindings);
 });

@@ -23,8 +23,8 @@
       "ctrl+6": "nav.calendar",
       "ctrl+7": "nav.trash",
       "ctrl+8": "nav.spam",
-      "meta+alt+l": "nav.skipToList",
-      "meta+alt+r": "nav.skipToReader",
+      "alt+meta+l": "nav.skipToList",
+      "alt+meta+r": "nav.skipToReader",
       "Escape": "nav.back"
     },
     "ask": {
@@ -90,13 +90,13 @@
     },
     "compose": {
       "meta+Enter": "compose.send",
-      "meta+shift+Enter": "compose.sendAndDone",
+      "shift+meta+Enter": "compose.sendAndDone",
       "Escape": "compose.close",
       "meta+b": "compose.bold",
       "meta+i": "compose.italic",
       "meta+u": "compose.underline",
-      "meta+shift+c": "compose.ccBcc",
-      "meta+shift+a": "compose.attach",
+      "shift+meta+c": "compose.ccBcc",
+      "shift+meta+a": "compose.attach",
       "meta+/": "compose.format"
     },
     "calendar": {
