@@ -70,7 +70,8 @@ async function resolveOne(
 ) {
   const ref = blockAt(path);
   if (!ref) return;
-  const mine = user.texts.get(path);
+  // Text kept from an earlier scan is only for change lines; a file that cannot be read now is not used.
+  const mine = user.unreadable.has(path) ? undefined : user.texts.get(path);
   const ours = defaults.texts.get(path);
   if (user.unreadable.has(path))
     set.skipped.push({ ref, path, source: 'user', reason: UNREADABLE });
