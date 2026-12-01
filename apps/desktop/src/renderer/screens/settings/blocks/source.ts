@@ -58,12 +58,20 @@ export interface BlocksSnapshot {
   readonly broken: readonly BrokenBlock[];
 }
 
+/** An edited default beside our updated original, each as the file's text (item 28 "compare"). */
+export interface BlockComparison {
+  readonly mine: string;
+  readonly ours: string;
+}
+
 /** The engine's answer to a write. `kept` is the history copy of what the write replaced, so Undo can put it back. */
 export type BlockWrite =
   { readonly ok: true; readonly kept?: string } | { readonly ok: false; readonly reason: string };
 
 export interface BlocksSource {
   read(): Promise<BlocksSnapshot>;
+  /** The snapshot the loader already holds, so Settings draws at once; undefined before its first load. */
+  peek?(): BlocksSnapshot | undefined;
   /** A file changed on disk (you, your agent or an Aplos update): the new snapshot. Returns the unsubscribe. */
   subscribe(onChange: (snapshot: BlocksSnapshot) => void): () => void;
   /** Newest first. */
@@ -72,4 +80,8 @@ export interface BlocksSource {
   reset(ref: BlockRef): Promise<BlockWrite>;
   /** Copies a history version back over the file, keeping the current one in history (item 22). */
   restore(ref: BlockRef, versionId: string): Promise<BlockWrite>;
+  /** Your copy and our updated original of an edited default whose original changed (item 28). */
+  compare(ref: BlockRef): Promise<BlockComparison>;
+  /** Keeps your copy and stops saying Aplos updated the original, until ours changes again. "Use the new one" is `reset`. */
+  keepMine(ref: BlockRef): Promise<BlockWrite>;
 }

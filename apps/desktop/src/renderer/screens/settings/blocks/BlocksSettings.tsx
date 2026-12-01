@@ -9,7 +9,11 @@ import type { BlocksSource } from './source';
 
 export function BlocksSettings({ source, host }: { source: BlocksSource; host: BlocksHost }) {
   const [controller] = useState(() => createBlocksController(source, host));
-  const state = useSyncExternalStore(controller.subscribe, controller.getState);
+  const state = useSyncExternalStore(
+    controller.subscribe,
+    controller.getState,
+    controller.getState,
+  );
 
   useEffect(() => {
     void controller.load();
@@ -23,6 +27,10 @@ export function BlocksSettings({ source, host }: { source: BlocksSource; host: B
       openHistory: ref => void controller.openHistory(ref),
       closeHistory: controller.closeHistory,
       restore: (ref, version) => void controller.restore(ref, version),
+      openCompare: ref => void controller.openCompare(ref),
+      closeCompare: controller.closeCompare,
+      keepMine: ref => void controller.keepMine(ref),
+      useNew: ref => void controller.useNew(ref),
     }),
     [controller],
   );

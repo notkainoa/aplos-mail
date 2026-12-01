@@ -21,6 +21,7 @@ import type {
   WorkflowInfo,
 } from './settings.model';
 import type { AiProvider } from '../../data';
+import type { BlocksSource } from './blocks/source';
 
 /** Everything Settings reads. Values the engine has not answered yet are undefined, and the screen says so quietly. */
 export interface SettingsData {
@@ -125,6 +126,8 @@ export interface SettingsHost {
   showWelcome?(): void;
   /** The shortcut sheet (`app.shortcuts`). */
   openShortcuts?(): void;
+  /** The engine's block loader, read by Settings → Blocks (RETHINK.md Part 3 items 15 to 22 and 28). */
+  readonly blocks?: BlocksSource;
   /** The shell's polite live region (DESIGN 11.3). */
   announce?(message: string): void;
 }

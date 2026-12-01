@@ -150,6 +150,8 @@ export function FirstSyncContainer({
       onLeaveDrill: () => setDrill(null),
       reviewOpen: () => latest.current.review.state !== null,
       onReviewMain: () => reviewKey(latest.current.review),
+      reviewCanChange: () => latest.current.review.state?.phase === 'kind',
+      onReviewChange: () => latest.current.review.change(),
     });
     const detach = Object.entries(handlers).map(([id, h]) => target.attach(id, h));
     let unlisten = () => undefined as void;
