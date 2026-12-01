@@ -6,6 +6,7 @@
  */
 import type { BlockBodies, BlockFileKind } from '../types';
 import { BLOCK_SCHEMAS, SCHEMAS_BY_ID, type Schema } from './schemas';
+import { duplicateName } from './duplicate-keys';
 
 export type BlockCheck<K extends BlockFileKind = BlockFileKind> =
   { ok: true; block: BlockBodies[K] } | { ok: false; reason: string };
@@ -261,6 +262,12 @@ export function checkBlock<K extends BlockFileKind>(kind: K, json: string): Bloc
     return { ok: false, reason: 'This file is too large for a block.' };
   const parsed = parse(json);
   if ('reason' in parsed) return { ok: false, reason: parsed.reason };
+  const twice = duplicateName(json);
+  if (twice !== undefined)
+    return {
+      ok: false,
+      reason: `${quote(twice)} is written twice in one place, so one would be lost.`,
+    };
   const problems = schemaProblems(BLOCK_SCHEMAS[kind], parsed.value);
   if (problems.length === 0) return { ok: true, block: parsed.value as BlockBodies[K] };
   const more = problems.length - 1;

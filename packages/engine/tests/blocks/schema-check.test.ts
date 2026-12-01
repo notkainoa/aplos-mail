@@ -169,3 +169,20 @@ test('lengths count characters, so a 200-emoji title fits a 200-character limit'
   const over = checkBlock('section', title(201));
   assert.equal(over.ok ? '' : over.reason, 'In title: should be at most 200 characters.');
 });
+
+test('a name written twice in one object is named, not silently dropped', () => {
+  const keys = '{ "bindings": { "list": { "e": "mail.done", "e": "mail.reply" } } }';
+  const check = checkBlock('keys', keys);
+  assert.equal(
+    check.ok ? '' : check.reason,
+    '"e" is written twice in one place, so one would be lost.',
+  );
+  assert.equal(
+    checkBlock(
+      'keys',
+      '{ "bindings": { "list": { "e": "mail.done" }, "compose": { "e": "mail.done" } } }',
+    ).ok,
+    true,
+  );
+  assert.equal(checkBlock('section', '{ "title": "say \\"match\\": 1", "match": {} }').ok, true);
+});
