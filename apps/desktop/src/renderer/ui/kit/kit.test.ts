@@ -279,6 +279,29 @@ test('a long list draws only a window of rows, each placed by index', () => {
   assert.equal(find(list.element, 'kit-list__count').textContent, '5000');
 });
 
+test('scrolling keeps the focused row mounted and rows in index order, either way', () => {
+  const { doc } = fakeDocument();
+  const list = createPaperKit(doc).list(listProps(notes(5000)));
+  const viewport = find(list.element, 'kit-list__viewport');
+  const order = (): number[] =>
+    findAll(list.element, 'kit-row').map(row => Number(row.style.getPropertyValue('--kit-index')));
+  const ascending = (indices: number[]): boolean =>
+    indices.every((v, i) => i === 0 || v > (indices[i - 1] as number));
+  viewport.scrollTop = 4000;
+  viewport.dispatchEvent(fakeEvent('scroll'));
+  const active = viewport.getAttribute('aria-activedescendant');
+  assert.equal(active, 'row-n0');
+  assert.ok(
+    findAll(list.element, 'kit-row').some(row => row.id === active),
+    'the active option is in the DOM',
+  );
+  assert.ok(ascending(order()), `order after scrolling down: ${order().join(',')}`);
+  viewport.scrollTop = 2000;
+  viewport.dispatchEvent(fakeEvent('scroll'));
+  assert.ok(ascending(order()), `order after scrolling up: ${order().join(',')}`);
+  assert.equal(order()[0], 0);
+});
+
 test('focus moves with state in the same call: activedescendant, aria-selected and the cursor', () => {
   const { doc } = fakeDocument();
   const list = createPaperKit(doc).list(listProps(notes(10)));

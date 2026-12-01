@@ -107,17 +107,27 @@ export function createList<T>(doc: Document, initial: ListProps<T>): KitHandle<L
     else viewport.removeAttribute('aria-label');
   }
 
-  function renderRows(focus: number): void {
-    const height = rowPx();
+  function shownIndices(focus: number): number[] {
     const { first, last } = rowWindow(
       props.items.length,
-      height,
+      rowPx(),
       viewport.scrollTop,
       viewport.clientHeight,
     );
+    const indices: number[] = [];
+    if (focus >= 0 && focus < first) indices.push(focus);
+    for (let index = first; index <= last; index += 1) indices.push(index);
+    if (focus > last) indices.push(focus);
+    return indices;
+  }
+
+  // The focused row stays mounted when scrolled away, so aria-activedescendant always names a live option; rows keep
+  // index order in the DOM so a screen reader's browse order matches the screen.
+  function renderRows(focus: number): void {
     const next = new Map<string, HTMLElement>();
     rowProps = new Map();
-    for (let index = first; index <= last; index += 1) {
+    let before: Node = cursor;
+    for (const index of shownIndices(focus)) {
       const item = props.items[index] as T;
       const key = props.key(item);
       const row = { ...props.row(item), focused: index === focus };
@@ -127,7 +137,8 @@ export function createList<T>(doc: Document, initial: ListProps<T>): KitHandle<L
       slot.setAttribute('aria-posinset', String(index + 1));
       slot.setAttribute('aria-setsize', String(props.items.length));
       slot.setAttribute('data-key', key);
-      if (slot.parentNode !== track) track.appendChild(slot);
+      if (before.nextSibling !== slot) track.insertBefore(slot, before.nextSibling);
+      before = slot;
       next.set(key, slot);
       rowProps.set(key, { index, row });
     }

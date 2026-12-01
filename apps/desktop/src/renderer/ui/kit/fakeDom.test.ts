@@ -56,6 +56,10 @@ export class FakeNode {
     for (const child of [...this.childNodes]) child.remove();
     if (text) (this as unknown as FakeElement).appendChild(this.ownerDocument.createTextNode(text));
   }
+  get nextSibling(): FakeNode | null {
+    const siblings = this.parentNode?.childNodes ?? [];
+    return siblings[siblings.indexOf(this) + 1] ?? null;
+  }
   remove(): void {
     this.parentNode?.removeChild(this);
   }
@@ -95,6 +99,13 @@ export class FakeElement extends FakeNode {
     node.remove();
     node.parentNode = this;
     this.childNodes.push(node);
+    return node;
+  }
+  insertBefore<N extends FakeNode>(node: N, ref: FakeNode | null): N {
+    if (ref === null) return this.appendChild(node);
+    node.remove();
+    node.parentNode = this;
+    this.childNodes.splice(this.childNodes.indexOf(ref), 0, node);
     return node;
   }
   append(...nodes: FakeNode[]): void {
