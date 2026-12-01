@@ -1,6 +1,6 @@
 /**
- * The default reader panel on a fake core (development only; the panel host and Paper kit aren't on next yet, so a
- * MessageChannel, fakeHost and fakeKit stand in). Vite serves it at
+ * The default reader panel on a fake core (development only; the panel host isn't on next yet, so a MessageChannel
+ * and fakeHost stand in for it, and the real Paper kit draws the buttons). Vite serves it at
  * `/src/renderer/screens/reader/panel/preview/index.html?conversation=conv-brief|conv-line|conv-full&theme=light|dark
  * &why=1&refuse=1`. After `open`, the core's MailFrame draws the made-up email under the panel's column.
  */
@@ -9,10 +9,11 @@ import { createRoot } from 'react-dom/client';
 import '../../../../ui/styles.css';
 import '../../reader.css';
 import '../readerPanel.css';
+import { PAPER_COLOR_TOKENS, type PaperColorToken } from '@aplos/contract/panels/kit';
 import { MailFrameView } from '../../../../mailframe/MailFrameView';
+import { createPaperKit, themeTokensFrom } from '../../../../ui/kit/panel';
 import { Pane } from '../../../../ui/surfaces';
 import { createFakeHost } from '../fakeHost';
-import { createFakeKit } from '../fakeKit';
 import { RECORDS } from '../fixtures';
 import { KitContext } from '../KitPart';
 import { ReaderPanel } from '../ReaderPanel';
@@ -21,13 +22,22 @@ import { connectReaderPanel, conversationOf, type ReaderPanelClient } from '../r
 import { EMPTY_READER, type ReaderState } from '../readerPanelModel';
 
 const params = new URLSearchParams(window.location.search);
-document.documentElement.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light';
+const scheme = params.get('theme') === 'dark' ? 'night' : 'light';
+if (scheme === 'night') document.documentElement.dataset.theme = 'dark';
 const conversationId = conversationOf(window.location.search) ?? 'conv-brief';
 
 const BODY = `<p>Hi there,</p><p>Here are the details we have so far. Reply to this email if anything looks wrong.</p>
 <p>Thanks,<br>The team at example.example</p>`;
 
-const kit = createFakeKit();
+const kit = createPaperKit(document);
+
+/** The page's own colours for its scheme, as the core would read them from the theme file. */
+function pageColors(): Record<PaperColorToken, string> {
+  const style = getComputedStyle(document.documentElement);
+  return Object.fromEntries(
+    PAPER_COLOR_TOKENS.map(token => [token, style.getPropertyValue(token).trim()]),
+  ) as Record<PaperColorToken, string>;
+}
 
 function usePanel() {
   const [state, setState] = useState<ReaderState>(EMPTY_READER.state);
@@ -37,10 +47,16 @@ function usePanel() {
     const channel = new MessageChannel();
     createFakeHost(channel.port1, {
       records: RECORDS,
+      scheme,
+      colors: pageColors(),
       onOpen: setOpened,
       refuse: () => (params.get('refuse') ? 'Couldn’t save that. You’re offline.' : null),
     });
-    const panel = connectReaderPanel(channel.port2, { conversationId, onState: setState });
+    const panel = connectReaderPanel(channel.port2, {
+      conversationId,
+      onState: setState,
+      onTheme: theme => kit.applyTheme(themeTokensFrom(theme)),
+    });
     setClient(panel);
     return () => {
       panel.destroy();
