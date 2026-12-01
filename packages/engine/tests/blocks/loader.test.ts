@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -314,4 +314,54 @@ test('never writes to our defaults', async t => {
     'sections/needs-you.json',
   ]);
   assert.equal(await readFile(join(r.ours, 'sections/needs-you.json'), 'utf8'), NEEDS_YOU);
+});
+
+test('versions kept in the same millisecond list newest first', async t => {
+  const r = await rig(t);
+  r.clock.now = () => r.clock.at;
+  const loader = await r.open('unwatched');
+  await loader.save(SOCCER_REF, SOCCER);
+  await loader.save(SOCCER_REF, SOCCER_2);
+  await loader.save(SOCCER_REF, NEEDS_YOU);
+  const history = await loader.history(SOCCER_REF);
+  assert.deepEqual(
+    history.map(entry => entry.id.slice(entry.id.lastIndexOf('/') + 1)),
+    [
+      'Soccer.20261130T200500000Z-3.json',
+      'Soccer.20261130T200500000Z-2.json',
+      'Soccer.20261130T200500000Z.absent',
+    ],
+  );
+  await loader.undo(history[0].id);
+  assert.equal(await readFile(join(r.user, 'sections/Soccer.json'), 'utf8'), SOCCER_2);
+});
+
+test('a save over an edit not yet noticed keeps that edit, so Undo brings it back', async t => {
+  const r = await rig(t);
+  const loader = await r.open('unwatched');
+  await loader.save(SOCCER_REF, SOCCER);
+  await put(r.user, 'sections/Soccer.json', SOCCER_2);
+  const saved = await loader.save(SOCCER_REF, NEEDS_YOU);
+  await loader.undo(saved?.undo ?? '');
+  assert.equal(await readFile(join(r.user, 'sections/Soccer.json'), 'utf8'), SOCCER_2);
+});
+
+test('a copy of yours that cannot be read is skipped, and Reset to default still deletes it', async t => {
+  if (process.getuid?.() === 0) {
+    t.skip('root can read any file');
+    return;
+  }
+  const r = await rig(t, { 'sections/needs-you.json': NEEDS_YOU });
+  const mine = join(r.user, 'sections/needs-you.json');
+  await put(r.user, 'sections/needs-you.json', NEEDS_YOU);
+  await chmod(mine, 0o000);
+  const loader = await r.open('unwatched');
+  assert.deepEqual(names(loader), ['default:section/needs-you']);
+  assert.deepEqual(
+    loader.current().skipped.map(s => [s.source, s.reason]),
+    [['user', 'Aplos could not read this file.']],
+  );
+  await loader.reset(NEEDS);
+  assert.equal(existsSync(mine), false);
+  assert.deepEqual(loader.current().skipped, []);
 });

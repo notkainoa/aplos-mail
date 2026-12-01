@@ -14,13 +14,11 @@ function isCandidate(file: string): boolean {
   return !file.startsWith('.') && file.endsWith(BLOCK_EXTENSION);
 }
 
-async function readInto(files: BlockFiles, path: string, scan: Scan) {
-  try {
-    const text = await files.read(path);
-    if (text !== undefined) scan.texts.set(path, text);
-  } catch {
-    scan.unreadable.add(path);
-  }
+/** A file the folder listed but that reads as nothing is there but cannot be read, so it is not "missing". */
+async function readInto(files: BlockFiles, path: string, scan: Scan, listed: boolean) {
+  const text = await files.read(path).catch(() => undefined);
+  if (text !== undefined) scan.texts.set(path, text);
+  else if (listed) scan.unreadable.add(path);
 }
 
 async function scanFolder(files: BlockFiles, folder: string, scan: Scan) {
@@ -32,7 +30,8 @@ async function scanFolder(files: BlockFiles, folder: string, scan: Scan) {
   }
   for (const file of names.filter(isCandidate).sort()) {
     const path = `${folder}${file}`;
-    if (BLOCK_NAME.test(file.slice(0, -BLOCK_EXTENSION.length))) await readInto(files, path, scan);
+    if (BLOCK_NAME.test(file.slice(0, -BLOCK_EXTENSION.length)))
+      await readInto(files, path, scan, true);
     else scan.badNames.add(path);
   }
 }
@@ -41,6 +40,6 @@ async function scanFolder(files: BlockFiles, folder: string, scan: Scan) {
 export async function scanRoot(files: BlockFiles): Promise<Scan> {
   const scan: Scan = { texts: new Map(), unreadable: new Set(), badNames: new Set() };
   for (const kind of SETTINGS_KINDS) await scanFolder(files, BLOCK_FOLDERS[kind], scan);
-  await readInto(files, HOME_FILE, scan);
+  await readInto(files, HOME_FILE, scan, false);
   return scan;
 }

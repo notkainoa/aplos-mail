@@ -119,14 +119,19 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     return lines;
   }
 
+  /** What is on disk now, so a change nobody has told us about yet is the version kept, not the last scan. */
+  function onDisk(path: string): Promise<string | undefined> {
+    return user.read(path).catch(() => state.user.texts.get(path));
+  }
+
   async function apply(
     ref: BlockRef,
     after: string | undefined,
     line?: string,
   ): Promise<ChangeLine | undefined> {
     const path = blockPath(ref);
-    const before = state.user.texts.get(path);
-    if (before === after) return undefined;
+    const before = await onDisk(path);
+    if (before === after && !state.user.unreadable.has(path)) return undefined;
     const undo = await keepVersion(user, ref, before, clock.now());
     if (after === undefined) {
       state.user.texts.delete(path);

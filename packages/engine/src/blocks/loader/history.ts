@@ -43,6 +43,12 @@ export function historyEntry(id: string): HistoryEntry | undefined {
   return { id, ref, at, absent: m[3] === 'absent' };
 }
 
+/** Versions kept in the same millisecond are `name.stamp`, then `name.stamp-2`, `-3`…; a higher number is newer. */
+function seqOf(id: string): number {
+  const m = /-(\d+)\.(?:json|absent)$/.exec(id);
+  return m ? Number(m[1]) : 1;
+}
+
 /** Every earlier version of one block, newest first. */
 export async function listHistory(files: BlockFiles, ref: BlockRef): Promise<HistoryEntry[]> {
   blockPath(ref);
@@ -52,7 +58,7 @@ export async function listHistory(files: BlockFiles, ref: BlockRef): Promise<His
     .filter(file => file.startsWith(`${ref.name}.`))
     .map(file => historyEntry(`${folder}${file}`))
     .filter((entry): entry is HistoryEntry => entry !== undefined);
-  return entries.sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1));
+  return entries.sort((a, b) => b.at - a.at || seqOf(b.id) - seqOf(a.id));
 }
 
 /** Keeps `before` (the file's text, or undefined for no file) and answers the new entry's id. */
@@ -65,11 +71,13 @@ export async function keepVersion(
   const folder = historyFolder(ref);
   const taken = new Set(await files.list(folder));
   const ext = before === undefined ? ABSENT : BLOCK_EXTENSION;
+  const isTaken = (base: string) =>
+    taken.has(`${base}${BLOCK_EXTENSION}`) || taken.has(`${base}${ABSENT}`);
   const stamp = stampOf(now);
-  let file = `${ref.name}.${stamp}${ext}`;
-  for (let n = 2; taken.has(file); n++) file = `${ref.name}.${stamp}-${n}${ext}`;
-  await files.write(`${folder}${file}`, before ?? '');
-  return `${folder}${file}`;
+  let base = `${ref.name}.${stamp}`;
+  for (let n = 2; isTaken(base); n++) base = `${ref.name}.${stamp}-${n}`;
+  await files.write(`${folder}${base}${ext}`, before ?? '');
+  return `${folder}${base}${ext}`;
 }
 
 /** The text an entry kept, or undefined when it records that there was no file. */
