@@ -3,7 +3,13 @@ import type { ListHeaders } from '../ports/provider';
 import { decodeBody } from './bodies';
 import { FLAG, HDR, PART, type CommitRun } from './commit';
 import { normalAddress } from './correspondents';
-import type { CommitExtension, FolderRole, IngestBatch, IngestedMessage } from './port';
+import type {
+  ChangedThread,
+  CommitExtension,
+  FolderRole,
+  IngestBatch,
+  IngestedMessage,
+} from './port';
 
 /** Body text handed to `laneFor` is capped, like the search index's (ARCH 3.4). */
 export const LANE_TEXT_CAP = 16_384;
@@ -17,6 +23,8 @@ export const STORED_HEADER = {
   autoSubmitted: 'auto-generated',
 } as const;
 
+const NOT_BINNED = ` AND NOT EXISTS (SELECT 1 FROM message_folders mf JOIN folders f ON f.id = mf.folder_id
+  WHERE mf.message_id = m.id AND f.role IN ('trash', 'spam'))`;
 const LANES = new Set(['do', 'update', 'low']);
 const IMPORTANCE = new Set(['important', 'normal']);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -31,6 +39,7 @@ export function ingest(run: CommitRun) {
   if (laneFor) for (const threadId of rankedThreads(run)) rankThread(run, threadId, laneFor);
   const extensions = new Set(run.ctx.extensions?.values() ?? []);
   ingestHooks(run, extensions);
+  threadHooks(run, extensions);
   if (run.input.origin !== 'sync') return;
   for (const ext of extensions) ext.catchUp?.(run.txFor(ext));
 }
@@ -46,6 +55,20 @@ function ingestHooks(run: CommitRun, extensions: Set<CommitExtension>) {
   };
   if (!batch.messages.length) return;
   for (const ext of hooks) (ext as Required<CommitExtension>).ingest(batch, run.txFor(ext));
+}
+
+/** Every thread whose messages changed in the commit and that is still in the store, for the lanes' `threads` hook. */
+function threadHooks(run: CommitRun, extensions: Set<CommitExtension>) {
+  const hooks = [...extensions].filter(ext => ext.threads);
+  if (!hooks.length || !run.touched.size) return;
+  const threads: ChangedThread[] = run
+    .q(
+      'SELECT account_id, remote_id FROM threads WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id',
+    )
+    .all<{ account_id: string; remote_id: string }>(JSON.stringify([...run.touched]))
+    .map(r => ({ accountId: r.account_id, remoteThreadId: r.remote_id }));
+  if (!threads.length) return;
+  for (const ext of hooks) (ext as Required<CommitExtension>).threads(threads, run.txFor(ext));
 }
 
 /** The current threads of the messages this commit wrote or gave a body; deleted ones drop out. */
@@ -196,17 +219,21 @@ export function laneInput(
   return decisionInput(run, threadId, accountId)?.input;
 }
 
-/** `laneInput` plus the remote id of the message it was built from (the record's "decided from"). */
+/**
+ * `laneInput` plus the remote id of the message it was built from (the record's "decided from"). `live` skips messages
+ * in Trash or Spam, so the record is decided from what is still in the mailbox.
+ */
 export function decisionInput(
   run: CommitRun,
   threadId: number,
   accountId: string,
+  live = false,
 ): { messageRemoteId: string; input: LaneInput } | undefined {
   const m = run
     .q(
       `SELECT id, remote_id, from_addr, from_name, to_json, cc_json, subject, snippet, date, internet_id, flags, hdr, parts, list_unsub,
       list_auth
-      FROM messages WHERE thread_id = ? AND (flags & ${FLAG.draft | FLAG.fromMe}) = 0
+      FROM messages m WHERE thread_id = ? AND (flags & ${FLAG.draft | FLAG.fromMe}) = 0${live ? NOT_BINNED : ''}
       ORDER BY internal_date DESC, id DESC LIMIT 1`,
     )
     .get<LaneRow>(threadId);

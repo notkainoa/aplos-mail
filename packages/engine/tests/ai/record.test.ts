@@ -10,6 +10,7 @@ import {
 } from '../../src/ai/record';
 import type { Job } from '../../src/ai/jobs';
 import type { LaneInput } from '../../src/ports/content';
+import type { MessageDeleteWrite, PlacementsWrite } from '../../src/store/port';
 import { ACCOUNT, T0, accountWrite, folderWrites, msg, tempDb } from '../store/helpers';
 
 /*
@@ -376,5 +377,144 @@ test('a record write goes through the commit, and the plain facts never replace 
         }),
       (err: unknown) => err instanceof StoreError && err.code === 'invalid',
     );
+    store.close();
+  }));
+
+const PROMOTIONS = {
+  kind: 'folder',
+  accountId: ACCOUNT,
+  remoteId: 'CATEGORY_PROMOTIONS',
+  name: 'Promotions',
+  role: 'category.promotions',
+  folderKind: 'system',
+} as const;
+const update = (id: string, thread: string, minutes: number) =>
+  msg(id, thread, minutes, {
+    from: { address: 'ana@mail.example', name: 'Ana' },
+    snippet: 'The meeting moved to Thursday.',
+  });
+const toPromotions = (remoteId: string): PlacementsWrite => ({
+  kind: 'placements',
+  accountId: ACCOUNT,
+  target: { remoteId },
+  add: [{ folder: 'CATEGORY_PROMOTIONS' }],
+  remove: [],
+});
+const toTrash = (remoteId: string): PlacementsWrite => ({
+  kind: 'placements',
+  accountId: ACCOUNT,
+  target: { remoteId },
+  add: [{ folder: 'TRASH' }],
+  remove: ['INBOX'],
+});
+const del = (remoteId: string): MessageDeleteWrite => ({
+  kind: 'messageDelete',
+  accountId: ACCOUNT,
+  remoteId,
+});
+
+function threeThreads(store: StorePort) {
+  setup(store);
+  store.commit({
+    opId: 'seed',
+    origin: 'sync',
+    writes: [
+      PROMOTIONS,
+      update('a1', 'tab', 1),
+      newsletter('b1', 'newest', 1),
+      update('b2', 'newest', 2),
+      newsletter('c0', 'trash', 1),
+      update('c1', 'trash', 2),
+      update('d1', 'last', 1),
+      fromOwner('d2', 'last', 2, 'ana@mail.example'),
+    ],
+  });
+}
+
+test('a Gmail tab change, deleting or trashing the newest email, re-decide the conversation in the same commit', () =>
+  withFile(file => {
+    const store = open(file);
+    threeThreads(store);
+    for (const t of ['tab', 'newest', 'trash'])
+      assert.equal(recordOf(store, t)?.section, 'needsYou', t);
+    store.commit({ opId: 'tab', origin: 'sync', writes: [toPromotions('a1')] });
+    const tab = recordOf(store, 'tab');
+    assert.notEqual(tab?.section, 'needsYou');
+    assert.equal(tab?.section, JOB_SECTION[tab!.job as Job]);
+    store.commit({ opId: 'del', origin: 'sync', writes: [del('b2')] });
+    assert.equal(recordOf(store, 'newest')?.decided_from, 'b1');
+    assert.notEqual(recordOf(store, 'newest')?.section, 'needsYou');
+    store.commit({ opId: 'bin', origin: 'local', writes: [toTrash('c1')] });
+    assert.equal(recordOf(store, 'trash')?.decided_from, 'c0');
+    assert.deepEqual(
+      history(store).map(h => [h.thread, h.section, h.decided_from]),
+      [
+        ['tab', 'needsYou', 'a1'],
+        ['newest', 'needsYou', 'b2'],
+        ['trash', 'needsYou', 'c1'],
+      ],
+    );
+    store.close();
+  }));
+
+test('when no inbound email is left the record moves to history; a deleted conversation takes it along', () =>
+  withFile(file => {
+    const store = open(file);
+    threeThreads(store);
+    store.commit({ opId: 'last', origin: 'sync', writes: [del('d1')] });
+    assert.equal(recordOf(store, 'last'), undefined);
+    assert.deepEqual(
+      history(store).map(h => [h.thread, h.decided_from]),
+      [['last', 'd1']],
+    );
+    store.commit({ opId: 'gone', origin: 'sync', writes: [del('a1')] });
+    assert.equal(recordOf(store, 'tab'), undefined);
+    assert.equal(records(store).length, 2);
+    store.close();
+  }));
+
+test('a correction survives a tab change, a deleted newest email and a deleted last inbound email', () =>
+  withFile(file => {
+    const store = open(file);
+    threeThreads(store);
+    const fix = (remoteThreadId: string, decidedFrom: string): RecordWrite => ({
+      kind: 'record',
+      accountId: ACCOUNT,
+      remoteThreadId,
+      decidedFrom,
+      job: 'other',
+      section: 'everythingElse',
+      treatment: 'hidden',
+      why: 'You moved it.',
+      sure: true,
+      decidedBy: 'you',
+    });
+    store.commit({
+      opId: 'fix',
+      origin: 'local',
+      writes: [fix('tab', 'a1'), fix('newest', 'b2'), fix('last', 'd1')],
+    });
+    store.commit({
+      opId: 'changes',
+      origin: 'sync',
+      writes: [toPromotions('a1'), del('b2'), del('d1')],
+    });
+    for (const t of ['tab', 'newest', 'last']) {
+      assert.equal(recordOf(store, t)?.decided_by, 'you', t);
+      assert.equal(recordOf(store, t)?.section, 'everythingElse', t);
+    }
+    store.close();
+  }));
+
+test('replaying a commit that re-decided or removed records changes nothing', () =>
+  withFile(file => {
+    const store = open(file);
+    threeThreads(store);
+    const writes = [toPromotions('a1'), del('b2'), del('d1')];
+    store.commit({ opId: 'changes', origin: 'sync', writes });
+    const after = [records(store), history(store)];
+    assert.equal(store.commit({ opId: 'changes', origin: 'sync', writes }).replayed, true);
+    store.commit({ opId: 'again', origin: 'sync', writes });
+    assert.deepEqual([records(store), history(store)], after);
     store.close();
   }));

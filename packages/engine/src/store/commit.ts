@@ -262,7 +262,7 @@ export class CommitRun implements WriteScope {
           accountId,
           remoteThreadId,
         );
-        return id === undefined ? undefined : decisionInput(this, id, accountId);
+        return id === undefined ? undefined : decisionInput(this, id, accountId, true);
       },
     };
   }

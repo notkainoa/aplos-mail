@@ -1,4 +1,4 @@
-import type { CommitExtension, CommitExtensionTx, IngestBatch } from '../store/port';
+import type { ChangedThread, CommitExtension, CommitExtensionTx } from '../store/port';
 import { StoreError } from '../store/port';
 import type { LaneInput } from '../ports/content';
 import { jobFor, type Job } from './jobs';
@@ -170,6 +170,15 @@ function rowOf(w: RecordWrite, stored: StoredRow | undefined, now: number): Row 
   };
 }
 
+function keepHistory(tx: CommitExtensionTx, threadId: number) {
+  tx.run(
+    `INSERT INTO thread_record_history(thread_id, account_id, ${COLS.join(', ')}, replaced_at)
+    SELECT thread_id, account_id, ${COLS.join(', ')}, ? FROM thread_record WHERE thread_id = ?`,
+    tx.now(),
+    threadId,
+  );
+}
+
 const sameDecision = (a: Row, b: Row) => DECISION_COLS.every(col => a[col] === b[col]);
 
 function apply(write: { kind: string }, tx: CommitExtensionTx) {
@@ -189,13 +198,7 @@ function apply(write: { kind: string }, tx: CommitExtensionTx) {
   const same = stored !== undefined && sameDecision(stored, next);
   if (same && stored.decided_from === next.decided_from && stored.seen_upto === next.seen_upto)
     return;
-  if (stored && !same)
-    tx.run(
-      `INSERT INTO thread_record_history(thread_id, account_id, ${COLS.join(', ')}, replaced_at)
-      SELECT thread_id, account_id, ${COLS.join(', ')}, ? FROM thread_record WHERE thread_id = ?`,
-      tx.now(),
-      threadId,
-    );
+  if (stored && !same) keepHistory(tx, threadId);
   tx.run(
     `INSERT INTO thread_record(thread_id, account_id, ${COLS.join(', ')})
     VALUES(?, ?, ${COLS.map(() => '?').join(', ')})
@@ -247,12 +250,6 @@ export function factsRecord(
   };
 }
 
-interface Current {
-  decided_by: string;
-  decided_from: string;
-  [k: string]: string;
-}
-
 /** Corrections always win; a model's decision stands until a newer email arrives; the plain facts replace their own. */
 function factsMayReplace(current: Current | undefined, decidedFrom: string) {
   if (!current || current.decided_by === 'facts') return true;
@@ -260,15 +257,35 @@ function factsMayReplace(current: Current | undefined, decidedFrom: string) {
   return current.decided_from !== decidedFrom;
 }
 
-function fill(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
-  const decision = tx.laneInput(accountId, remoteThreadId);
-  if (!decision) return;
-  const current = tx.get<Current>(
-    `SELECT r.decided_by, r.decided_from FROM thread_record r JOIN threads t ON t.id = r.thread_id
+interface Current {
+  thread_id: number;
+  decided_by: string;
+  decided_from: string;
+  [k: string]: string | number;
+}
+
+function currentRecord(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
+  return tx.get<Current>(
+    `SELECT r.thread_id, r.decided_by, r.decided_from FROM thread_record r JOIN threads t ON t.id = r.thread_id
     WHERE t.account_id = ? AND t.remote_id = ?`,
     accountId,
     remoteThreadId,
   );
+}
+
+/** No inbound email is left (deleted, in Trash or Spam): the record moves to history, unless it is a correction. */
+function retire(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
+  const current = currentRecord(tx, accountId, remoteThreadId);
+  if (!current || current.decided_by === 'you') return;
+  keepHistory(tx, current.thread_id);
+  tx.run('DELETE FROM thread_record WHERE thread_id = ?', current.thread_id);
+  tx.touchThread(accountId, remoteThreadId);
+}
+
+function fill(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
+  const decision = tx.laneInput(accountId, remoteThreadId);
+  if (!decision) return retire(tx, accountId, remoteThreadId);
+  const current = currentRecord(tx, accountId, remoteThreadId);
   if (!factsMayReplace(current, decision.messageRemoteId)) return;
   const write = factsRecord(accountId, remoteThreadId, decision.messageRemoteId, decision.input);
   if (write) apply(write, tx);
@@ -307,13 +324,12 @@ function unrecordedThreads(tx: CommitExtensionTx) {
   return rows.map(r => [r.account_id, r.remote_id] as const);
 }
 
-/** Every conversation that gained or changed an email in this commit is decided again from its newest one. */
-function recordIngest(batch: IngestBatch, tx: CommitExtensionTx) {
-  const threads = new Map<string, [string, string]>();
-  for (const m of batch.messages)
-    if (!m.flags.draft)
-      threads.set(`${m.accountId}\0${m.remoteThreadId}`, [m.accountId, m.remoteThreadId]);
-  for (const [accountId, remoteThreadId] of threads.values()) fill(tx, accountId, remoteThreadId);
+/**
+ * Every conversation whose emails changed in this commit (new or deleted mail, a label, Gmail tab, Trash or flag change)
+ * is decided again from its newest inbound email.
+ */
+function recordThreads(threads: readonly ChangedThread[], tx: CommitExtensionTx) {
+  for (const t of threads) fill(tx, t.accountId, t.remoteThreadId);
 }
 
 /** Each sync commit gives a batch of conversations stored before the record existed their first one. */
@@ -328,6 +344,6 @@ export const recordExtension: CommitExtension = {
   kinds: ['record'],
   changeTypes: [],
   apply,
-  ingest: recordIngest,
+  threads: recordThreads,
   catchUp: recordCatchUp,
 };
