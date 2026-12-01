@@ -1,0 +1,11 @@
+{
+  "name": "aplos-wall-spike",
+  "productName": "Aplos Wall Spike",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Throwaway speed experiment: a Home-like panel inside, in a frame and in a view (Job 6 Part A)",
+  "author": "Kainoa Newton <k@kainoa.me>",
+  "license": "MIT",
+  "type": "module",
+  "main": "main.mjs"
+}

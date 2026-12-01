@@ -1,0 +1,62 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  font:
+    13px/28px -apple-system,
+    system-ui,
+    sans-serif;
+  color: #1d1d1f;
+  background: #fff;
+}
+
+.list {
+  position: relative;
+  height: 100%;
+  overflow-y: auto;
+  outline: none;
+}
+
+.track {
+  position: relative;
+}
+
+.row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 28px;
+  display: flex;
+  gap: 12px;
+  padding: 0 16px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.row.focused {
+  background: #e8eefc;
+}
+
+.from {
+  flex: 0 0 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.subject {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.error {
+  color: #b3261e;
+}
+
+.date {
+  flex: 0 0 64px;
+  text-align: right;
+  color: #6e6e73;
+}

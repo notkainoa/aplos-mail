@@ -1,0 +1,4 @@
+{
+  "context": "Lists",
+  "bindings": { "j": "next", "k": "previous", "e": "done" }
+}
