@@ -15,7 +15,7 @@ import {
 } from '../../src/renderer/onboarding/steps/Accounts';
 
 const noop = () => {};
-const chrome: StepChrome = { dashes: { step: 2, of: 4 }, onBack: noop };
+const chrome: StepChrome = { dashes: { step: 2, of: 5 }, onBack: noop };
 const JORDAN: AccountRowData = { id: 'a1', address: 'jordan.lee@example.com', demo: false };
 
 const body = (mode: AccountsStepProps['mode'], over: Record<string, unknown> = {}) =>
@@ -64,7 +64,7 @@ describe('AccountsBody draws only the connect flow, never the step frame', () =>
     for (const mark of FRAME) assert.ok(!html.includes(mark), mark);
     assert.ok(!html.includes('<h1'));
     assert.ok(!html.includes('Add your mail'));
-    assert.ok(!html.includes('Step 2 of 4'));
+    assert.ok(!html.includes('Step 2 of 5'));
     assert.ok(html.includes('onb-address'));
     assert.ok(html.includes('onb-provider-google'));
   });
@@ -82,11 +82,11 @@ describe('AccountsBody draws only the connect flow, never the step frame', () =>
 });
 
 describe('AccountsStep keeps the OnboardingStep frame around the body', () => {
-  test('choose: title and the four step marks (labelled "Step 2 of 4") are present, with no background note yet', () => {
+  test('choose: title and the five step marks (labelled "Step 2 of 5") are present, with no background note yet', () => {
     const html = step('choose');
     for (const mark of FRAME) assert.ok(html.includes(mark), mark);
     assert.ok(html.includes('Add your mail'));
-    assert.ok(html.includes('aria-label="Step 2 of 4"'));
+    assert.ok(html.includes('aria-label="Step 2 of 5"'));
     // The note is true only once an account is connected, so the step that is still choosing one does not say it.
     assert.ok(!html.includes('Setup continues in the background.'));
     assert.ok(html.includes('onb-address'));
@@ -95,7 +95,7 @@ describe('AccountsStep keeps the OnboardingStep frame around the body', () => {
   test('connected: its own title and actions, and the same account list', () => {
     const html = step('connected');
     for (const mark of FRAME) assert.ok(html.includes(mark), mark);
-    assert.ok(html.includes('aria-label="Step 2 of 4"'));
+    assert.ok(html.includes('aria-label="Step 2 of 5"'));
     assert.ok(html.includes('Your accounts'));
     assert.ok(html.includes('Continue'));
     assert.ok(html.includes('Add account'));

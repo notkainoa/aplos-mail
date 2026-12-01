@@ -21,7 +21,11 @@ import {
   type AiState,
   type AiFeatures,
 } from './ai.model';
-import { PermissionsStep, type PermissionState } from './Permissions';
+import { FirstLookStep } from '../firstLook/FirstLook';
+import { buildGroups, type FirstLookState } from '../firstLook/firstLook.model';
+import { fakeRecords } from '../firstLook/fakeHost';
+import { drillPreset, DRILL_START, type DrillState } from '../firstSync/drill.model';
+import { KeysStep } from './Keys';
 import { Welcome } from './Welcome';
 
 const noop = () => {};
@@ -33,7 +37,7 @@ const chromeAt = (
   notice?: string,
   connected = step >= 3,
 ): StepChrome => ({
-  dashes: { step, of: 4 },
+  dashes: { step, of: 5 },
   connected,
   onBack: noop,
   ...(demo ? { onTryDemo: noop } : {}),
@@ -239,24 +243,39 @@ function ai(state: AiState, providers: AiProvider[] = providerTable()): JSX.Elem
 
 const aiState = (over: Partial<AiState>): AiState => ({ ...initialAi(), ...over });
 
-/* ---------- Permissions ---------- */
+/* ---------- First look (records from the fake panel host's invented letters) ---------- */
 
-function permissions(
-  microphone: PermissionState,
-  notifications: PermissionState,
-  openAtLogin: boolean,
-  notice?: string,
-): JSX.Element {
+const NOW = Date.UTC(2026, 10, 30, 17, 0);
+
+function sortedHome(): FirstLookState {
+  const bySection: Record<string, ReturnType<typeof fakeRecords>> = {};
+  for (const record of fakeRecords(NOW)) {
+    bySection[record.section] = [...(bySection[record.section] ?? []), record];
+  }
+  return { phase: 'ready', groups: buildGroups(bySection) };
+}
+
+function firstLook(state: FirstLookState, notice?: string): JSX.Element {
   return (
-    <PermissionsStep
+    <FirstLookStep
       chrome={chromeAt(4, false, notice)}
-      microphone={microphone}
-      notifications={notifications}
-      openAtLogin={openAtLogin}
-      voiceProvider="Groq"
-      onAllow={noop}
-      onOpenSettings={noop}
-      onOpenAtLogin={noop}
+      state={state}
+      onContinue={noop}
+      onRetry={noop}
+    />
+  );
+}
+
+/* ---------- The keys ---------- */
+
+function keys(drill: DrillState, notice?: string): JSX.Element {
+  return (
+    <KeysStep
+      chrome={chromeAt(5, false, notice)}
+      drill={drill}
+      now={NOW}
+      onKey={noop}
+      onPick={noop}
       onFinish={noop}
     />
   );
@@ -335,27 +354,41 @@ export const stepStates: Record<
     title: 'AI · consent card',
     render: () => ai(aiState({ view: 'consent', consentFrom: 'pick' })),
   },
-  'permissions-default': {
-    title: 'Voice and permissions',
-    render: () => permissions('notDetermined', 'notDetermined', false),
-  },
-  'permissions-granted': {
-    title: 'Voice and permissions · allowed',
-    render: () => permissions('granted', 'granted', true),
-  },
-  'permissions-handoff-failed': {
-    title:
-      'Voice and permissions · Finish setup, the mail window did not open (Try again; review1)',
-    render: () => permissions('notDetermined', 'notDetermined', false, WINDOW_COPY.handoffFailed),
-  },
   'ai-key-save-failed': {
     title: 'AI · the key could not be saved on this Mac (review1)',
     render: () => ai(aiState({ keyFailure: 'unknown' }), providerTable({ groqKey: 'none' })),
   },
-  'permissions-denied': {
-    title:
-      'Voice and permissions · microphone blocked by macOS (where to turn it on, Open System Settings)',
-    render: () => permissions('denied', 'notDetermined', false),
+  'first-look-sorted': {
+    title: 'First look · Home sorted by plain facts, no AI key',
+    render: () => firstLook(sortedHome()),
+  },
+  'first-look-loading': {
+    title: 'First look · sorting the newest mail',
+    render: () => firstLook({ phase: 'loading' }),
+  },
+  'first-look-empty': {
+    title: 'First look · no mail yet (or no panel host)',
+    render: () => firstLook({ phase: 'ready', groups: [] }),
+  },
+  'first-look-failed': {
+    title: 'First look · the read was refused (Try again)',
+    render: () => firstLook({ phase: 'failed' }),
+  },
+  'keys-start': {
+    title: 'Keys · J and K move',
+    render: () => keys(DRILL_START),
+  },
+  'keys-step3': {
+    title: 'Keys · E marks Done',
+    render: () => keys(drillPreset('step3')),
+  },
+  'keys-done': {
+    title: 'Keys · done, Finish setup',
+    render: () => keys(drillPreset('done')),
+  },
+  'keys-handoff-failed': {
+    title: 'Keys · Finish setup, the mail window did not open (Try again)',
+    render: () => keys(drillPreset('done'), WINDOW_COPY.handoffFailed),
   },
   'window-long-content': {
     title: 'Long step at the 640 × 520 minimum (F13)',
