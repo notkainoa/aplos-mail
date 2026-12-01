@@ -2,7 +2,7 @@
  * The sidebar agent in the shell's dock slot (S7c): the controller on the engine bridge (`bridge.ts`), Aplos's agent
  * on the model Settings → AI picks for Ask, Today on its tab and the dock width shared with `askStore`.
  */
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { api, useSettings } from '../../../data';
 import { navigate } from '../../../shell';
 import { FALLBACK_SUGGESTIONS } from '../ask.model';
@@ -12,6 +12,7 @@ import { bridgeRunner, bridgeWriter, refusingCore, type AgentClient } from './br
 import { createSidebarAgent } from './controller';
 import type { AgentKind } from './lines';
 import { powerOf } from './power';
+import { isWorking } from './sidebar.model';
 import { SidebarAgentHost } from './SidebarAgentHost';
 
 export interface SidebarDockHostProps {
@@ -38,13 +39,14 @@ export function SidebarDockHost({ client, tab, onTab, onClose }: SidebarDockHost
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [client, key],
   );
-  // The palette's Ask row: its question runs once an agent is ready.
+  const state = useSyncExternalStore(agent.subscribe, agent.get);
+  // The palette's Ask row: its question waits until an agent is ready and the last answer has finished.
   useEffect(() => {
     const question = dock.pendingQuestion;
-    if (!question || !agent.get().power) return;
+    if (!question || !state.power || isWorking(state)) return;
     askStore.update(s => ({ ...s, pendingQuestion: undefined }));
     void agent.ask(question);
-  }, [agent, dock.pendingQuestion]);
+  }, [agent, state, dock.pendingQuestion]);
   return (
     <SidebarAgentHost
       agent={agent}
