@@ -1,0 +1,317 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import test, { type TestContext } from 'node:test';
+import { openBlockLoader, type ChangeLine } from '../../src/blocks/loader';
+import { nodeBlockFiles } from './node-files';
+
+const NEEDS_YOU = '{ "title": "Needs you", "match": { "job": "ask" } }\n';
+const SOCCER =
+  '{ "match": { "topic": "the kids\' soccer team", "sender": "coach@club.example" } }\n';
+const SOCCER_2 = '{ "match": { "topic": "soccer" } }\n';
+const NEEDS = { kind: 'section', name: 'needs-you' } as const;
+const SOCCER_REF = { kind: 'section', name: 'Soccer' } as const;
+
+interface Rig {
+  user: string;
+  ours: string;
+  clock: { now(): number; at: number };
+  lines: ChangeLine[];
+  /** `unwatched`: refreshes happen only when the test calls `refresh`. */
+  open(how?: 'unwatched'): ReturnType<typeof openBlockLoader>;
+}
+
+async function put(root: string, path: string, text: string) {
+  await mkdir(dirname(join(root, path)), { recursive: true });
+  await writeFile(join(root, path), text);
+}
+
+async function rig(t: TestContext, defaults: Record<string, string> = {}): Promise<Rig> {
+  const base = await mkdtemp(join(tmpdir(), 'aplos-blocks-'));
+  const opened: { close(): Promise<void> }[] = [];
+  t.after(async () => {
+    for (const loader of opened) await loader.close();
+    await rm(base, { recursive: true, force: true });
+  });
+  const user = join(base, 'data');
+  const ours = join(base, 'defaults');
+  await mkdir(user);
+  await mkdir(ours);
+  for (const [path, text] of Object.entries(defaults)) await put(ours, path, text);
+  const clock = {
+    at: Date.UTC(2026, 10, 30, 20, 5),
+    now() {
+      return (this.at += 1000);
+    },
+  };
+  const lines: ChangeLine[] = [];
+  const open: Rig['open'] = async how => {
+    const files = nodeBlockFiles(user);
+    const loader = await openBlockLoader({
+      user: how === 'unwatched' ? { ...files, watch: () => () => undefined } : files,
+      defaults: nodeBlockFiles(ours, { readOnly: true }),
+      clock,
+      onChange: changed => lines.push(...changed),
+    });
+    opened.push(loader);
+    return loader;
+  };
+  return { user, ours, clock, lines, open };
+}
+
+const names = (loader: Awaited<ReturnType<typeof openBlockLoader>>) =>
+  loader.current().blocks.map(b => `${b.source}:${b.file.kind}/${b.file.name}`);
+
+test('reads one folder per kind and the home file, and leaves panels alone', async t => {
+  const r = await rig(t);
+  await put(r.user, 'sections/Soccer.json', SOCCER);
+  await put(
+    r.user,
+    'treatments/shipping.json',
+    '{ "match": { "kind": "shipping" }, "shape": "line" }',
+  );
+  await put(
+    r.user,
+    'rules/shop.json',
+    '{ "match": { "sender": "shop.example" }, "actions": [{ "do": "archive" }] }',
+  );
+  await put(r.user, 'themes/dusk.json', '{ "light": { "--ink": "#111111" }, "night": {} }');
+  await put(r.user, 'keys/mine.json', '{ "bindings": { "list": { "e": "mail.done" } } }');
+  await put(r.user, 'home.json', '{ "sections": ["Soccer"] }');
+  await put(r.user, 'panels/home.json', '{ "anything": true }');
+  const loader = await r.open();
+  assert.deepEqual(names(loader).sort(), [
+    'user:home/home',
+    'user:keys/mine',
+    'user:rule/shop',
+    'user:section/Soccer',
+    'user:theme/dusk',
+    'user:treatment/shipping',
+  ]);
+  assert.deepEqual(loader.current().skipped, []);
+});
+
+test('skips a broken file with a plain reason and keeps the rest', async t => {
+  const r = await rig(t);
+  await put(r.user, 'sections/Soccer.json', SOCCER);
+  await put(r.user, 'sections/broken.json', '{ "match": { "job": "asks" } ');
+  await put(r.user, 'rules/sends.json', '{ "match": {}, "actions": [{ "do": "send" }] }');
+  const loader = await r.open();
+  assert.deepEqual(names(loader), ['user:section/Soccer']);
+  const reasons = Object.fromEntries(loader.current().skipped.map(s => [s.path, s.reason]));
+  assert.match(reasons['sections/broken.json'], /^This is not valid JSON/);
+  assert.equal(
+    reasons['rules/sends.json'],
+    'In actions › item 1 › do: should be one of archive, label, markRead, snooze, pin, notify.',
+  );
+});
+
+test('a broken file of yours falls back to our default, so Home never breaks', async t => {
+  const r = await rig(t, { 'sections/needs-you.json': NEEDS_YOU });
+  await put(r.user, 'sections/needs-you.json', '{ "title": "Mine" }');
+  const loader = await r.open();
+  assert.deepEqual(names(loader), ['default:section/needs-you']);
+  assert.deepEqual(
+    loader.current().skipped.map(s => [s.path, s.source, s.reason]),
+    [['sections/needs-you.json', 'user', '"match" is missing.']],
+  );
+});
+
+test('names a file whose name cannot be a block, and ignores dotfiles and other files', async t => {
+  const r = await rig(t);
+  await put(r.user, 'sections/My Soccer.json', SOCCER);
+  await put(r.user, 'sections/.Soccer.json.swp', 'x');
+  await put(r.user, 'sections/notes.txt', 'x');
+  const loader = await r.open();
+  assert.deepEqual(names(loader), []);
+  const [skipped] = loader.current().skipped;
+  assert.equal(skipped.path, 'sections/My Soccer.json');
+  assert.match(skipped.reason, /^A block file name uses only letters, digits/);
+});
+
+test('a file of yours replaces our read-only default with the same name', async t => {
+  const r = await rig(t, {
+    'sections/needs-you.json': NEEDS_YOU,
+    'home.json': '{ "sections": ["needs-you"] }',
+  });
+  await put(r.user, 'sections/needs-you.json', '{ "title": "Asks", "match": { "job": "ask" } }');
+  const loader = await r.open();
+  assert.deepEqual(names(loader), ['default:home/home', 'user:section/needs-you']);
+  const mine = loader.current().blocks.find(b => b.file.kind === 'section');
+  assert.equal(mine?.editedDefault, true);
+  assert.equal(mine?.originalUpdated, false);
+  assert.equal(await readFile(join(r.ours, 'sections/needs-you.json'), 'utf8'), NEEDS_YOU);
+});
+
+test('Edit copies our default into your folder; Aplos updating the original is noticed by content', async t => {
+  const r = await rig(t, { 'sections/needs-you.json': NEEDS_YOU });
+  const first = await r.open();
+  const edit = await first.edit(NEEDS);
+  assert.equal(edit?.line, 'Section needs-you is now your copy to edit.');
+  assert.equal(await readFile(join(r.user, 'sections/needs-you.json'), 'utf8'), NEEDS_YOU);
+  assert.equal(await first.edit(NEEDS), undefined);
+  await first.save(NEEDS, '{ "title": "Asks", "match": { "job": "ask" } }');
+  await first.close();
+
+  await put(r.ours, 'sections/needs-you.json', NEEDS_YOU);
+  const sameText = await r.open();
+  assert.equal(
+    sameText.current().blocks[0].originalUpdated,
+    false,
+    'a rewrite with the same text is no update',
+  );
+  await sameText.close();
+
+  await put(
+    r.ours,
+    'sections/needs-you.json',
+    '{ "title": "Needs you", "match": { "job": ["ask"] } }\n',
+  );
+  const updated = await r.open();
+  const [mine] = updated.current().blocks;
+  assert.equal(mine.source, 'user');
+  assert.equal(mine.editedDefault, true);
+  assert.equal(mine.originalUpdated, true);
+  assert.match((await updated.original(NEEDS)) ?? '', /\["ask"\]/);
+});
+
+test('a copy written by someone else is tracked from the default it first saw', async t => {
+  const r = await rig(t, { 'sections/needs-you.json': NEEDS_YOU });
+  await put(r.user, 'sections/needs-you.json', '{ "match": { "job": "ask" } }');
+  await (await r.open()).close();
+  await put(
+    r.ours,
+    'sections/needs-you.json',
+    '{ "title": "Asks for you", "match": { "job": "ask" } }',
+  );
+  const loader = await r.open();
+  assert.equal(loader.current().blocks[0].originalUpdated, true);
+});
+
+test('Reset to default deletes your copy, and Undo brings it back', async t => {
+  const r = await rig(t, { 'sections/needs-you.json': NEEDS_YOU });
+  const mine = '{ "title": "Asks", "match": { "job": "ask" } }';
+  await put(r.user, 'sections/needs-you.json', mine);
+  const loader = await r.open();
+  const reset = await loader.reset(NEEDS);
+  assert.equal(reset?.line, 'Section needs-you is back to the default.');
+  assert.equal(existsSync(join(r.user, 'sections/needs-you.json')), false);
+  assert.deepEqual(names(loader), ['default:section/needs-you']);
+  await loader.undo(reset?.undo ?? '');
+  assert.equal(await readFile(join(r.user, 'sections/needs-you.json'), 'utf8'), mine);
+  assert.equal(loader.current().blocks[0].source, 'user');
+  await assert.rejects(loader.reset(SOCCER_REF), /no default/);
+});
+
+test('every change keeps a timestamped copy of the old file in .history/, and Undo copies it back', async t => {
+  const r = await rig(t);
+  const loader = await r.open();
+  const created = await loader.save(SOCCER_REF, SOCCER);
+  assert.equal(created?.line, 'New section Soccer.');
+  const changed = await loader.save(SOCCER_REF, SOCCER_2);
+  assert.equal(changed?.line, 'Changed section Soccer.');
+  assert.equal(await loader.save(SOCCER_REF, SOCCER_2), undefined, 'the same text is no change');
+  assert.deepEqual((await readdir(join(r.user, '.history/sections'))).sort(), [
+    'Soccer.20261130T200501000Z.absent',
+    'Soccer.20261130T200502000Z.json',
+  ]);
+  assert.equal(
+    await readFile(join(r.user, '.history/sections/Soccer.20261130T200502000Z.json'), 'utf8'),
+    SOCCER,
+  );
+
+  const undone = await loader.undo(changed?.undo ?? '');
+  assert.equal(await readFile(join(r.user, 'sections/Soccer.json'), 'utf8'), SOCCER);
+  assert.equal(undone?.line, 'Changed section Soccer.');
+  await loader.undo(created?.undo ?? '');
+  assert.equal(existsSync(join(r.user, 'sections/Soccer.json')), false);
+  const history = await loader.history(SOCCER_REF);
+  assert.equal(history.length, 4);
+  assert.ok(
+    history.every((entry, i) => i === 0 || entry.at <= history[i - 1].at),
+    'newest first',
+  );
+  await assert.rejects(loader.undo('sections/Soccer.json'), /not an earlier version/);
+});
+
+test('notices a file someone else added, changed or removed, as one plain line with Undo', async t => {
+  const r = await rig(t, { 'sections/needs-you.json': NEEDS_YOU });
+  const loader = await r.open('unwatched');
+  await put(r.user, 'sections/Soccer.json', SOCCER);
+  const [added] = await loader.refresh();
+  assert.equal(added.line, 'New section Soccer.');
+  assert.deepEqual(
+    r.lines.map(l => l.line),
+    ['New section Soccer.'],
+  );
+
+  await put(r.user, 'sections/Soccer.json', '{ "match": { "job": "soccer" } }');
+  const [broken] = await loader.refresh();
+  assert.equal(
+    broken.line,
+    'Section Soccer has a problem, so it is skipped: In match › job: should be one of ask, update, read, newPerson, record, other, or a list of them.',
+  );
+  await loader.undo(broken.undo ?? '');
+  assert.equal(await readFile(join(r.user, 'sections/Soccer.json'), 'utf8'), SOCCER);
+
+  await unlink(join(r.user, 'sections/Soccer.json'));
+  const [removed] = await loader.refresh();
+  assert.equal(removed.line, 'Removed section Soccer.');
+  await loader.undo(removed.undo ?? '');
+  assert.equal(
+    await readFile(join(r.user, 'sections/Soccer.json'), 'utf8'),
+    SOCCER,
+    'the copy Aplos had read',
+  );
+
+  await put(r.user, 'home.json', '{ "sections": ["Soccer", "needs-you"] }');
+  await put(r.user, 'sections/needs-you.json', '{ "match": { "job": "ask" } }');
+  await put(r.user, 'sections/Kid Soccer.json', SOCCER);
+  assert.deepEqual(
+    (await loader.refresh()).map(l => l.line),
+    [
+      'New Home order.',
+      'Changed section needs-you.',
+      'Skipped sections/Kid Soccer.json: a block file name uses only letters, digits, - and _ (up to 64, starting with a letter or digit), then .json.',
+    ],
+  );
+  assert.deepEqual(await loader.refresh(), [], 'nothing new');
+
+  const undoAdd = await loader.undo(added.undo ?? '');
+  assert.equal(undoAdd?.line, 'Removed section Soccer.');
+});
+
+test('watches the folder: an edit by an agent arrives as a line, and Aplos’s own writes are not repeated', async t => {
+  const r = await rig(t);
+  const loader = await r.open();
+  await loader.save(SOCCER_REF, SOCCER);
+  await put(
+    r.user,
+    'rules/shop.json',
+    '{ "match": { "sender": "shop.example" }, "actions": [{ "do": "pin" }] }',
+  );
+  const deadline = Date.now() + 5000;
+  while (!r.lines.some(l => l.line === 'New rule shop.') && Date.now() < deadline)
+    await new Promise(resolve => setTimeout(resolve, 20));
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.deepEqual(
+    r.lines.map(l => l.line),
+    ['New section Soccer.', 'New rule shop.'],
+  );
+  assert.deepEqual(names(loader), ['user:rule/shop', 'user:section/Soccer']);
+});
+
+test('never writes to our defaults', async t => {
+  const r = await rig(t, { 'sections/needs-you.json': NEEDS_YOU });
+  const loader = await r.open();
+  await loader.edit(NEEDS);
+  await loader.save(NEEDS, '{ "match": {} }');
+  await loader.reset(NEEDS);
+  assert.deepEqual(await readdir(r.ours, { recursive: true }), [
+    'sections',
+    'sections/needs-you.json',
+  ]);
+  assert.equal(await readFile(join(r.ours, 'sections/needs-you.json'), 'utf8'), NEEDS_YOU);
+});

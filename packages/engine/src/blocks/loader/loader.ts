@@ -1,0 +1,233 @@
+/**
+ * The block loader (RETHINK.md Part 3 items 15, 21, 22, 27 and 28). It reads your data folder and our read-only
+ * defaults, checks every file, keeps an earlier version of each file it sees change, and reports every change, by
+ * Aplos or by anyone else (an agent, an editor), as one plain line with Undo.
+ */
+import type { Clock } from '../../ports/time';
+import { HISTORY_FOLDER } from '../folders';
+import type { BlockFiles } from './files';
+import { contentHash } from './hash';
+import { keepVersion, historyEntry, listHistory, readVersion, type HistoryEntry } from './history';
+import { badNameLine, changeLine, editLine, type ChangeLine } from './lines';
+import { blockAt, blockPath, EDITED_FROM_FILE, type BlockRef } from './paths';
+import { scanRoot, type Scan } from './scan';
+import { checkBlock } from './schema-check';
+import { buildSet, type BlockSet } from './set';
+
+export interface BlockLoaderOptions {
+  /** Your data folder: read, written and watched. */
+  user: BlockFiles;
+  /** Our defaults, shipped inside the app: only ever read. */
+  defaults: BlockFiles;
+  clock: Pick<Clock, 'now'>;
+  /** Every change, whoever made it, with the set it produced. */
+  onChange?: (lines: readonly ChangeLine[], set: BlockSet) => void;
+}
+
+export interface BlockLoader {
+  current(): BlockSet;
+  /** Rescans your folder; a file someone else changed comes back as a line. The watcher calls it too. */
+  refresh(): Promise<ChangeLine[]>;
+  /** Writes your file (checked or not: a broken one is skipped and named, like any other). */
+  save(ref: BlockRef, text: string): Promise<ChangeLine | undefined>;
+  remove(ref: BlockRef): Promise<ChangeLine | undefined>;
+  /** "Edit" on one of ours: copies it into your folder. Undefined when you already have a copy. */
+  edit(ref: BlockRef): Promise<ChangeLine | undefined>;
+  /** "Reset to default": deletes your copy of one of ours. */
+  reset(ref: BlockRef): Promise<ChangeLine | undefined>;
+  /** Puts back the version a history entry kept (the `undo` of a line). Undo is a change too, so it can be undone. */
+  undo(id: string): Promise<ChangeLine | undefined>;
+  history(ref: BlockRef): Promise<HistoryEntry[]>;
+  /** Our default's text, to compare with your copy. */
+  original(ref: BlockRef): Promise<string | undefined>;
+  /** Stops watching and waits for any refresh or change still running. */
+  close(): Promise<void>;
+}
+
+interface State {
+  user: Scan;
+  defaults: Scan;
+  editedFrom: Map<string, string>;
+  set: BlockSet;
+}
+
+async function readEditedFrom(files: BlockFiles): Promise<Map<string, string>> {
+  try {
+    const parsed = JSON.parse((await files.read(EDITED_FROM_FILE)) ?? '{}') as unknown;
+    const entries = Object.entries(parsed as Record<string, unknown>);
+    return new Map(entries.filter((e): e is [string, string] => typeof e[1] === 'string'));
+  } catch {
+    return new Map();
+  }
+}
+
+/**
+ * Keeps which default each of your copies was made from: a copy first seen (written by "Edit", an agent or an
+ * editor) records our version at that moment; a copy that is gone drops its entry.
+ */
+async function syncEditedFrom(state: State, files: BlockFiles): Promise<void> {
+  let changed = false;
+  for (const path of state.editedFrom.keys()) {
+    if (state.user.texts.has(path) || state.user.unreadable.has(path)) continue;
+    state.editedFrom.delete(path);
+    changed = true;
+  }
+  for (const path of state.user.texts.keys()) {
+    const ours = state.defaults.texts.get(path);
+    if (ours === undefined || state.editedFrom.has(path)) continue;
+    state.editedFrom.set(path, await contentHash(ours));
+    changed = true;
+  }
+  if (changed)
+    await files.write(
+      EDITED_FROM_FILE,
+      `${JSON.stringify(Object.fromEntries(state.editedFrom), null, 2)}\n`,
+    );
+}
+
+function problemOf(ref: BlockRef, text: string | undefined): string | undefined {
+  if (text === undefined) return undefined;
+  const check = checkBlock(ref.kind, text);
+  return check.ok ? undefined : check.reason;
+}
+
+function serialQueue() {
+  let tail: Promise<unknown> = Promise.resolve();
+  return <T>(task: () => Promise<T>): Promise<T> => {
+    const run = tail.then(task, task);
+    tail = run.catch(() => undefined);
+    return run;
+  };
+}
+
+export async function openBlockLoader(options: BlockLoaderOptions): Promise<BlockLoader> {
+  const { user, defaults, clock } = options;
+  const serial = serialQueue();
+  const first = await scanRoot(user);
+  const ours = await scanRoot(defaults);
+  const state: State = {
+    user: first,
+    defaults: ours,
+    editedFrom: await readEditedFrom(user),
+    set: { blocks: [], skipped: [] },
+  };
+
+  async function rebuild(lines: ChangeLine[]): Promise<ChangeLine[]> {
+    await syncEditedFrom(state, user);
+    state.set = await buildSet(state.user, state.defaults, state.editedFrom);
+    if (lines.length > 0) options.onChange?.(lines, state.set);
+    return lines;
+  }
+
+  async function apply(
+    ref: BlockRef,
+    after: string | undefined,
+    line?: string,
+  ): Promise<ChangeLine | undefined> {
+    const path = blockPath(ref);
+    const before = state.user.texts.get(path);
+    if (before === after) return undefined;
+    const undo = await keepVersion(user, ref, before, clock.now());
+    if (after === undefined) {
+      state.user.texts.delete(path);
+      await user.remove(path);
+    } else {
+      state.user.texts.set(path, after);
+      await user.write(path, after);
+    }
+    state.user.unreadable.delete(path);
+    const hasDefault = state.defaults.texts.has(path);
+    const text =
+      line ?? changeLine(ref, { before, after, hasDefault, problem: problemOf(ref, after) });
+    const [change] = await rebuild([{ path, ref, line: text, undo }]);
+    return change;
+  }
+
+  async function noticeOne(path: string, before: string | undefined, after: string | undefined) {
+    const ref = blockAt(path);
+    if (!ref) return undefined;
+    const undo = await keepVersion(user, ref, before, clock.now());
+    const hasDefault = state.defaults.texts.has(path);
+    return {
+      path,
+      ref,
+      undo,
+      line: changeLine(ref, { before, after, hasDefault, problem: problemOf(ref, after) }),
+    };
+  }
+
+  async function refreshNow(): Promise<ChangeLine[]> {
+    const next = await scanRoot(user);
+    const lines: ChangeLine[] = [];
+    const paths = new Set([...state.user.texts.keys(), ...next.texts.keys()]);
+    for (const path of [...paths].sort()) {
+      if (next.unreadable.has(path)) continue;
+      const before = state.user.texts.get(path);
+      const after = next.texts.get(path);
+      if (before === after) continue;
+      const change = await noticeOne(path, before, after);
+      if (change) lines.push(change);
+    }
+    for (const path of [...next.badNames].sort()) {
+      if (state.user.badNames.has(path)) continue;
+      const slash = path.indexOf('/');
+      lines.push({ path, line: badNameLine(path.slice(0, slash + 1), path.slice(slash + 1)) });
+    }
+    for (const path of next.unreadable) {
+      const known = state.user.texts.get(path);
+      if (known !== undefined) next.texts.set(path, known);
+    }
+    state.user = next;
+    return rebuild(lines);
+  }
+
+  let refreshQueued = false;
+  let closed = false;
+  function scheduleRefresh() {
+    if (refreshQueued || closed) return;
+    refreshQueued = true;
+    void serial(() => {
+      refreshQueued = false;
+      return refreshNow();
+    }).catch(() => undefined);
+  }
+
+  await rebuild([]);
+  const stop = user.watch(path => {
+    if (!path.startsWith(HISTORY_FOLDER)) scheduleRefresh();
+  });
+
+  return {
+    current: () => state.set,
+    refresh: () => serial(refreshNow),
+    save: (ref, text) => serial(() => apply(ref, text)),
+    remove: ref => serial(() => apply(ref, undefined)),
+    edit: ref =>
+      serial(async () => {
+        const path = blockPath(ref);
+        const text = state.defaults.texts.get(path);
+        if (text === undefined) throw new Error('there is no default with that name');
+        if (state.user.texts.has(path)) return undefined;
+        return apply(ref, text, editLine(ref));
+      }),
+    reset: ref =>
+      serial(() => {
+        if (!state.defaults.texts.has(blockPath(ref)))
+          throw new Error('there is no default with that name');
+        return apply(ref, undefined);
+      }),
+    undo: id =>
+      serial(async () => {
+        const entry = historyEntry(id);
+        if (!entry) throw new Error('not an earlier version');
+        return apply(entry.ref, await readVersion(user, entry));
+      }),
+    history: ref => serial(() => listHistory(user, ref)),
+    original: ref => Promise.resolve(state.defaults.texts.get(blockPath(ref))),
+    close: async () => {
+      closed = true;
+      stop();
+      await serial(() => Promise.resolve());
+    },
+  };
+}
