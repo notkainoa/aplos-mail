@@ -15,7 +15,7 @@ export const BlockRef = z.object({ kind: BlockFileKind, name: BlockName });
 export const BlockEntry = z.object({
   kind: BlockKind,
   name: BlockName,
-  title: z.optional(line(500)),
+  title: z.optional(text(500)),
   origin: choice(['ours', 'yours', 'edited']),
   summary: Reason,
   originalUpdated: z.optional(z.boolean()),
