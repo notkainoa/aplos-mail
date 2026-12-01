@@ -1,8 +1,8 @@
 /**
  * Tests for Track S8 (Check my work + Block preview on open).
  * Covers the panel manifest, core <-> panel protocol round-trip, synchronous optimistic keydown state,
- * refusal rollback + Retry with stable OpId, Block preview Keep/Undo/two-speed copy/invalid state,
- * fake PaperKit conformance, and SSR rendering of every state.
+ * refusal rollback + Retry with stable OpId, Block preview Keep/Undo/Add/Cancel/two-speed copy/invalid state,
+ * real PaperKit (#630) integration, and SSR rendering of every state.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,6 +15,8 @@ import {
   type PaperColorToken,
   type ThemeTokens,
 } from '@aplos/contract/panels/kit';
+import { createPaperKit } from '../../ui/kit';
+import { fakeDocument, find } from '../../ui/kit/fakeDom.test';
 import { CHECK_PANEL_MANIFEST } from './manifest';
 import {
   checkKindLabel,
@@ -49,7 +51,6 @@ import {
   createFakeBlockPreviewPort,
   createFakeCheckPort,
   createFakePanelHost,
-  createFakePaperKit,
   createSampleBlockPreviews,
   createSampleCheckItems,
 } from './fakeHost';
@@ -261,8 +262,10 @@ test('Block preview formatters and state machine: Keep, refusal + Retry with sta
   assert.equal(interpretPreviewKey({ key: 'Enter', isComposing: true }), null);
 });
 
-test('fake PaperKit conforms to PaperKit contract (row, list, button, keyHint, applyTheme)', () => {
-  const kit = createFakePaperKit();
+test('real PaperKit renders Check rows, list, buttons, key hints, and theme tokens', () => {
+  const { doc, fake } = fakeDocument();
+  const kit = createPaperKit(doc);
+
   const row = kit.row({
     id: 'r1',
     primary: 'Northwind Outfitters',
@@ -270,30 +273,51 @@ test('fake PaperKit conforms to PaperKit contract (row, list, button, keyHint, a
     unread: true,
     focused: true,
   });
-  assert.equal(row.element.getAttribute('data-row-id'), 'r1');
-  assert.equal(row.element.getAttribute('data-focused'), 'true');
+  assert.equal(row.element.id, 'r1');
+  assert.equal(row.element.getAttribute('aria-selected'), 'true');
+  assert.equal(row.element.getAttribute('data-cursor'), 'true');
   row.update({ focused: false });
-  assert.equal(row.element.getAttribute('data-focused'), 'false');
+  assert.equal(row.element.getAttribute('aria-selected'), 'false');
+  assert.equal(row.element.getAttribute('data-cursor'), null);
   row.destroy();
 
-  const btn = kit.button({ label: 'Keep', variant: 'primary', onPress: () => {} });
-  assert.equal(btn.element.textContent, 'Keep');
+  const items = createSampleCheckItems();
+  const list = kit.list({
+    items,
+    key: item => item.record.conversationId,
+    row: item => ({
+      id: item.record.conversationId,
+      primary: item.record.headers.from.name ?? item.record.headers.from.address ?? '',
+      secondary: item.record.headers.subject,
+      muted: item.record.why,
+    }),
+    focusIndex: 0,
+    density: 'comfortable',
+    label: 'Recently hidden or shortened mail',
+  });
+  const listbox = find(list.element, 'kit-list__viewport');
+  assert.equal(listbox.getAttribute('role'), 'listbox');
+  assert.equal(listbox.getAttribute('aria-activedescendant'), items[0]?.record.conversationId);
+  list.destroy();
+
+  const btn = kit.button({ label: 'Add', variant: 'primary', onPress: () => {} });
+  assert.match(btn.element.textContent ?? '', /Add/);
   btn.update({ disabled: true });
-  assert.equal(btn.element.getAttribute('disabled'), 'true');
+  assert.equal((btn.element as HTMLButtonElement).disabled, true);
   btn.destroy();
 
   const hint = kit.keyHint({ keys: ['Space'], label: 'Show on Home' });
-  assert.equal(hint.element.textContent, 'Space');
+  assert.equal(find(hint.element, 'kit-key-hint__label').textContent, 'Show on Home');
+  assert.equal(hint.element.getAttribute('aria-keyshortcuts'), 'Space');
   hint.destroy();
 
   const colors = {} as Record<PaperColorToken, string>;
   for (const token of PAPER_COLOR_TOKENS) {
-    colors[token] = '#000000';
+    colors[token] = '#101010';
   }
   const theme: ThemeTokens = { scheme: 'night', colors };
-  const root = kit.button({ label: '', onPress: () => {} }).element;
-  kit.applyTheme(theme, root);
-  assert.equal(root.getAttribute('data-theme'), 'dark');
+  kit.applyTheme(theme);
+  assert.equal(fake.documentElement.getAttribute('data-theme'), 'dark');
 });
 
 test('SSR renders CheckPanel and BlockPreviewCard across all states with accessible roles and .example/.test data only', () => {

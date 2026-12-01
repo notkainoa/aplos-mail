@@ -64,7 +64,6 @@ export {
   createFakeBlockPreviewPort,
   createFakeCheckPort,
   createFakePanelHost,
-  createFakePaperKit,
   createSampleBlockPreviews,
   createSampleCheckItems,
   type FakeBlockPreviewPort,

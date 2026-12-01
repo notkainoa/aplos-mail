@@ -1,14 +1,4 @@
-import {
-  PAPER_COLOR_TOKENS,
-  type ButtonProps,
-  type KitHandle,
-  type KeyHintProps,
-  type ListProps,
-  type PaperKit,
-  type PaperColorToken,
-  type RowProps,
-  type ThemeTokens,
-} from '@aplos/contract/panels/kit';
+import { PAPER_COLOR_TOKENS, type PaperColorToken } from '@aplos/contract/panels/kit';
 import {
   CoreToPanel,
   PANEL_PROTOCOL_VERSION,
@@ -29,8 +19,8 @@ import type {
 import type { PanelTransport } from './protocolAdapter';
 
 /**
- * Fake panel host, fake PaperKit, and fake engine ports for Track S8 tests and preview stories.
- * Replaced by the real panel host and Paper kit once those tracks land on `next`.
+ * Fake panel host and fake engine ports for Track S8 tests and preview stories.
+ * Replaced by the real panel host and engine wiring once those tracks land on `next`.
  * All sample mail uses reserved `.example` and `.test` domains only.
  */
 
@@ -531,175 +521,6 @@ export function createFakePanelHost(
     },
     pushToPanel(message) {
       emit(message);
-    },
-  };
-}
-
-/**
- * Minimal DOM-compatible fake implementation of `PaperKit` (`@aplos/contract/panels/kit`) for tests until the real
- * Paper kit track lands on `next`. Works in any environment with a `document` factory (or browser DOM).
- */
-export interface MinimalElement {
-  readonly tagName: string;
-  textContent: string;
-  readonly attributes: Map<string, string>;
-  readonly styleProps: Map<string, string>;
-  readonly children: MinimalElement[];
-  setAttribute(name: string, value: string): void;
-  getAttribute(name: string): string | null;
-  removeAttribute(name: string): void;
-  appendChild(child: MinimalElement): void;
-  clearChildren(): void;
-}
-
-export function createMinimalElement(tagName: string): MinimalElement {
-  const attributes = new Map<string, string>();
-  const styleProps = new Map<string, string>();
-  const children: MinimalElement[] = [];
-  return {
-    tagName: tagName.toUpperCase(),
-    textContent: '',
-    attributes,
-    styleProps,
-    children,
-    setAttribute(name, value) {
-      attributes.set(name, value);
-    },
-    getAttribute(name) {
-      return attributes.get(name) ?? null;
-    },
-    removeAttribute(name) {
-      attributes.delete(name);
-    },
-    appendChild(child) {
-      children.push(child);
-    },
-    clearChildren() {
-      children.length = 0;
-    },
-  };
-}
-
-/** Creates a fake `PaperKit` conforming to `@aplos/contract/panels/kit` for headless unit tests. */
-export function createFakePaperKit(): PaperKit {
-  const makeEl = (tag: string) => {
-    const el = createMinimalElement(tag);
-    return Object.assign(el, {
-      style: {
-        setProperty(name: string, value: string) {
-          el.styleProps.set(name, value);
-        },
-      },
-    }) as unknown as HTMLElement;
-  };
-
-  const renderRow = (el: HTMLElement, props: RowProps) => {
-    const node = el as unknown as MinimalElement;
-    node.setAttribute('data-row-id', props.id);
-    node.setAttribute('data-focused', props.focused ? 'true' : 'false');
-    node.setAttribute('data-unread', props.unread ? 'true' : 'false');
-    node.textContent = [
-      props.primary,
-      props.secondary,
-      props.muted,
-      props.meta,
-      props.error?.reason,
-    ]
-      .filter(Boolean)
-      .join(' · ');
-  };
-
-  return {
-    row(initial: RowProps): KitHandle<RowProps> {
-      let current = initial;
-      const element = makeEl('div');
-      renderRow(element, current);
-      return {
-        element,
-        update(patch) {
-          current = { ...current, ...patch };
-          renderRow(element, current);
-        },
-        destroy() {
-          (element as unknown as MinimalElement).clearChildren();
-        },
-      };
-    },
-    list<T>(initial: ListProps<T>): KitHandle<ListProps<T>> {
-      let current = initial;
-      const element = makeEl('div');
-      const sync = () => {
-        const node = element as unknown as MinimalElement;
-        node.clearChildren();
-        node.setAttribute('data-density', current.density);
-        node.setAttribute('data-focus-index', String(current.focusIndex));
-        if (current.label) node.setAttribute('data-label', current.label);
-        for (const item of current.items) {
-          const rowEl = makeEl('div');
-          renderRow(rowEl, current.row(item));
-          node.appendChild(rowEl as unknown as MinimalElement);
-        }
-      };
-      sync();
-      return {
-        element,
-        update(patch) {
-          current = { ...current, ...patch };
-          sync();
-        },
-        destroy() {
-          (element as unknown as MinimalElement).clearChildren();
-        },
-      };
-    },
-    button(initial: ButtonProps): KitHandle<ButtonProps> {
-      let current = initial;
-      const element = makeEl('button');
-      const sync = () => {
-        const node = element as unknown as MinimalElement;
-        node.textContent = current.label;
-        node.setAttribute('data-variant', current.variant ?? 'plain');
-        if (current.disabled) node.setAttribute('disabled', 'true');
-        else node.removeAttribute('disabled');
-      };
-      sync();
-      return {
-        element,
-        update(patch) {
-          current = { ...current, ...patch };
-          sync();
-        },
-        destroy() {
-          (element as unknown as MinimalElement).textContent = '';
-        },
-      };
-    },
-    keyHint(initial: KeyHintProps): KitHandle<KeyHintProps> {
-      let current = initial;
-      const element = makeEl('kbd');
-      const sync = () => {
-        const node = element as unknown as MinimalElement;
-        node.textContent = current.keys.join(' ');
-        if (current.label) node.setAttribute('aria-label', current.label);
-      };
-      sync();
-      return {
-        element,
-        update(patch) {
-          current = { ...current, ...patch };
-          sync();
-        },
-        destroy() {
-          (element as unknown as MinimalElement).textContent = '';
-        },
-      };
-    },
-    applyTheme(theme: ThemeTokens, root?: HTMLElement) {
-      const target = root ?? makeEl('div');
-      for (const token of PAPER_COLOR_TOKENS) {
-        target.style.setProperty(token, theme.colors[token]);
-      }
-      target.setAttribute('data-theme', theme.scheme === 'night' ? 'dark' : 'light');
     },
   };
 }
