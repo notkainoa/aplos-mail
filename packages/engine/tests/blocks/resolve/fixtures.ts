@@ -27,6 +27,7 @@ export function conv(
       labels: [],
       date: NOW - DAY,
       writtenTo: false,
+      awaitingReply: false,
       ...facts,
     },
   };

@@ -28,7 +28,7 @@ export function actionsClash(a: RuleAction, b: RuleAction) {
 function collect(compiled: CompiledBlocks, c: Conversation, options: ResolveOptions) {
   const runs = new Map<string, { action: RuleAction; rules: string[] }>();
   for (const rule of compiled.rules) {
-    if (!matches(rule.match, c, options)) continue;
+    if (!matches(rule.match, c, options, 'act')) continue;
     for (const action of rule.actions) {
       const key = actionKey(action);
       const run = runs.get(key);
@@ -50,6 +50,7 @@ function findClashes(runs: readonly RuleRun[]) {
 /**
  * The rules that run (item 25): every matching rule runs, and an action two rules ask for runs once. A clashing pair
  * of actions is skipped, both sides, and named with the rules that asked for them; the rest of those rules still runs.
+ * With AI off a rule with a topic never runs: mail is never acted on for a topic no one checked.
  */
 export function rulesFor(
   compiled: CompiledBlocks,

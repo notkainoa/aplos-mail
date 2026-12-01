@@ -7,6 +7,8 @@ export const DAY_MS = 86_400_000;
 export interface CompiledMatch {
   /** Every fixed field given holds (item 12). */
   fixed: (c: Conversation, now: number) => boolean;
+  /** Whether the match gives any fixed field; with AI off a topic-only section has nothing to fall back to. */
+  hasFixed: boolean;
   /** The topic in its compared form, when the match has one. */
   topic?: string;
 }
@@ -84,6 +86,14 @@ function writtenToTest(writtenTo: Match['writtenTo']): Test | undefined {
   return c => c.facts.writtenTo === writtenTo;
 }
 
+function awaitingReplyTest(awaitingReply: Match['awaitingReply']): Test | undefined {
+  if (awaitingReply === undefined) return undefined;
+  return c => c.facts.awaitingReply === awaitingReply;
+}
+
+/** What a match decides: the section mail is in, or an action or treatment that changes or hides it. */
+export type MatchUse = 'section' | 'act';
+
 /** Compiles one `match`; an empty match is all mail. */
 export function compileMatch(match: Match): CompiledMatch {
   const tests = [
@@ -94,26 +104,39 @@ export function compileMatch(match: Match): CompiledMatch {
     labelTest(match.label),
     dateTest(match.date),
     writtenToTest(match.writtenTo),
+    awaitingReplyTest(match.awaitingReply),
   ].filter((t): t is Test => t !== undefined);
   const fixed = (c: Conversation, now: number) => tests.every(t => t(c, now));
-  return match.topic === undefined ? { fixed } : { fixed, topic: fold(match.topic) };
+  const hasFixed = tests.length > 0;
+  return match.topic === undefined
+    ? { fixed, hasFixed }
+    : { fixed, hasFixed, topic: fold(match.topic) };
 }
 
 /**
- * The topic half of a match. With AI off a topic is ignored (item 12). With AI on the record must hold a match for
- * it, sure or unsure; a topic the decider has not checked yet does not match.
+ * The topic half of a match. With AI on the record must hold a match for it, sure or unsure; a topic the decider has
+ * not checked yet does not match. With AI off the topic cannot be checked, so for safety:
+ * - a section falls back to its fixed fields (item 12), and a topic-only section matches nothing;
+ * - a rule or treatment with a topic never applies: mail is never acted on or hidden for a topic no one checked.
  */
 export function topicHolds(
   compiled: CompiledMatch,
   c: Conversation,
   options: ResolveOptions,
+  use: MatchUse,
 ): TopicResult {
-  if (compiled.topic === undefined || !options.ai) return { matched: true };
+  if (compiled.topic === undefined) return { matched: true };
+  if (!options.ai) return { matched: use === 'section' && compiled.hasFixed };
   const found = c.record.topics?.find(t => fold(t.topic) === compiled.topic);
   return found ? { matched: true, sure: found.sure } : { matched: false };
 }
 
-/** Whether the conversation is mail like this, fixed fields and topic together. */
-export function matches(compiled: CompiledMatch, c: Conversation, options: ResolveOptions) {
-  return compiled.fixed(c, options.now) && topicHolds(compiled, c, options).matched;
+/** Whether the conversation is mail like this, fixed fields and topic together (see `topicHolds` for AI off). */
+export function matches(
+  compiled: CompiledMatch,
+  c: Conversation,
+  options: ResolveOptions,
+  use: MatchUse,
+) {
+  return compiled.fixed(c, options.now) && topicHolds(compiled, c, options, use).matched;
 }

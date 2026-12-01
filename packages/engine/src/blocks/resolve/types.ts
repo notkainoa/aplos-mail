@@ -36,6 +36,8 @@ export interface ConversationFacts {
   date: number;
   /** Whether you have written to the sender. */
   writtenTo: boolean;
+  /** You sent the last email and nobody has answered (the record's reply status is `awaitingReply`). */
+  awaitingReply: boolean;
 }
 
 export interface Conversation {
@@ -44,7 +46,7 @@ export interface Conversation {
 }
 
 export interface ResolveOptions {
-  /** With AI off a topic is ignored and the fixed fields alone decide (item 12). */
+  /** With AI off no topic can be checked; see `topicHolds` for what a match with a topic does then (item 12). */
   ai: boolean;
   /** Epoch milliseconds that date matches count from. */
   now: number;

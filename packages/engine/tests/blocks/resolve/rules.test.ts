@@ -7,7 +7,7 @@ import {
   rulesFor,
 } from '../../../src/blocks/resolve';
 import type { RuleAction, RuleBlock } from '../../../src/blocks/types';
-import { AI_ON, blocks, conv, DEFAULT_SECTIONS, loaded } from './fixtures';
+import { AI_OFF, AI_ON, blocks, conv, DEFAULT_SECTIONS, loaded } from './fixtures';
 
 const archive: RuleAction = { do: 'archive' };
 const pin: RuleAction = { do: 'pin' };
@@ -125,4 +125,31 @@ test('resolveConversation: section, treatment and rules together', () => {
     treatment: { name: 'updates', origin: 'ours', shape: 'line' },
     rules: { run: [{ action: label('Shop'), rules: ['shop'] }], clashes: [] },
   });
+});
+
+test('rules: with AI off a rule with a topic never runs, so "archive soccer" archives nothing', () => {
+  const rules = [
+    loaded('archiveSoccer', rule([archive], { topic: 'soccer' })),
+    loaded('pinSoccerShop', rule([pin], { topic: 'soccer', sender: 'shop.example' })),
+    loaded('readShop', rule([markRead], { sender: 'shop.example' })),
+  ];
+  const compiled = compileBlocks(blocks({ rules }));
+  const c = conv({ topics: [{ topic: 'soccer', sure: true }] });
+  assert.deepEqual(rulesFor(compiled, c, AI_OFF), {
+    run: [{ action: markRead, rules: ['readShop'] }],
+    clashes: [],
+  });
+  assert.deepEqual(
+    rulesFor(compiled, c, AI_ON).run.map(r => r.action.do),
+    ['markRead'],
+  );
+});
+
+test('rules: a rule on mail awaiting a reply', () => {
+  const rules = [loaded('pinWaiting', rule([pin], { awaitingReply: true }))];
+  const compiled = compileBlocks(blocks({ rules }));
+  assert.deepEqual(rulesFor(compiled, conv({}, { awaitingReply: true }), AI_OFF).run, [
+    { action: pin, rules: ['pinWaiting'] },
+  ]);
+  assert.deepEqual(rulesFor(compiled, conv(), AI_OFF).run, []);
 });

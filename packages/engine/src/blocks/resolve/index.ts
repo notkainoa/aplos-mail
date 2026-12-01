@@ -1,6 +1,7 @@
 export { compileBlocks, SHAPE_RANK } from './compile';
 export type { CompiledBlocks } from './compile';
-export { compileMatch, matches, senderMatches } from './match';
+export { compileMatch, matches, senderMatches, topicHolds } from './match';
+export type { CompiledMatch, MatchUse, TopicResult } from './match';
 export { rematchFixed } from './rematch';
 export type { RematchChange, RematchItem, RematchResult, SlowItem } from './rematch';
 export { resolveConversation } from './resolve';

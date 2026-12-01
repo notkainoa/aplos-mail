@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { compileMatch, matches, senderMatches } from '../../../src/blocks/resolve';
+import type { MatchUse } from '../../../src/blocks/resolve';
 import type { Match } from '../../../src/blocks/types';
 import { AI_OFF, AI_ON, conv, DAY, NOW } from './fixtures';
 
@@ -92,6 +93,16 @@ const ROWS: Row[] = [
   ],
   ['written to, yes', { writtenTo: true }, conv({}, { writtenTo: true }), true, true],
   ['written to, no', { writtenTo: false }, conv({}, { writtenTo: true }), true, false],
+  ['awaiting a reply', { awaitingReply: true }, conv({}, { awaitingReply: true }), true, true],
+  ['awaiting a reply, answered', { awaitingReply: true }, conv(), true, false],
+  ['not awaiting a reply', { awaitingReply: false }, conv(), true, true],
+  [
+    'awaiting a reply with AI off',
+    { awaitingReply: true, job: 'update' },
+    conv({}, { awaitingReply: true }),
+    false,
+    true,
+  ],
   ['every field must hold', { job: 'update', sender: 'other.test' }, conv(), true, false],
   [
     'topic, the record holds it',
@@ -134,9 +145,43 @@ const ROWS: Row[] = [
 
 for (const [label, match, c, ai, want] of ROWS) {
   test(`match: ${label}`, () => {
-    assert.equal(matches(compileMatch(match), c, ai ? AI_ON : AI_OFF), want);
+    assert.equal(matches(compileMatch(match), c, ai ? AI_ON : AI_OFF, 'section'), want);
   });
 }
+
+type UseRow = [label: string, match: Match, use: MatchUse, want: boolean];
+
+const AI_OFF_ROWS: UseRow[] = [
+  [
+    'a section with topic and fixed fields falls back to them',
+    { topic: 'soccer', job: 'update' },
+    'section',
+    true,
+  ],
+  ['a topic-only section matches nothing', { topic: 'soccer' }, 'section', false],
+  [
+    'a rule or treatment with a topic never applies',
+    { topic: 'soccer', job: 'update' },
+    'act',
+    false,
+  ],
+  ['a topic-only rule or treatment never applies', { topic: 'soccer' }, 'act', false],
+  ['a rule or treatment with no topic still applies', { job: 'update' }, 'act', true],
+  ['an empty section is still all mail', {}, 'section', true],
+];
+
+for (const [label, match, use, want] of AI_OFF_ROWS) {
+  test(`match, AI off: ${label}`, () => {
+    const c = conv({ topics: [{ topic: 'soccer', sure: true }] });
+    assert.equal(matches(compileMatch(match), c, AI_OFF, use), want);
+  });
+}
+
+test('compileMatch: hasFixed says whether any fixed field is given', () => {
+  assert.equal(compileMatch({ topic: 'soccer' }).hasFixed, false);
+  assert.equal(compileMatch({}).hasFixed, false);
+  assert.equal(compileMatch({ topic: 'soccer', awaitingReply: false }).hasFixed, true);
+});
 
 test('senderMatches: a sender with no @ matches only itself', () => {
   assert.equal(senderMatches('shop.example', new Set(['shop.example'])), true);

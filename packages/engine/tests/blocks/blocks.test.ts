@@ -67,6 +67,7 @@ const VALID: { [K in BlockFileKind]: readonly BlockBodies[K][] } = {
       actions: [{ do: 'label', label: 'Receipts' }, { do: 'markRead' }, { do: 'snooze', days: 3 }],
     },
     { match: { job: 'ask', writtenTo: true }, actions: [{ do: 'pin' }, { do: 'notify' }] },
+    { match: { awaitingReply: true }, actions: [{ do: 'pin' }] },
   ],
   theme: [
     { light: { '--accent': '#0b5394', '--line': '#1d1e2117' }, night: { '--accent': '#88aee0' } },

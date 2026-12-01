@@ -143,3 +143,48 @@ test('rematch: a brief is shown in full until its facts are copied, and once the
     );
   }
 });
+
+test('rematch: mail awaiting a reply moves to Waiting on, and back once answered', () => {
+  const waiting = compileBlocks(
+    blocks({
+      home: ['waitingOn', ...DEFAULT_SECTIONS.map(s => s.name)],
+      sections: [...DEFAULT_SECTIONS, loaded('waitingOn', { match: { awaitingReply: true } })],
+    }),
+  );
+  const items: RematchItem[] = [
+    {
+      id: 'sent',
+      conversation: conv({ job: 'ask', section: 'needsYou' }, { awaitingReply: true }),
+    },
+    { id: 'answered', conversation: conv({ job: 'ask', section: 'waitingOn' }) },
+    { id: 'still', conversation: conv({ section: 'waitingOn' }, { awaitingReply: true }) },
+  ];
+  for (const options of [AI_ON, AI_OFF]) {
+    const { changes } = rematchFixed(waiting, items, options);
+    assert.deepEqual(
+      changes.map(c => [c.id, c.section?.name]),
+      [
+        ['sent', 'waitingOn'],
+        ['answered', 'needsYou'],
+      ],
+    );
+  }
+});
+
+test('rematch: with AI off a topic-only section takes nothing and a topic treatment hides nothing', () => {
+  const topicOnly = compileBlocks(
+    blocks({
+      home: ['soccer', ...DEFAULT_SECTIONS.map(s => s.name)],
+      sections: [...DEFAULT_SECTIONS, loaded('soccer', { match: { topic: 'soccer' } }, 'yours')],
+      treatments: [loaded('hideSoccer', { match: { topic: 'soccer' }, shape: 'hidden' }, 'yours')],
+    }),
+  );
+  const c = conv({
+    job: 'ask',
+    section: 'soccer',
+    treatment: 'hidden',
+    topics: [{ topic: 'soccer', sure: true }],
+  });
+  const { changes } = rematchFixed(topicOnly, [{ id: 'ask', conversation: c }], AI_OFF);
+  assert.deepEqual(changes, [{ id: 'ask', section: { name: 'needsYou' }, treatment: null }]);
+});

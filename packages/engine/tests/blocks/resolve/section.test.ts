@@ -20,7 +20,13 @@ type Row = [
   want: string | null,
 ];
 
-const ALL = [...DEFAULT_SECTIONS, soccer, kidsLabel, shop];
+const soccerKids = loaded(
+  'soccerKids',
+  { match: { topic: "my kid's soccer team", label: 'Kids' } },
+  'yours',
+);
+const waitingOn = loaded('waitingOn', { title: 'Waiting on', match: { awaitingReply: true } });
+const ALL = [...DEFAULT_SECTIONS, soccer, soccerKids, kidsLabel, shop, waitingOn];
 const DEFAULT_HOME = DEFAULT_SECTIONS.map(s => s.name);
 
 const ROWS: Row[] = [
@@ -50,11 +56,39 @@ const ROWS: Row[] = [
     'updates',
   ],
   [
-    'with AI off a topic-only section falls back to its empty fixed fields',
+    'with AI off a topic-only section matches nothing, so it cannot swallow Needs you',
     ['soccer', ...DEFAULT_HOME],
-    conv(),
+    conv({ job: 'ask', ...SOCCER_MATCH }),
     false,
-    'soccer',
+    'needsYou',
+  ],
+  [
+    'with AI off a topic section with fixed fields falls back to them',
+    ['soccerKids', ...DEFAULT_HOME],
+    conv({}, { labels: ['Kids'] }),
+    false,
+    'soccerKids',
+  ],
+  [
+    'with AI on a topic section with fixed fields needs the topic too',
+    ['soccerKids', ...DEFAULT_HOME],
+    conv({}, { labels: ['Kids'] }),
+    true,
+    'updates',
+  ],
+  [
+    'a Waiting on section takes mail awaiting a reply',
+    ['waitingOn', ...DEFAULT_HOME],
+    conv({ job: 'ask' }, { awaitingReply: true }),
+    true,
+    'waitingOn',
+  ],
+  [
+    'a Waiting on section passes over answered mail',
+    ['waitingOn', ...DEFAULT_HOME],
+    conv({ job: 'ask' }),
+    true,
+    'needsYou',
   ],
   ['a label section', ['kids', ...DEFAULT_HOME], conv({}, { labels: ['Kids'] }), true, 'kids'],
   [
@@ -94,7 +128,7 @@ test('section: a topic match says how sure it was', () => {
     name: 'soccer',
     topicSure: false,
   });
-  assert.deepEqual(sectionFor(compiled, conv(), AI_OFF), { name: 'soccer' });
+  assert.equal(sectionFor(compiled, conv(SOCCER_MATCH), AI_OFF), null);
 });
 
 test('section: none matches', () => {

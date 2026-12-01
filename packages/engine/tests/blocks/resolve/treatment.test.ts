@@ -100,7 +100,7 @@ test('treatment: only matching treatments take part', () => {
   });
 });
 
-test('treatment: a topic treatment counts only once the record holds the topic, or with AI off', () => {
+test('treatment: a topic treatment counts only once the record holds the topic, never with AI off', () => {
   const treatments = [
     loaded('soccer', treatment('full', { topic: 'soccer' }), 'yours'),
     loaded('line', treatment('line')),
@@ -111,5 +111,16 @@ test('treatment: a topic treatment counts only once the record holds the topic, 
     treatmentFor(compiled, conv({ topics: [{ topic: 'soccer', sure: true }] }), AI_ON)?.name,
     'soccer',
   );
-  assert.equal(treatmentFor(compiled, conv(), AI_OFF)?.name, 'soccer');
+  const checked = conv({ topics: [{ topic: 'soccer', sure: true }] });
+  assert.equal(treatmentFor(compiled, checked, AI_OFF)?.name, 'line');
+});
+
+test('treatment: with AI off mail is never hidden for a topic, even with fixed fields', () => {
+  const treatments = [
+    loaded('hideSoccer', treatment('hidden', { topic: 'soccer', job: 'update' })),
+  ];
+  const compiled = compileBlocks(blocks({ treatments }));
+  const c = conv({ topics: [{ topic: 'soccer', sure: true }] });
+  assert.equal(treatmentFor(compiled, c, AI_ON)?.shape, 'hidden');
+  assert.equal(treatmentFor(compiled, c, AI_OFF), null);
 });
