@@ -1,41 +1,31 @@
+import { loadedBlocks } from '../../blocks/live/compiled';
+import { bundledDefaults } from '../../blocks/live/defaults';
+import {
+  BlockFilesError,
+  openBlockLoader,
+  type BlockFiles,
+  type BlockSet,
+} from '../../blocks/loader';
+import type { BlocksHub } from '../../blocks/module';
 import {
   compileBlocks,
   sectionFor,
   treatmentFor,
   type CompiledBlocks,
   type ConversationFacts,
-  type Loaded,
   type LoadedBlocks,
 } from '../../blocks/resolve';
 import type { CompiledTreatment } from '../../blocks/resolve/compile';
-import type { HomeOrder, Match, SectionBlock, TreatmentBlock } from '../../blocks/types';
-import home from '../../blocks/defaults/home.json' with { type: 'json' };
-import everythingElseSection from '../../blocks/defaults/sections/everythingElse.json' with { type: 'json' };
-import needsYouSection from '../../blocks/defaults/sections/needsYou.json' with { type: 'json' };
-import newPeopleSection from '../../blocks/defaults/sections/newPeople.json' with { type: 'json' };
-import newslettersSection from '../../blocks/defaults/sections/newsletters.json' with { type: 'json' };
-import recordsSection from '../../blocks/defaults/sections/records.json' with { type: 'json' };
-import updatesSection from '../../blocks/defaults/sections/updates.json' with { type: 'json' };
-import waitingOnSection from '../../blocks/defaults/sections/waitingOn.json' with { type: 'json' };
-import bills from '../../blocks/defaults/treatments/bills.json' with { type: 'json' };
-import everythingElse from '../../blocks/defaults/treatments/everythingElse.json' with { type: 'json' };
-import needsYou from '../../blocks/defaults/treatments/needsYou.json' with { type: 'json' };
-import newPeople from '../../blocks/defaults/treatments/newPeople.json' with { type: 'json' };
-import newsletters from '../../blocks/defaults/treatments/newsletters.json' with { type: 'json' };
-import records from '../../blocks/defaults/treatments/records.json' with { type: 'json' };
-import shipping from '../../blocks/defaults/treatments/shipping.json' with { type: 'json' };
-import signInCodes from '../../blocks/defaults/treatments/signInCodes.json' with { type: 'json' };
-import travel from '../../blocks/defaults/treatments/travel.json' with { type: 'json' };
-import updates from '../../blocks/defaults/treatments/updates.json' with { type: 'json' };
+import type { Match } from '../../blocks/types';
 import type { EngineServices } from '../../runtime/services';
 import type { StoreReader } from '../../store/port';
 import type { DeciderItem, MatchedTreatment, TopicSection } from '../decider/types';
 import type { Job } from '../jobs';
 
 /**
- * The blocks the decider places new mail with (RETHINK.md Part 3 items 12, 16 and 24): the live compiled set from a
- * port, or our shipped defaults until the block loader feeds one. The blocks give each conversation its topics to
- * check, the facts to copy and, once the model has answered, its section and treatment.
+ * The blocks the decider places new mail with (RETHINK.md Part 3 items 12, 16 and 24): the running block loader's
+ * set, or, with no block folder, a loader over our bundled defaults alone. The blocks give each conversation its
+ * topics to check, the facts to copy and, once the model has answered, its section and treatment.
  */
 
 /** The compiled set plus the kinds its matches name, so the model can use one (compiled matches do not list them). */
@@ -44,58 +34,50 @@ export interface DecideBlocks {
   kinds: readonly string[];
 }
 
-const ours = <B>(entries: Record<string, unknown>): Loaded<B>[] =>
-  Object.entries(entries).map(([name, block]) => ({ name, origin: 'ours', block: block as B }));
-
-/** Our defaults as `blocks/defaults/` ships them (a test checks the two agree). */
-export const SHIPPED_BLOCKS: LoadedBlocks = {
-  home: home as HomeOrder,
-  sections: ours<SectionBlock>({
-    everythingElse: everythingElseSection,
-    needsYou: needsYouSection,
-    newPeople: newPeopleSection,
-    newsletters: newslettersSection,
-    records: recordsSection,
-    updates: updatesSection,
-    waitingOn: waitingOnSection,
-  }),
-  treatments: ours<TreatmentBlock>({
-    bills,
-    everythingElse,
-    needsYou,
-    newPeople,
-    newsletters,
-    records,
-    shipping,
-    signInCodes,
-    travel,
-    updates,
-  }),
-  rules: [],
-};
-
 const kindsOf = (match: Match) =>
   match.kind === undefined ? [] : Array.isArray(match.kind) ? match.kind : [match.kind];
 
-/** What the block loader hands over after it compiles a change of block files. */
+/** The decider's view of a loaded set. */
 export function blocksView(loaded: LoadedBlocks): DecideBlocks {
   const all = [...loaded.sections, ...loaded.treatments, ...loaded.rules];
   const kinds = [...new Set(all.flatMap(b => kindsOf(b.block.match) as string[]))].sort();
   return { compiled: compileBlocks(loaded), kinds };
 }
 
-let shipped: DecideBlocks | undefined;
-const shippedBlocks = () => (shipped ??= blocksView(SHIPPED_BLOCKS));
+const refuse = () => Promise.reject(new BlockFilesError('readOnly'));
 
-const sources = new WeakMap<EngineServices, () => DecideBlocks>();
+/** A data folder with nothing in it, for a host that gave no block folder. */
+const NO_FILES: BlockFiles = {
+  list: async () => [],
+  read: async () => undefined,
+  write: refuse,
+  remove: refuse,
+  watch: () => () => undefined,
+};
 
-/** The port the block loader fills with the live set; until it does, our shipped defaults place the mail. */
-export function useDecideBlocks(services: EngineServices, source: () => DecideBlocks) {
-  sources.set(services, source);
+let oursOnly: Promise<BlockSet> | undefined;
+
+function defaultsOnly() {
+  oursOnly ??= openBlockLoader({
+    user: NO_FILES,
+    defaults: bundledDefaults(),
+    clock: { now: () => 0 },
+  }).then(loader => loader.current());
+  return oursOnly;
 }
 
-export function decideBlocks(services: EngineServices): DecideBlocks {
-  return sources.get(services)?.() ?? shippedBlocks();
+const views = new WeakMap<BlockSet, DecideBlocks>();
+
+function viewOf(set: BlockSet) {
+  let view = views.get(set);
+  if (!view) views.set(set, (view = blocksView(loadedBlocks(set))));
+  return view;
+}
+
+/** The live set from the running loader (`services.blocks`); our bundled defaults when there is none. */
+export async function decideBlocks(services: EngineServices & { blocks?: BlocksHub }) {
+  const service = await services.blocks?.open().catch(() => undefined);
+  return viewOf(service ? service.loader.current() : await defaultsOnly());
 }
 
 /** Every topic a section, treatment or rule names, once each (Part 3 item 12). */

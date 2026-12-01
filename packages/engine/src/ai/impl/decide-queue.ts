@@ -328,7 +328,7 @@ export async function runDecides(
 ): Promise<DecideOutcome[]> {
   const config = deciderConfig(services);
   if (!config) return rows.map(() => ({ state: 'skipped' }));
-  const blocks = decideBlocks(services);
+  const blocks = await decideBlocks(services);
   const now = services.clock.now();
   const items = services.store.read(q =>
     rows.map(row => {

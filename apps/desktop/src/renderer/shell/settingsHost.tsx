@@ -16,7 +16,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { parseSettingRoute, type SettingRoute } from '../commands';
-import { undoStack, type LocalUndo, type UndoHandle } from '../data';
+import { blocksSource, undoStack, type LocalUndo, type UndoHandle } from '../data';
+import type { BlocksSource } from '../screens/settings/blocks/source';
 import { WINDOW_COPY } from '../onboarding/copy';
 import { showWelcome, welcomeFailureLine, type WelcomeResult } from '../onboarding/showWelcome';
 import { openShortcuts } from './store-shortcuts';
@@ -43,6 +44,8 @@ export interface SettingsHostDeps {
   openReconnect(accountId: string, mode: 'reconnect' | 'grant' | 'enableEditing'): void;
   openAddAccount(): void;
   showWelcome(): Promise<WelcomeResult>;
+  /** Settings → Blocks over the engine; undefined before a data layer is connected. */
+  blocks?(): BlocksSource | undefined;
 }
 
 const SHELL_DEPS: SettingsHostDeps = {
@@ -52,6 +55,7 @@ const SHELL_DEPS: SettingsHostDeps = {
   openReconnect: (accountId, mode) => openSheet('reconnect', { accountId, mode }),
   openAddAccount,
   showWelcome: () => showWelcome(),
+  blocks: blocksSource,
 };
 
 /**
@@ -117,6 +121,7 @@ export function createSettingsHost(deps: SettingsHostDeps = SHELL_DEPS): Setting
       <HandOff open={() => deps.openAddAccount()} onClose={onClose} />
     ),
     openShortcuts,
+    blocks: deps.blocks?.(),
     showWelcome() {
       void deps.showWelcome().then(result => {
         if (welcomeFailureLine(result)) toast(WINDOW_COPY.setupWindowFailed);

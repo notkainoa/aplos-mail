@@ -40,6 +40,7 @@ import {
 import { createCipher } from './keyring';
 import { bundledOAuth, oauthEnv } from './oauth-config';
 import { createVault } from './vault';
+import { hostBlockFolders } from '../host/blocks/files';
 
 /**
  * The new engine's utility process (lane eng-contract, contract-4). `engine-process.ts` starts it instead of the legacy
@@ -175,7 +176,8 @@ export async function realComposeOptions(
     }),
     postNotification: async item =>
       (await bridge.request({ op: 'notify', item })) === 'posted' ? 'posted' : 'dropped',
-    ports: realHostPorts(),
+    // Your settings blocks live under userData; the defaults ship inside the engine.
+    ports: { ...realHostPorts(), blockFiles: hostBlockFolders(init.dataDir) },
   };
 }
 

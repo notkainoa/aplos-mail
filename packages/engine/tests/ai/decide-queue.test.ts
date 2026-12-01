@@ -9,8 +9,7 @@ import { DECIDER_SYSTEM } from '../../src/ai/decider';
 import { localDay } from '../../src/ai/providers';
 import type { RecordWrite } from '../../src/ai/record';
 import { queueDecide } from '../../src/ai/impl/decide-queue';
-import { readdirSync } from 'node:fs';
-import { blocksView, SHIPPED_BLOCKS, useDecideBlocks } from '../../src/ai/impl/decide-blocks';
+import type { BlockFiles } from '../../src/blocks/loader';
 import { runJobs } from '../../src/ai/impl/runner';
 import { ACCOUNT, accountWrite, folderWrites, msg, tempDb } from '../store/helpers';
 import { manualClock, silentDeadlines } from '../runtime.helpers';
@@ -64,7 +63,7 @@ function fakeTransport(
   return { transport, calls, deciderCalls: () => calls.filter(isDecider) };
 }
 
-async function world(transport: AiTransport) {
+async function world(transport: AiTransport, blockFiles?: { user: BlockFiles }) {
   const file = tempDb();
   const clock = manualClock();
   const store = openStore(file.open(), { now: () => clock.now(), extensions: laneExtensions() });
@@ -79,7 +78,7 @@ async function world(transport: AiTransport) {
       resident: true,
       capabilities: { desktop: true },
     },
-    ports: { deadlines: silentDeadlines() },
+    ports: { deadlines: silentDeadlines(), ...(blockFiles ? { blockFiles } : {}) },
   });
   engine.services.ai.useTransport(transport);
   const window = engine.connect();
@@ -420,22 +419,30 @@ test('a brief missing a fact keeps the exact ones and is shown in full', async (
   assert.equal(JSON.parse(got?.facts_json ?? 'null').length, 2);
 });
 
-test('the blocks port: a topic section is asked about and its match written to the record', async () => {
+/** Your data folder in memory, read by the real block loader. */
+function userFiles(files: Record<string, unknown>): BlockFiles {
+  const map = new Map(Object.entries(files).map(([path, json]) => [path, JSON.stringify(json)]));
+  return {
+    list: async folder =>
+      [...map.keys()]
+        .filter(p => p.startsWith(folder) && !p.slice(folder.length).includes('/'))
+        .map(p => p.slice(folder.length)),
+    read: async path => map.get(path),
+    write: async (path, text) => void map.set(path, text),
+    remove: async path => void map.delete(path),
+    watch: () => () => undefined,
+  };
+}
+
+test('the running block loader: your topic section is asked about and its match written to the record', async () => {
   const fake = fakeTransport({
     answer: { ...ANSWER, topics: [{ topic: 'parcels from pelican', sure: false }] },
   });
-  const w = await world(fake.transport);
-  const parcels = {
-    name: 'parcels',
-    origin: 'yours' as const,
-    block: { match: { topic: 'Parcels from Pelican' } },
-  };
-  const view = blocksView({
-    ...SHIPPED_BLOCKS,
-    home: { sections: ['parcels', ...SHIPPED_BLOCKS.home.sections] },
-    sections: [...SHIPPED_BLOCKS.sections, parcels],
+  const user = userFiles({
+    'home.json': { sections: ['parcels', 'needsYou', 'updates', 'newPeople', 'waitingOn'] },
+    'sections/parcels.json': { title: 'Parcels', match: { topic: 'Parcels from Pelican' } },
   });
-  useDecideBlocks(w.services, () => view);
+  const w = await world(fake.transport, { user });
   await consentNow(w);
   seedMail(w);
   await runJobs(w.services, w.clock.now());
@@ -445,14 +452,4 @@ test('the blocks port: a topic section is asked about and its match written to t
     { topic: 'parcels from pelican', sure: false },
   ]);
   assert.equal(got?.section, 'parcels');
-});
-
-test('the shipped blocks list every default file in blocks/defaults', () => {
-  const dir = (kind: string) =>
-    readdirSync(new URL(`../../src/blocks/defaults/${kind}/`, import.meta.url))
-      .map(f => f.replace(/\.json$/, ''))
-      .sort();
-  const names = (list: readonly { name: string }[]) => list.map(b => b.name).sort();
-  assert.deepEqual(names(SHIPPED_BLOCKS.sections), dir('sections'));
-  assert.deepEqual(names(SHIPPED_BLOCKS.treatments), dir('treatments'));
 });

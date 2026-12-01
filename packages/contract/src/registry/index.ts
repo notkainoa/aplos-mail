@@ -8,6 +8,7 @@ import { draft, event, submission } from '../api/compose';
 import { outbox, session, settings } from '../api/core';
 import { blob, later, mail, operation, reminder, thread, view } from '../api/mail';
 import { native } from '../api/native';
+import { blocks } from '../api/blocks';
 import type { Area, EngineArea, MethodDef } from './define';
 
 export * from './define';
@@ -16,6 +17,7 @@ export * from './define';
 export const methods = {
   ...session,
   ...settings,
+  ...blocks,
   ...view,
   ...thread,
   ...operation,
@@ -49,6 +51,7 @@ export const methods = {
 const groups = [
   session,
   settings,
+  blocks,
   view,
   thread,
   operation,

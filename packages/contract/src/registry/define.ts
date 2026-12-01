@@ -8,6 +8,7 @@ import type { Scope } from '../schemas/session';
 export const engineAreas = [
   'session',
   'settings',
+  'blocks',
   'view',
   'thread',
   'operation',
