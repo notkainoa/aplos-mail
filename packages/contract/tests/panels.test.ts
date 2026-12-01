@@ -38,10 +38,20 @@ test('a manifest asking for an unknown access level does not', () => {
 });
 
 test('a panel command cannot bind Esc or ⌘K', () => {
-  for (const key of ['Escape', 'meta+k', 'Ctrl+K']) {
+  for (const key of ['Escape', 'Esc', 'meta+k', 'Ctrl+K', 'cmd+k', 'Command+K', 'control+k']) {
     const commands = [{ id: 'grab', label: 'Grab', keys: [key] }];
     assert.ok(!PanelManifest.safeParse({ ...home, commands }).success, key);
   }
+  const shifted = [{ id: 'grab', label: 'Grab', keys: ['meta+shift+k'] }];
+  assert.ok(PanelManifest.safeParse({ ...home, commands: shifted }).success, '⌘⇧K is free');
+});
+
+test('two panel commands cannot share an id', () => {
+  const commands = [
+    { id: 'grab', label: 'Grab' },
+    { id: 'grab', label: 'Grab again' },
+  ];
+  assert.ok(!PanelManifest.safeParse({ ...home, commands }).success);
 });
 
 const record: PanelRecord = {

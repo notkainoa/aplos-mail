@@ -39,8 +39,29 @@ export type IrreversibleAction = z.infer<typeof IrreversibleAction>;
 /** Keys the core always catches first and no keys file can bind (item 19; DESIGN.md §8). */
 export const RESERVED_CHORDS = ['escape', 'meta+k', 'ctrl+k'] as const;
 
+const MODIFIER_ALIASES: Readonly<Record<string, string>> = {
+  meta: 'meta',
+  cmd: 'meta',
+  command: 'meta',
+  ctrl: 'ctrl',
+  control: 'ctrl',
+  alt: 'alt',
+  option: 'alt',
+  shift: 'shift',
+};
+const MODIFIER_ORDER = ['meta', 'ctrl', 'alt', 'shift'];
+
+/** "Cmd+K" → "meta+k", "Esc" → "escape", so every alias of a reserved key is caught. */
+function reservedForm(chord: string): string {
+  const parts = chord.trim().toLowerCase().split('+');
+  const key = parts.pop() ?? '';
+  const modifiers = parts.map(part => MODIFIER_ALIASES[part] ?? part);
+  modifiers.sort((a, b) => MODIFIER_ORDER.indexOf(a) - MODIFIER_ORDER.indexOf(b));
+  return [...modifiers, key === 'esc' ? 'escape' : key].join('+');
+}
+
 const notReserved = z.refine<string>(
-  (chord: string) => !(RESERVED_CHORDS as readonly string[]).includes(chord.trim().toLowerCase()),
+  (chord: string) => !(RESERVED_CHORDS as readonly string[]).includes(reservedForm(chord)),
   'Esc and ⌘K belong to Aplos.',
 );
 
@@ -68,7 +89,13 @@ export const PanelManifest = z.strictObject({
   title: line(80).check(z.minLength(1, messages.text)),
   mail: PanelMail,
   depth: PanelDepth,
-  commands: z.array(PanelCommand).check(z.maxLength(100, messages.option)),
+  commands: z.array(PanelCommand).check(
+    z.maxLength(100, messages.option),
+    z.refine(
+      commands => new Set(commands.map(command => command.id)).size === commands.length,
+      'Each command needs its own id.',
+    ),
+  ),
   irreversible: z.array(IrreversibleAction).check(z.maxLength(IRREVERSIBLE_ACTIONS.length)),
 });
 export type PanelManifest = z.infer<typeof PanelManifest>;
