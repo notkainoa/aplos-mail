@@ -53,6 +53,7 @@ const VALID: { [K in BlockFileKind]: readonly BlockBodies[K][] } = {
     { title: 'Needs you', match: { job: 'ask' } },
     { match: { job: ['update', 'record'], writtenTo: true, date: { newerThanDays: 14 } } },
     { $schema: '../schemas/section.schema.json', match: { topic: "my kid's soccer team" } },
+    { title: 'Waiting on', match: { awaitingReply: true } },
     { match: {} },
   ],
   treatment: [
@@ -96,6 +97,8 @@ const INVALID: [BlockFileKind, unknown][] = [
   ['section', { title: 'Soccer' } satisfies SectionBlock],
   // @ts-expect-error writtenTo is yes or no
   ['section', { match: { writtenTo: 'yes' } } satisfies SectionBlock],
+  // @ts-expect-error awaitingReply is yes or no
+  ['section', { match: { awaitingReply: 1 } } satisfies SectionBlock],
   // @ts-expect-error a brief lists its facts
   ['treatment', { match: { kind: 'shipping' }, shape: 'brief' } satisfies TreatmentBlock],
   // @ts-expect-error only a brief has facts
@@ -169,6 +172,18 @@ const FILE_KINDS: Record<BlockFileKind, true> = {
   home: true,
 };
 
+const MATCH_FIELDS: Record<keyof Match, true> = {
+  job: true,
+  kind: true,
+  sender: true,
+  account: true,
+  label: true,
+  date: true,
+  writtenTo: true,
+  awaitingReply: true,
+  topic: true,
+};
+
 const at = (schema: Schema, ...path: string[]) =>
   path.reduce<unknown>((node, key) => (node as Record<string, unknown>)[key], schema) as Schema;
 const branches = (schema: Schema) => schema.oneOf as Schema[];
@@ -184,6 +199,10 @@ test('the schemas list the same names as the types', () => {
   const actions = branches(at(schemaFor('rule'), 'properties', 'actions', 'items'));
   const names = actions.map(a => at(a, 'properties', 'do').const as string);
   assert.deepEqual(names.sort(), keysOf(ACTIONS));
+  assert.deepEqual(
+    Object.keys(at(loadSchema('match.schema.json'), 'properties')).sort(),
+    keysOf(MATCH_FIELDS),
+  );
   const files = readdirSync(SCHEMAS_DIR).filter(f => f !== 'match.schema.json');
   assert.deepEqual(files.map(f => f.replace('.schema.json', '')).sort(), keysOf(FILE_KINDS));
 });

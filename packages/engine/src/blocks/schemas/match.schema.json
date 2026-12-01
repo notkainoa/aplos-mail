@@ -114,6 +114,10 @@
     "writtenTo": {
       "type": "boolean"
     },
+    "awaitingReply": {
+      "description": "You sent the last email and nobody has answered (reply_status = 'awaitingReply').",
+      "type": "boolean"
+    },
     "topic": {
       "type": "string",
       "minLength": 1,

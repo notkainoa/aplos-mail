@@ -1,0 +1,7 @@
+{
+  "$schema": "../../schemas/section.schema.json",
+  "title": "Newsletters",
+  "match": {
+    "job": "read"
+  }
+}
