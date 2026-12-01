@@ -735,6 +735,8 @@ export const LANE_WRITE_KINDS = {
   aiUsage: 'eng-ai',
   conversation: 'eng-ai',
   record: 'eng-ai',
+  correction: 'eng-ai',
+  recordRestore: 'eng-ai',
   senderRule: 'eng-views',
   settings: 'eng-contract',
   client: 'eng-host',
