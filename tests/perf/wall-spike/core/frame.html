@@ -1,0 +1,16 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src aplos-core:; style-src aplos-core:; frame-src aplos-panel:"
+    />
+    <link rel="stylesheet" href="shell.css" />
+    <title>Wall spike: frame</title>
+  </head>
+  <body>
+    <iframe id="panel" sandbox="allow-scripts" src="aplos-panel://panel/panel.html"></iframe>
+    <script src="shell.js"></script>
+  </body>
+</html>

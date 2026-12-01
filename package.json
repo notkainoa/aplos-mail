@@ -25,6 +25,7 @@
     "owners:check": "node scripts/audit/owners-check.mjs",
     "test:audit": "node --test \"scripts/audit/tests/*.test.mjs\"",
     "measure:budgets": "node scripts/audit/measure-budgets.mjs",
+    "perf:wall-spike": "node tests/perf/wall-spike/run.mjs",
     "score:coverage": "node scripts/audit/hillclimb/scorers/coverage.mjs",
     "score:mutation": "node scripts/audit/hillclimb/scorers/mutation.mjs",
     "score:knip": "node scripts/audit/hillclimb/scorers/knip.mjs",
