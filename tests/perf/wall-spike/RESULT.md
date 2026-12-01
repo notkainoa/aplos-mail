@@ -17,12 +17,12 @@ SPIKE_REAL_KEYS=1 npm run perf:wall-spike -- --packaged
 ```
 
 `--packaged` builds the spike as its own packaged, ad-hoc signed app with electron-builder (into
-`$TMPDIR/aplos-wall-spike/build`, about a minute) and runs that build. `SPIKE_REAL_KEYS=1` sends
+a fresh `$TMPDIR/aplos-wall-spike-build-*` folder, about a minute) and runs that build. `SPIKE_REAL_KEYS=1` sends
 Esc, ⌘K and Ctrl+K through System Events, so they arrive the way the keyboard's do; the first run
 asks for Accessibility for the terminal (System Settings → Privacy & Security → Accessibility).
 With real keys on, the window is shown and brought to the front, because System Events types into
 the frontmost window; leave the Mac alone for the two minutes it runs. It prints the table below and
-writes `report.json` (every sample) and `table.md` next to the build. Without `SPIKE_REAL_KEYS=1`
+writes `report.json` (every sample) and `table.md` to `$TMPDIR/aplos-wall-spike` (or `SPIKE_OUT`). Without `SPIKE_REAL_KEYS=1`
 the window stays hidden, but the frame's Esc and ⌘K check cannot pass (see "How keys get in").
 
 Other knobs: `SPIKE_ROUNDS` (default 3), `SPIKE_MODES` (default `inside,frame,view`), `SPIKE_OUT`

@@ -41,7 +41,9 @@ function builderConfig(output) {
 }
 
 async function buildPackaged() {
-  const output = path.join(outDir, 'build');
+  // A fresh private folder each run: nothing of the caller's is deleted, and nothing planted in a
+  // shared temp folder can be picked up and run.
+  const output = fs.mkdtempSync(path.join(os.tmpdir(), 'aplos-wall-spike-build-'));
   process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
   const builder = require('electron-builder');
   const platform = process.platform === 'darwin' ? builder.Platform.MAC : builder.Platform.LINUX;
