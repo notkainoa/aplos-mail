@@ -55,6 +55,11 @@ export interface RecordWrite {
   decidedBy: DecidedBy;
   /** The model's name; required for `decisions` and `thinking`, refused otherwise. */
   model?: string | null;
+  /**
+   * Write only while the stored record is still the plain facts' one from this email: a model's answer queued before
+   * a newer email or a correction lands is dropped.
+   */
+  whileFactsFrom?: string;
 }
 
 /**
@@ -208,6 +213,9 @@ function keepHistory(tx: CommitExtensionTx, threadId: number) {
   );
 }
 
+const factsFrom = (stored: StoredRow | undefined, decidedFrom: string) =>
+  stored?.decided_by === 'facts' && stored.decided_from === decidedFrom;
+
 const sameDecision = (a: Row, b: Row) => DECISION_COLS.every(col => a[col] === b[col]);
 
 function threadOf(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
@@ -249,6 +257,7 @@ function applyRecord(w: RecordWrite, tx: CommitExtensionTx) {
   if (threadId === undefined) return;
   const stored = storedRow(tx, threadId);
   if (stored?.decided_by === 'you' && w.decidedBy !== 'you') return;
+  if (w.whileFactsFrom !== undefined && !factsFrom(stored, w.whileFactsFrom)) return;
   put(tx, { ...w, threadId }, stored, rowOf(w, stored, tx.now()));
 }
 
