@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:" />
+    <title>Aplos Check my work &amp; Block preview</title>
+    <style>
+      html,
+      body,
+      #root {
+        height: 100%;
+        margin: 0;
+      }
+      .chk-frame {
+        display: flex;
+        height: 100%;
+        min-width: 0;
+        background: var(--shell);
+      }
+      .chk-frame__side {
+        flex: none;
+        width: var(--sidebar-w);
+      }
+      .chk-frame .ui-pane {
+        flex: 1;
+      }
+      .chk-index {
+        padding: 24px 32px;
+        font: 13px/20px system-ui;
+      }
+      .chk-index li {
+        margin: 4px 0;
+      }
+      .chk-index a {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>
