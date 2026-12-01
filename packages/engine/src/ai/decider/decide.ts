@@ -136,6 +136,7 @@ function fallback(p: Pending, config: DeciderConfig) {
     answer: p.first,
     model: config.decisions,
     by: 'decisions',
+    pinned: p.pinned,
     sureAt: config.sureAt,
   });
 }
@@ -156,6 +157,7 @@ async function secondPass(
             answer,
             model: config.thinking,
             by: 'thinking',
+            pinned: p.pinned,
             sureAt: config.sureAt,
           })
         : fallback(p, config);

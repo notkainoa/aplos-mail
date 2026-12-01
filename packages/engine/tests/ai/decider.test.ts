@@ -351,6 +351,28 @@ test('a job the plain facts are sure of comes first: no call when nothing is lef
   assert.equal(withTopic?.decidedBy, 'decisions');
 });
 
+test('a job the plain facts are sure of survives the thinking pass when the first reply skips it', async () => {
+  const bulk = input(
+    {
+      from: { address: 'no-reply@deals.example', name: 'Deals' },
+      list: { listId: '<deals.example>' },
+      roles: ['category.promotions'],
+    },
+    'Big sale this weekend, 40% off everything in the shop.',
+  );
+  const it = item({
+    input: bulk,
+    newest: { remoteId: 'm2', text: bulk.text ?? '' },
+    topics: [{ name: 'soccer', topic: "my kid's soccer team" }],
+  });
+  const transport = fakeTransport(req => (isThinking(req) ? [sure({ job: 'ask' })] : []));
+  const write = await decide(it, config, deps(transport));
+  assert.equal(transport.calls.length, 2);
+  assert.equal(write?.decidedBy, 'thinking');
+  assert.equal(write?.job, 'other');
+  assert.equal(write?.sure, true);
+});
+
 test('a short email from a person is never shortened', async () => {
   const person = input(
     { from: { address: 'wren@friends.example', name: 'Wren' }, roles: ['inbox'] },
