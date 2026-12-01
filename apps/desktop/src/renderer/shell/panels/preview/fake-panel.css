@@ -1,0 +1,49 @@
+/* The stand-in panel's page (preview only): Paper tokens, a list of fixed-height rows. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--paper);
+  color: var(--ink);
+  font: var(--type-ui);
+}
+#list {
+  padding: var(--space-2);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--row);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+}
+.row[data-focused='true'] {
+  background: var(--selection);
+}
+.from {
+  flex: none;
+  width: calc(var(--space-10) * 2);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.subject {
+  flex: 1;
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row[data-error='true'] .subject {
+  color: var(--stamp-ink);
+}
+.retry {
+  font: var(--type-ui);
+  color: var(--ink);
+  background: var(--raised);
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-3);
+}

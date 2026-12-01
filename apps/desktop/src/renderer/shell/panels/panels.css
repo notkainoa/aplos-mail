@@ -1,0 +1,17 @@
+/* A panel's frame fills its pane. `isolation` keeps anything inside the host below the core's overlays. */
+.panel-host {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  background: var(--paper);
+}
+
+.panel-frame {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--paper);
+}
