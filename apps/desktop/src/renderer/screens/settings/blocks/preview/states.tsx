@@ -9,7 +9,7 @@ import { BlocksPage, type BlocksPageActions } from '../BlocksPage';
 import { createBlocksController, type BlocksController } from '../controller';
 import { createFakeBlocksSource, type FakeBlocksSource } from '../fake';
 import type { BlocksSnapshot } from '../source';
-import { HISTORY, NOW, SNAPSHOT, WITH_BROKEN } from './fixtures';
+import { DEFAULTS, HISTORY, NOW, SNAPSHOT, WITH_BROKEN } from './fixtures';
 
 export interface BlocksStateSpec {
   readonly title: string;
@@ -59,7 +59,12 @@ export function PreviewBlocks({ spec }: { spec: BlocksStateSpec }) {
   const [toasts, setToasts] = useState<readonly ToastData[]>([]);
   const [undos] = useState(() => new Map<string, () => void>());
   const [{ controller, source }] = useState(() => {
-    const fake = createFakeBlocksSource({ snapshot: spec.snapshot, history: HISTORY, now: NOW });
+    const fake = createFakeBlocksSource({
+      snapshot: spec.snapshot,
+      history: HISTORY,
+      defaults: DEFAULTS,
+      now: NOW,
+    });
     const made = createBlocksController(fake, {
       undoLine: (message, undo) => {
         const id = `undo-${undos.size}`;

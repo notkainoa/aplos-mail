@@ -116,6 +116,12 @@ export const BROKEN: BlocksSnapshot['broken'] = [
   },
 ];
 
+/** Our defaults' summaries for the files edited above. */
+export const DEFAULTS: Readonly<Record<string, string>> = {
+  'section:people': 'Mail from people you have written to',
+  'keys:standard': '42 keys; E archives in Lists',
+};
+
 export const HISTORY: Readonly<Record<string, readonly BlockVersion[]>> = {
   'rule:shop-archive': [
     {

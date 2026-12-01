@@ -18,6 +18,8 @@ export interface FakeBlocksSeed {
   readonly snapshot: BlocksSnapshot;
   /** History by `kind:name`, newest first. */
   readonly history?: Readonly<Record<string, readonly BlockVersion[]>>;
+  /** Our default's summary by `kind:name`, for the files you have edited; Reset brings it back. */
+  readonly defaults?: Readonly<Record<string, string>>;
   /** The clock for kept copies. */
   readonly now?: number;
 }
@@ -85,7 +87,13 @@ export function createFakeBlocksSource(seed: FakeBlocksSeed): FakeBlocksSource {
     const broken = brokenOf(ref);
     if (entry?.origin === 'edited') {
       const kept = keep(ref, entry.summary);
-      replace(ref, { ...entry, origin: 'ours', originalUpdated: false, versions: versionsOf(ref) });
+      replace(ref, {
+        ...entry,
+        origin: 'ours',
+        summary: seed.defaults?.[keyOf(ref)] ?? entry.summary,
+        originalUpdated: false,
+        versions: versionsOf(ref),
+      });
       return { ok: true, kept };
     }
     if (broken?.fallback === 'ours') {
@@ -99,6 +107,28 @@ export function createFakeBlocksSource(seed: FakeBlocksSeed): FakeBlocksSource {
     };
   };
 
+  const oursOf = (entry: BlockEntry): BlockEntry => ({
+    ...entry,
+    origin: 'ours',
+    summary: seed.defaults?.[keyOf(entry)] ?? entry.summary,
+    originalUpdated: false,
+  });
+
+  /** A version that was itself broken goes back to Skipped files; ours, if any, runs instead. */
+  const restoreBroken = (ref: BlockRef, hasOurs: boolean): void => {
+    const entry = entryOf(ref);
+    const ours = hasOurs && entry ? { ...oursOf(entry), versions: versionsOf(ref) } : undefined;
+    replace(ref, ours);
+    const skipped: BrokenBlock = {
+      kind: ref.kind,
+      name: ref.name,
+      reason: 'This version was skipped as broken.',
+      fallback: hasOurs ? 'ours' : 'none',
+      versions: versionsOf(ref),
+    };
+    snapshot = { ...snapshot, broken: [...snapshot.broken.filter(b => !sameRef(b, ref)), skipped] };
+  };
+
   const restore = (ref: BlockRef, versionId: string): BlockWrite => {
     const version = history.get(keyOf(ref))?.find(v => v.id === versionId);
     if (!version)
@@ -109,12 +139,16 @@ export function createFakeBlocksSource(seed: FakeBlocksSeed): FakeBlocksSource {
     const kept = keep(ref, broken ? undefined : entry?.summary);
     const hasOurs =
       entry?.origin === 'ours' || entry?.origin === 'edited' || broken?.fallback === 'ours';
+    if (version.summary === undefined) {
+      restoreBroken(ref, hasOurs);
+      return { ok: true, kept };
+    }
     replace(ref, {
       kind: ref.kind,
       name: ref.name,
       title: entry?.title,
       origin: hasOurs ? 'edited' : 'yours',
-      summary: version.summary ?? entry?.summary ?? '',
+      summary: version.summary,
       originalUpdated: false,
       versions: versionsOf(ref),
     });

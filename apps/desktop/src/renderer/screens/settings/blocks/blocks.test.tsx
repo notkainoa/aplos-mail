@@ -7,21 +7,24 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { BlocksPage, type BlocksPageActions } from './BlocksPage';
 import { createBlocksController, type BlocksController } from './controller';
 import { createFakeBlocksSource, type FakeBlocksSource } from './fake';
-import { applyPending, canReset, filePath } from './model';
-import { HISTORY, SNAPSHOT, WITH_BROKEN } from './preview/fixtures';
-import type { BlockRef, BlocksSnapshot } from './source';
+import { applyPending, canReset, filePath, sameRef } from './model';
+import { DEFAULTS, HISTORY, SNAPSHOT, WITH_BROKEN } from './preview/fixtures';
+import type { BlockRef, BlocksSnapshot, BlockVersion } from './source';
 
 interface Undo {
   readonly message: string;
   readonly undo: () => void;
 }
 
-function setup(snapshot: BlocksSnapshot = SNAPSHOT): {
+function setup(
+  snapshot: BlocksSnapshot = SNAPSHOT,
+  history: Readonly<Record<string, readonly BlockVersion[]>> = HISTORY,
+): {
   source: FakeBlocksSource;
   controller: BlocksController;
   undos: Undo[];
 } {
-  const source = createFakeBlocksSource({ snapshot, history: HISTORY });
+  const source = createFakeBlocksSource({ snapshot, history, defaults: DEFAULTS });
   const undos: Undo[] = [];
   const controller = createBlocksController(source, {
     undoLine: (message, undo) => undos.push({ message, undo }),
@@ -145,6 +148,26 @@ describe('Settings → Blocks', () => {
       'Labels mail from shop.example Shopping',
     );
     assert.match(undos[0]?.message ?? '', /^shop-archive is back to the version from /);
+  });
+
+  test('Reset brings back the default’s own summary', async () => {
+    const { source, controller } = setup();
+    await controller.load();
+    await controller.reset(PEOPLE);
+    const people = source.current().blocks.find(b => sameRef(b, PEOPLE));
+    assert.equal(people?.origin, 'ours');
+    assert.equal(people?.summary, 'Mail from people you have written to');
+  });
+
+  test('restoring a version that was itself broken puts the file back in Skipped files', async () => {
+    const { source, controller } = setup(SNAPSHOT, {
+      'section:people': [{ id: 'people-broken', savedAt: 1 }],
+    });
+    await controller.load();
+    await controller.restore(PEOPLE, { id: 'people-broken', savedAt: 1 });
+    const now = source.current();
+    assert.equal(now.blocks.find(b => sameRef(b, PEOPLE))?.origin, 'ours');
+    assert.equal(now.broken.find(b => sameRef(b, PEOPLE))?.fallback, 'ours');
   });
 
   test('a failed read says Home keeps working and offers Retry', async () => {
