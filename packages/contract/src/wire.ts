@@ -114,6 +114,7 @@ export const ChangeType = openEnum([
   'SenderRule',
   'Client',
   'Queue',
+  'Record',
 ]);
 
 /**

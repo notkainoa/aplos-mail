@@ -234,6 +234,13 @@ interface Target {
   threadId: number;
 }
 
+/** The thread's rollups and a `Record` change: by conversation id, or one per account in a coarse commit. */
+function touched(tx: CommitExtensionTx, accountId: string, remoteThreadId: string, op: 'u' | 'd') {
+  tx.touchThread(accountId, remoteThreadId);
+  if (tx.coarse) tx.mark('Record', accountId, '*');
+  else tx.mark('Record', `${accountId}:${remoteThreadId}`, op);
+}
+
 /** Writes `next` as the current record: a different decision moves the stored one to history first. */
 function put(tx: CommitExtensionTx, t: Target, stored: StoredRow | undefined, next: Row) {
   const same = stored !== undefined && sameDecision(stored, next);
@@ -248,7 +255,7 @@ function put(tx: CommitExtensionTx, t: Target, stored: StoredRow | undefined, ne
     t.accountId,
     ...COLS.map(col => next[col]),
   );
-  tx.touchThread(t.accountId, t.remoteThreadId);
+  touched(tx, t.accountId, t.remoteThreadId, 'u');
 }
 
 function applyRecord(w: RecordWrite, tx: CommitExtensionTx) {
@@ -318,7 +325,7 @@ function unrecord(tx: CommitExtensionTx, t: Target, stored: StoredRow | undefine
   if (stored) {
     keepHistory(tx, t.threadId);
     tx.run('DELETE FROM thread_record WHERE thread_id = ?', t.threadId);
-    tx.touchThread(t.accountId, t.remoteThreadId);
+    touched(tx, t.accountId, t.remoteThreadId, 'd');
   }
   fill(tx, t.accountId, t.remoteThreadId);
 }
@@ -398,7 +405,7 @@ function retire(tx: CommitExtensionTx, accountId: string, remoteThreadId: string
   if (!current || current.decided_by === 'you') return;
   keepHistory(tx, current.thread_id);
   tx.run('DELETE FROM thread_record WHERE thread_id = ?', current.thread_id);
-  tx.touchThread(accountId, remoteThreadId);
+  touched(tx, accountId, remoteThreadId, 'd');
 }
 
 function fill(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
@@ -461,7 +468,7 @@ function recordCatchUp(tx: CommitExtensionTx) {
 export const recordExtension: CommitExtension = {
   lane: 'eng-ai',
   kinds: ['record', 'correction', 'recordRestore'],
-  changeTypes: [],
+  changeTypes: ['Record'],
   apply,
   threads: recordThreads,
   catchUp: recordCatchUp,
