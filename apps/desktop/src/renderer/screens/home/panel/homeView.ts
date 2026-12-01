@@ -113,6 +113,7 @@ function rowSlot(
   const row = kit.row(rowProps(record, error, panel));
   const more = described(record, item);
   row.element.setAttribute('aria-describedby', more.id);
+  more.addEventListener('click', () => panel?.open(record.conversationId));
   slot.append(row.element, more);
   return { el: slot, sig: '', item, row, destroy: () => row.destroy() };
 }
