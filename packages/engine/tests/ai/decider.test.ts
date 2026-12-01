@@ -191,6 +191,23 @@ test('a missing named fact means it is not shortened', async () => {
   ]);
 });
 
+test('a fact cut short of its whole code is not copied, and a bad short version still keeps the exact facts', async () => {
+  const cut = fakeTransport(() => [
+    sure({ facts: { ...(sure().facts as object), 'tracking number': 'PP-48213' } }),
+  ]);
+  const write = await decide(item({ treatment: brief }), config, deps(cut));
+  assert.equal(write?.treatment, 'full');
+  assert.deepEqual(
+    write?.facts?.map(f => f.name),
+    ['arrival date', 'carrier'],
+  );
+  const badShort = fakeTransport(() => [sure({ short: 'Arrives 4 December with Pelican Post.' })]);
+  const kept = await decide(item({ treatment: brief }), config, deps(badShort));
+  assert.equal(kept?.treatment, 'full');
+  assert.equal(kept?.short, null);
+  assert.equal(kept?.facts?.length, 3);
+});
+
 test('a brief shows with an optional fact missing, but never without a required one, and is never hidden', async () => {
   const partial = sure({ facts: { 'arrival date': '3 December', carrier: 'Pelican Post' } });
   const transport = fakeTransport(() => [partial]);

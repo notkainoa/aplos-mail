@@ -71,6 +71,13 @@ function wantedOf(item: DeciderItem, job: Job, placed: Placement | undefined): M
   return item.treatment ?? { shape: DEFAULT_SHAPE[job] };
 }
 
+/** Shown in full, keeping any fact of a brief that was copied exactly. */
+function fullKeeping(wanted: MatchedTreatment, answer: ModelAnswer, source: string): Shaped {
+  if (wanted.shape !== 'brief') return FULL;
+  const facts = copiedFacts(wanted.facts ?? [], answer, source);
+  return { ...FULL, facts: facts.length ? facts : null };
+}
+
 /** Every fact copied exactly is kept; the brief shows only when each required one is there, else the email is full. */
 function briefOf(wanted: MatchedTreatment, answer: ModelAnswer, source: string): Shaped {
   const facts = copiedFacts(wanted.facts ?? [], answer, source);
@@ -92,8 +99,10 @@ function shapeOf(
   if (wanted.shape === 'hidden') return { treatment: 'hidden', short: null, facts: null };
   if (wanted.shape === 'full') return FULL;
   const source = newText(item);
-  if (fromPerson(item.input) && source.length < SHORT_PERSON_CHARS) return FULL;
-  if (!answer.short || !numbersCopied(answer.short, source)) return FULL;
+  if (fromPerson(item.input) && source.length < SHORT_PERSON_CHARS)
+    return fullKeeping(wanted, answer, source);
+  if (!answer.short || !numbersCopied(answer.short, source))
+    return fullKeeping(wanted, answer, source);
   if (wanted.shape === 'line') return { treatment: 'line', short: answer.short, facts: null };
   return briefOf(wanted, answer, source);
 }

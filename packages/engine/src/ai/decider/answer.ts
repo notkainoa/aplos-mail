@@ -77,18 +77,6 @@ export function parseAnswers(content: string): Map<string, ModelAnswer> {
   return answers;
 }
 
-/** The named facts the model copied exactly from the text; a missing or changed one is left out. */
-export function copiedFacts(
-  named: readonly string[],
-  answer: Pick<ModelAnswer, 'facts'>,
-  source: string,
-): RecordFact[] {
-  return named.flatMap(name => {
-    const value = answer.facts[name];
-    return typeof value === 'string' && source.includes(value) ? [{ name, value }] : [];
-  });
-}
-
 /** Every number or code in the short version appears in the text as written (Part 1 item 6). */
 export function numbersCopied(short: string, source: string) {
   const tokens = short.match(/[\w$€£#.,:/-]*\d[\w$€£#.,:/-]*/g) ?? [];
@@ -101,6 +89,21 @@ const escape = (token: string) => token.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&')
 /** A code part such as `PP-48213` of `PP-48213-77` is not the code: no word character, or joiner then one, may touch it. */
 const wholeToken = (token: string) =>
   new RegExp(`(?<![\\w]|[\\w][$€£#.,:/-])${escape(token)}(?![\\w]|[$€£#.,:/-][\\w])`);
+
+/**
+ * The named facts the model copied exactly from the text, each as a whole (a tracking code cut short is not the code);
+ * a missing, changed or cut one is left out.
+ */
+export function copiedFacts(
+  named: readonly string[],
+  answer: Pick<ModelAnswer, 'facts'>,
+  source: string,
+): RecordFact[] {
+  return named.flatMap(name => {
+    const value = answer.facts[name]?.trim();
+    return value && wholeToken(value).test(source) ? [{ name, value }] : [];
+  });
+}
 
 /** Only the topics asked about, each once. */
 export function askedTopics(answer: Pick<ModelAnswer, 'topics'>, asked: readonly string[]) {

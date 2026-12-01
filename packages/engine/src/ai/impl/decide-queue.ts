@@ -9,7 +9,7 @@ import { hexId } from '../../sync/connect-sessions';
 import { AiCallError } from '../host';
 import { localDay, providerRow } from '../providers';
 import { fromPerson, type RecordWrite } from '../record';
-import { decideMany, DEFAULT_DECIDER_CONFIG } from '../decider';
+import { decideMany, DEFAULT_DECIDER_CONFIG, sureJobOf } from '../decider';
 import type {
   DeciderConfig,
   DeciderDeps,
@@ -18,7 +18,6 @@ import type {
   DeciderUsage,
 } from '../decider/types';
 import { plain, rateLimitWait } from './execute';
-import type { Job } from '../jobs';
 import { blocksPart, conversationFacts, decideBlocks, type DecideBlocks } from './decide-blocks';
 import { aiSettings, backgroundGate } from './gate';
 import { enqueue, type JobRow } from './jobs';
@@ -79,15 +78,13 @@ interface Stored {
   thread_id: number;
   decided_from: string;
   decided_by: string;
-  job: Job;
-  sure: number;
   seen_upto: string | null;
   [k: string]: SqlValue;
 }
 
 function storedRecord(q: StoreReader, accountId: string, remoteThreadId: string) {
   return q.get<Stored>(
-    `SELECT r.thread_id, r.decided_from, r.decided_by, r.job, r.sure, r.seen_upto FROM thread_record r
+    `SELECT r.thread_id, r.decided_from, r.decided_by, r.seen_upto FROM thread_record r
     JOIN threads t ON t.id = r.thread_id WHERE t.account_id = ? AND t.remote_id = ?`,
     accountId,
     remoteThreadId,
@@ -174,7 +171,7 @@ function itemOf(
   if (at < 0) return undefined;
   const facts = conversationFacts(q, stored.thread_id, p.decidedFrom);
   const known = {
-    pinned: stored.sure === 1 ? stored.job : undefined,
+    pinned: sureJobOf(decision.input, emails[at].text),
     person: fromPerson(decision.input),
   };
   return {

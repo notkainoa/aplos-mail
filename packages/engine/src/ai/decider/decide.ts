@@ -1,4 +1,5 @@
 import type { ModelRef } from '@aplos/contract';
+import type { LaneInput } from '../../ports/content';
 import { jobFor, type Job } from '../jobs';
 import { providerRow, trainsOnInputs } from '../providers';
 import { factsRecord, type RecordWrite } from '../record';
@@ -53,9 +54,10 @@ function factsSuffice(item: DeciderItem, pinned: Job | undefined) {
   return shape === 'full' || shape === 'hidden';
 }
 
-function sureJob(item: DeciderItem) {
+/** The job the plain facts are sure of from the newest email's whole text; the queue asks for its facts with it. */
+export function sureJobOf(input: LaneInput, text: string) {
   try {
-    const result = jobFor({ ...item.input, text: item.newest.text });
+    const result = jobFor({ ...input, text });
     return result.confidence === 'sure' ? result.job : undefined;
   } catch {
     return undefined;
@@ -182,7 +184,7 @@ export async function decideMany(
   const pending: Pending[] = [];
   items.forEach((item, index) => {
     if (item.current?.decidedBy === 'you') return;
-    const pinned = sureJob(item);
+    const pinned = sureJobOf(item.input, item.newest.text);
     if (!aiOn || factsSuffice(item, pinned)) results[index] = facts(item);
     else pending.push({ index, item, pinned });
   });
