@@ -59,6 +59,8 @@ function headers(name: string, type?: string): Record<string, string> {
     'content-security-policy': panelCsp(name),
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
+    // CSP does not stop speculative DNS lookups (research/email-clients/gaps/electron-email-html-isolation.md).
+    'x-dns-prefetch-control': 'off',
     'cache-control': 'no-store',
   };
 }

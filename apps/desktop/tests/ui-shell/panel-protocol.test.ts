@@ -38,6 +38,7 @@ test('a panel page is served with its own strict CSP; the owner copy replaces ou
   assert.equal(served.headers['content-type'], 'text/html; charset=utf-8');
   assert.equal(served.headers['content-security-policy'], panelCsp('triage'));
   assert.equal(served.headers['x-content-type-options'], 'nosniff');
+  assert.equal(served.headers['x-dns-prefetch-control'], 'off');
   const root = await servePanelFile('aplos-panel://home/', roots());
   assert.equal(text(root.body), '<p>home</p>');
 });
