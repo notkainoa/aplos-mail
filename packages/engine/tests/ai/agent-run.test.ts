@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Frame } from '@aplos/contract';
 import type { AiChatTurn, AiTransport } from '../../src/ai/host';
 import { NO_BLOCKS, useBlockTool, type AgentCliHost } from '../../src/ai/impl/agent';
 import { blockRig } from './block-rig';
-import { stubTransport, world, type World } from './harness';
+import { seedMail, stubTransport, world, type World } from './harness';
 
 /*
  * `Agent/run`, `Agent/stop`, `Agent/write` and `Agent/undo` through the engine (S7c): a scripted fake model, a fake
@@ -37,7 +38,10 @@ function progressOf(w: World, runId: string): Progress[] {
 async function untilDone(w: World, runId: string): Promise<Progress[]> {
   for (let i = 0; i < 200; i++) {
     const frames = progressOf(w, runId);
-    if (frames.some(f => f.kind === 'done')) return frames;
+    if (frames.some(f => f.kind === 'done')) {
+      for (const f of frames) assert.ok(Frame.safeParse(f).success, `a valid ${f.kind} frame`);
+      return frames;
+    }
     await new Promise(r => setTimeout(r, 5));
   }
   throw new Error('the run never finished');
@@ -142,5 +146,25 @@ test('Agent/run on Codex goes through the host, and Agent/stop aborts the run', 
   const frames = await untilDone(w, runId);
   assert.equal(frames.filter(f => f.kind === 'done').length, 1);
   assert.deepEqual(await w.call('Agent/stop', { runId }), { stopped: false });
+  await w.engine.close();
+});
+
+test("Agent/run masks the owner's own address before the question reaches the model", async () => {
+  const sent: string[] = [];
+  const w = await world({
+    ...stubTransport({}),
+    chat: async (req: { messages: { content?: string }[] }) => {
+      sent.push(...req.messages.map(m => m.content ?? ''));
+      return { content: 'Done.', toolCalls: [] };
+    },
+  } as unknown as AiTransport);
+  await seedMail(w);
+  const { runId } = await w.call('Agent/run', {
+    question: 'What did I send from owner@mail.example?',
+    power: 'aplos',
+  });
+  await untilDone(w, runId);
+  assert.ok(sent.length > 0);
+  assert.ok(sent.every(text => !text.includes('owner@mail.example')));
   await w.engine.close();
 });

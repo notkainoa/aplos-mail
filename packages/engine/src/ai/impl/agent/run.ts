@@ -7,7 +7,7 @@ import { interactiveModel } from '../gate';
 import { callMessage, meteredChat } from '../runtime';
 import { runAplosAgent } from './aplos';
 import type { AgentEvent } from './events';
-import { storeMail } from './mail';
+import { maskQuestion, storeMail } from './mail';
 import { cliPrompt } from './prompt';
 import { createToolbox, type AgentToolbox } from './toolbox';
 
@@ -113,7 +113,10 @@ function frameOf(services: EngineServices, event: AgentEvent, lastWrite: string)
     };
   if (event.type === 'text') return { kind: 'text', delta: event.text };
   if (event.type === 'failed')
-    return { kind: 'error', problem: { type: 'unavailable', message: event.reason } };
+    return {
+      kind: 'error',
+      problem: { reasonCode: 'ai.failed', message: event.reason.slice(0, 1_000) },
+    };
   if (event.type === 'request') return { kind: 'request', request: event.request };
   const undoId = event.undo === undefined ? {} : { undoId: keepUndo(services, event.undo) };
   return { kind: 'wrote', wrote: { line: event.line, ...undoId, ...wroteOf(lastWrite) } };
@@ -168,17 +171,18 @@ async function drive(
     progress(ctx, runId, frameOf(services, event, lastWrite));
   const toolbox = runToolbox(services, emit);
   try {
+    const question = await maskQuestion(services, args.question);
     if (args.power === 'aplos') {
       const model = interactiveModel(services, 'ask', { withMail: true });
       const chat = (req: Parameters<typeof meteredChat>[2]) =>
         meteredChat(services, { feature: 'ask', model, lane: 'interactive' }, { ...req, signal });
-      await runAplosAgent({ question: args.question, chat, toolbox, signal }, emit);
+      await runAplosAgent({ question, chat, toolbox, signal }, emit);
     } else {
       const host = cliHost(services);
       if (!host) emit({ type: 'failed', reason: NO_CLI });
       else
         await host.agentCli(args.power, {
-          prompt: cliPrompt(args.question),
+          prompt: cliPrompt(question),
           toolbox,
           signal,
           emit,

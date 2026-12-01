@@ -86,9 +86,12 @@ export function draftRecipients(draft: Recipients): string {
   return named.length > 0 ? named.join('. ') : 'No recipients yet';
 }
 
-function draftSummary(q: StoreReader, draftId: string): ActionSummary | null {
-  const row = q.get<{ data: string }>('SELECT data FROM drafts WHERE id = ?', draftId);
-  if (!row) return null;
+function draftSummary(q: StoreReader, draftId: string, allowed: string[]): ActionSummary | null {
+  const row = q.get<{ data: string; account_id: string }>(
+    'SELECT data, account_id FROM drafts WHERE id = ?',
+    draftId,
+  );
+  if (!row || !allowed.includes(row.account_id)) return null;
   try {
     const draft = JSON.parse(row.data) as Recipients & { subject?: string };
     return { target: draft.subject || '(no subject)', detail: draftRecipients(draft) };
@@ -98,11 +101,20 @@ function draftSummary(q: StoreReader, draftId: string): ActionSummary | null {
 }
 
 function summary(q: StoreReader, action: IrreversibleOp, allowed: string[]): ActionSummary | null {
-  if (action.op === 'send') return draftSummary(q, action.draftId);
+  if (action.op === 'send') return draftSummary(q, action.draftId, allowed);
   const subject = subjectOf(q, action.conversationId, allowed);
   if (subject === null) return null;
   if (action.op === 'forward') return { target: subject, detail: `To ${addresses(action.to)}` };
   return { target: subject, detail: 'Deleted for good, with every message in it' };
+}
+
+/** The question with the owner's own addresses swapped for their account labels, as Ask sends it. */
+export async function maskQuestion(services: EngineServices, question: string): Promise<string> {
+  const allowed = allowedAccounts(services).allowed;
+  return services.store.read(q => {
+    const { byAddress } = accountLabels(q.all<AccountRow>(ACCOUNTS), allowed);
+    return maskOwners(question, byAddress);
+  });
 }
 
 /** The agent's mail reads over the engine's store. */

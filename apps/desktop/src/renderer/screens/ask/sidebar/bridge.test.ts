@@ -99,7 +99,7 @@ test('a request from the engine becomes a grant card, and an error frame is its 
     { kind: 'request', request: SEND },
     {
       kind: 'error',
-      problem: { type: 'unavailable', message: 'Add your Groq key in Settings → AI.' },
+      problem: { reasonCode: 'ai.failed', message: 'Add your Groq key in Settings → AI.' },
     },
     { kind: 'done' },
   ]);

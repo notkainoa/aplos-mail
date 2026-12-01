@@ -41,7 +41,7 @@ type AgentProgress = {
     change: string;
   };
   request?: IrreversibleRequest;
-  problem?: { message: string };
+  problem?: { reasonCode: string; message?: string };
 };
 
 function agentProgress(frame: unknown): AgentProgress | null {
@@ -80,7 +80,8 @@ function frameQueue<T>() {
 function eventOf(p: AgentProgress, tools: AgentTools): AgentEvent | null {
   if (p.kind === 'step' && p.step) return { type: 'step', text: p.step.text };
   if (p.kind === 'text' && p.delta) return { type: 'text', text: p.delta };
-  if (p.kind === 'error' && p.problem) return { type: 'text', text: p.problem.message };
+  if (p.kind === 'error' && p.problem)
+    return { type: 'text', text: p.problem.message ?? 'Aplos could not answer that.' };
   if (p.kind === 'request' && p.request) void tools.requestAction(p.request);
   if (p.kind !== 'wrote' || !p.wrote) return null;
   const { line, undoId, kind, name, title, change } = p.wrote;
