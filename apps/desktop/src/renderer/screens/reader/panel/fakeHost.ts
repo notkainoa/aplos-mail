@@ -16,7 +16,7 @@ import {
 
 const v = PANEL_PROTOCOL_VERSION;
 
-/** The fake core lets the page's own tokens stand: each colour is just its custom property. */
+/** Without colours from the page, each colour is just its custom property (tests have no stylesheet). */
 const COLORS = Object.fromEntries(
   PAPER_COLOR_TOKENS.map(token => [token, `var(${token})`]),
 ) as Record<PaperColorToken, string>;
@@ -66,6 +66,8 @@ export interface FakeHostOptions {
   /** The plain reason to refuse a proposal with, or null to confirm it. */
   readonly refuse?: (action: PanelAction) => string | null;
   readonly scheme?: 'light' | 'night';
+  /** The theme's colours, as the core reads them from the user's theme file. */
+  readonly colors?: Readonly<Record<PaperColorToken, string>>;
   readonly onOpen?: (conversationId: string) => void;
   readonly onKey?: (chord: string) => void;
 }
@@ -94,7 +96,7 @@ function answer(message: PanelToCore, options: FakeHostOptions): CoreToPanel | n
         type: 'init',
         grant: { mail: 'all', depth: 'record', irreversible: [] },
         keys: READER_DEFAULT_KEYS,
-        theme: { scheme: options.scheme ?? 'light', colors: COLORS },
+        theme: { scheme: options.scheme ?? 'light', colors: options.colors ?? COLORS },
         density: 'comfortable',
       };
     case 'readConversation':
