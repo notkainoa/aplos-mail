@@ -99,16 +99,31 @@ function moveOf(s: StoredRecord, change: RematchChange): RecordWrite {
 const unchanged = (a: RecordWrite, b: RecordWrite) =>
   a.section === b.section && a.treatment === b.treatment;
 
-/** Each pass names its commits after the store's newest commit, so moving mail back after a change is never a replay. */
+/** Each pass gets fresh commit ids, so moving mail back after a change is never a replay; unchanged records are skipped instead. */
 function commitAll(store: StorePort, writes: readonly RecordWrite[]) {
   if (writes.length === 0) return;
-  const last = store.read(q =>
-    q.get<{ seq: number | null }>('SELECT max(seq) AS seq FROM commits'),
-  );
+  const pass = globalThis.crypto.randomUUID();
   for (let i = 0; i < writes.length; i += WRITES_PER_COMMIT) {
     const batch = writes.slice(i, i + WRITES_PER_COMMIT);
-    store.commit({ opId: `blocks-redo:${last?.seq ?? 0}:${i}`, origin: 'system', writes: batch });
+    store.commit({ opId: `blocks-redo:${pass}:${i}`, origin: 'system', writes: batch });
   }
+}
+
+/** How much of the model's answer a shape needs: a brief needs a short version and facts, a line a short version. */
+const CONTENT: Readonly<Record<Treatment, number>> = { hidden: 0, full: 0, line: 1, brief: 2 };
+
+/** Whichever shape needs more of the answer, so the model writes enough whether or not the asked topics match. */
+function richer(
+  a: TreatmentChoice | null,
+  b: TreatmentChoice | null,
+): MatchedTreatment | undefined {
+  const aFirst = CONTENT[a?.shape ?? 'full'] >= CONTENT[b?.shape ?? 'full'];
+  const first = aFirst ? a : b;
+  const second = aFirst ? b : a;
+  if (!first) return undefined;
+  if (first.shape !== 'brief' || second?.shape !== 'brief')
+    return { shape: first.shape, facts: first.facts };
+  return { shape: 'brief', facts: [...new Set([...(first.facts ?? []), ...(second.facts ?? [])])] };
 }
 
 function topicSections(compiled: CompiledBlocks, topics: readonly string[]): TopicSection[] {
@@ -132,12 +147,14 @@ function queuedOf(
   // Ask for the shape the blocks give if the topics asked about match, so a topic treatment gets its short version.
   const asked = topics.map(topic => ({ topic, sure: true }));
   const record = { ...s.conversation.record, topics: [...(s.write.topics ?? []), ...asked] };
-  const matched = treatmentFor(compiled, { ...s.conversation, record }, { ai: true, now });
+  const options = { ai: true, now };
+  const hoped = treatmentFor(compiled, { ...s.conversation, record }, options);
+  const held = treatmentFor(compiled, s.conversation, options);
   return {
     accountId: s.write.accountId,
     remoteThreadId: s.write.remoteThreadId,
     topics: topicSections(compiled, topics),
-    treatment: matched ? { shape: matched.shape, facts: matched.facts } : undefined,
+    treatment: richer(hoped, held),
     decidedBy: s.write.decidedBy,
     checked: s.write.topics,
     facts: s.conversation.facts,
@@ -219,7 +236,8 @@ function placed(compiled: CompiledBlocks, q: Queued, w: RecordWrite, now: number
   const conversation = { record, facts: q.facts };
   const options = { ai: true, now };
   const choice = sectionFor(compiled, conversation, options);
-  const shape = shownAs(w, treatmentFor(compiled, conversation, options));
+  // An unsure model keeps the email in full; no block hides or shortens it.
+  const shape = w.sure ? shownAs(w, treatmentFor(compiled, conversation, options)) : w.treatment;
   return { ...w, topics, section: choice?.name ?? w.section, treatment: shape };
 }
 

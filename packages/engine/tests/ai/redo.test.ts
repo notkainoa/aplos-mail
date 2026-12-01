@@ -6,6 +6,7 @@ import { compileBlocks, type CompiledBlocks } from '../../src/blocks/resolve';
 import { DEFAULT_DECIDER_CONFIG, memoryUsage, type DeciderConfig } from '../../src/ai/decider';
 import type { AiChatRequest, AiChatTurn } from '../../src/ports/ai';
 import type { LaneInput } from '../../src/ports/content';
+import type { RecordWrite } from '../../src/ai/record';
 import { blocksRedo, type RedoDeps, type SlowSource } from '../../src/ai/impl/redo';
 import { blocks, DEFAULT_SECTIONS, loaded } from '../blocks/resolve/fixtures';
 import { ACCOUNT, T0, accountWrite, folderWrites, msg, tempDb } from '../store/helpers';
@@ -62,7 +63,7 @@ const sectionOf = (store: StorePort, thread: string) =>
 const count = (store: StorePort, table: string) =>
   store.read(q => Number(q.get(`SELECT count(*) AS n FROM ${table}`)?.n));
 
-function fakeTransport() {
+function fakeTransport(over: Record<string, unknown> = {}) {
   const calls: AiChatRequest[] = [];
   return {
     calls,
@@ -81,6 +82,7 @@ function fakeTransport() {
           { topic: TOPIC, sure: true },
           { topic: CHESS, sure: true },
         ],
+        ...over,
       };
       return {
         content: JSON.stringify({ results: [answer] }),
@@ -91,7 +93,9 @@ function fakeTransport() {
   };
 }
 
-function laneInputOf(): LaneInput {
+type MessageOver = Partial<LaneInput['message']>;
+
+function laneInputOf(over: MessageOver = {}): LaneInput {
   return {
     message: {
       from: { address: SHOP, name: 'Shop' },
@@ -102,6 +106,7 @@ function laneInputOf(): LaneInput {
       list: { listId: 'digest.shop.example', listUnsubscribe: '<https://shop.example/u>' },
       flags: { seen: false, flagged: false, draft: false, fromMe: false },
       roles: ['inbox'],
+      ...over,
     },
     self: ['owner@mail.example'],
     knownCorrespondent: false,
@@ -111,12 +116,12 @@ function laneInputOf(): LaneInput {
   };
 }
 
-function fakeSource() {
+function fakeSource(over: MessageOver = {}) {
   const asked: string[] = [];
   const source: SlowSource = {
     item(accountId, remoteThreadId) {
       asked.push(remoteThreadId);
-      const input = laneInputOf();
+      const input = laneInputOf(over);
       const newest = { remoteId: `m-${remoteThreadId}`, text: input.text ?? '' };
       return { accountId, remoteThreadId, newest, input };
     },
@@ -124,9 +129,14 @@ function fakeSource() {
   return { asked, source };
 }
 
-function aiDeps(store: StorePort, cap = { enabled: false, tokens: 0 }) {
-  const transport = fakeTransport();
-  const { asked, source } = fakeSource();
+function aiDeps(
+  store: StorePort,
+  cap = { enabled: false, tokens: 0 },
+  over = {},
+  message: MessageOver = {},
+) {
+  const transport = fakeTransport(over);
+  const { asked, source } = fakeSource(message);
   let day = 0;
   const config: DeciderConfig = { ...DEFAULT_DECIDER_CONFIG, batchSize: 1, dailyCap: cap };
   const decider = { transport, usage: memoryUsage(), now: () => NOW + day * DAY };
@@ -325,4 +335,49 @@ test('a topic treatment is applied once the model checks the topic', () =>
     const line = compile([], [loaded('soccerLine', { match: { topic: TOPIC }, shape: 'line' })]);
     assert.equal((await blocksRedo(deps).onBlocksChanged(line)).decided, 1);
     assert.equal(sectionOf(store, 't1')?.treatment, 'line');
+  }));
+
+test('an unsure model keeps the email in full, whatever the blocks say', () =>
+  withStore(async store => {
+    seed(store, { t1: 1 });
+    // Machine mail the plain facts are unsure of (no list headers, the updates tab), so the model's doubt holds.
+    const updates: MessageOver = { list: {}, roles: ['inbox', 'category.updates'] };
+    const { deps } = aiDeps(store, undefined, { sure: false, confidence: 0.3 }, updates);
+    const hide = compile([], [loaded('hideSoccer', { match: { topic: TOPIC }, shape: 'hidden' })]);
+    assert.equal((await blocksRedo(deps).onBlocksChanged(hide)).decided, 1);
+    assert.equal(sectionOf(store, 't1')?.treatment, 'full');
+  }));
+
+test('a topic that does not match leaves the brief the record had', () =>
+  withStore(async store => {
+    seed(store, { t1: 1 });
+    const brief: RecordWrite = {
+      kind: 'record',
+      accountId: ACCOUNT,
+      remoteThreadId: 't1',
+      decidedFrom: 'm-t1',
+      job: 'read',
+      mailKind: null,
+      section: 'newsletters',
+      treatment: 'brief',
+      short: 'Practice moves to Saturday.',
+      facts: [{ name: 'day', value: 'Saturday' }],
+      why: 'The model read it.',
+      topics: null,
+      confidence: 0.95,
+      sure: true,
+      decidedBy: 'decisions',
+      model: 'fake',
+    };
+    store.commit({ opId: 'brief', origin: 'system', writes: [brief] });
+    const { deps } = aiDeps(store, undefined, { facts: { day: 'Saturday' } });
+    const blocksNow = compile(
+      [],
+      [
+        loaded('readBrief', { match: { job: 'read' }, shape: 'brief', facts: ['day'] }),
+        loaded('gardenFull', { match: { topic: 'garden club' }, shape: 'full' }, 'yours'),
+      ],
+    );
+    assert.equal((await blocksRedo(deps).onBlocksChanged(blocksNow)).decided, 1);
+    assert.equal(sectionOf(store, 't1')?.treatment, 'brief');
   }));
