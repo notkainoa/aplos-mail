@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rule.schema.json",
+  "title": "Rule",
+  "description": "When mail like this arrives, do this (item 17). Undoable actions only: never send, forward or delete.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["match", "actions"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "match": {
+      "$ref": "match.schema.json"
+    },
+    "actions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["do"],
+            "properties": {
+              "do": {
+                "const": "archive"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["do", "label"],
+            "properties": {
+              "do": {
+                "const": "label"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["do"],
+            "properties": {
+              "do": {
+                "const": "markRead"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["do", "days"],
+            "properties": {
+              "do": {
+                "const": "snooze"
+              },
+              "days": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 365
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["do"],
+            "properties": {
+              "do": {
+                "const": "pin"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["do"],
+            "properties": {
+              "do": {
+                "const": "notify"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

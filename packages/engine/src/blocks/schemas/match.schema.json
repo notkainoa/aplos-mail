@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "match.schema.json",
+  "title": "Which mail",
+  "description": "The fixed fields plus an optional topic (RETHINK.md Part 3 item 12). Every field given must hold; an empty match is all mail.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "job": {
+      "oneOf": [
+        {
+          "enum": ["ask", "update", "read", "newPerson", "record", "other"]
+        },
+        {
+          "type": "array",
+          "items": {
+            "enum": ["ask", "update", "read", "newPerson", "record", "other"]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      ]
+    },
+    "kind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      ]
+    },
+    "sender": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      ]
+    },
+    "account": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      ]
+    },
+    "label": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      ]
+    },
+    "date": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "newerThanDays": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "olderThanDays": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "writtenTo": {
+      "type": "boolean"
+    },
+    "topic": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    }
+  }
+}

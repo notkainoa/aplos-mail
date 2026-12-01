@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "keys.schema.json",
+  "title": "Keys",
+  "description": "Context, then key, then command (item 19). Commands must exist in the registry (DESIGN.md §8).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["bindings"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "bindings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "global": {
+          "$ref": "#/$defs/binding"
+        },
+        "search": {
+          "$ref": "#/$defs/binding"
+        },
+        "list": {
+          "$ref": "#/$defs/binding"
+        },
+        "home": {
+          "$ref": "#/$defs/binding"
+        },
+        "oneByOne": {
+          "$ref": "#/$defs/binding"
+        },
+        "done": {
+          "$ref": "#/$defs/binding"
+        },
+        "reader": {
+          "$ref": "#/$defs/binding"
+        },
+        "compose": {
+          "$ref": "#/$defs/binding"
+        },
+        "ask": {
+          "$ref": "#/$defs/binding"
+        },
+        "calendar": {
+          "$ref": "#/$defs/binding"
+        },
+        "palette": {
+          "$ref": "#/$defs/binding"
+        },
+        "menu": {
+          "$ref": "#/$defs/binding"
+        },
+        "datePicker": {
+          "$ref": "#/$defs/binding"
+        },
+        "dialog": {
+          "$ref": "#/$defs/binding"
+        },
+        "sheet": {
+          "$ref": "#/$defs/binding"
+        },
+        "lowImportance": {
+          "$ref": "#/$defs/binding"
+        },
+        "onboarding": {
+          "$ref": "#/$defs/binding"
+        },
+        "firstSync": {
+          "$ref": "#/$defs/binding"
+        },
+        "drill": {
+          "$ref": "#/$defs/binding"
+        },
+        "settings": {
+          "$ref": "#/$defs/binding"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "binding": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^(hold )?((ctrl|alt|shift|meta)\\+){0,4}(\\S|[A-Z][A-Za-z0-9]+)$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z][A-Za-z0-9]*(\\.[a-z][A-Za-z0-9]*)+$"
+      }
+    }
+  }
+}
