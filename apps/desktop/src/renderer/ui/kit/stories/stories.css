@@ -1,0 +1,74 @@
+/* The story page's own frame: a panel's canvas, a heading per state. Not part of the kit. */
+html,
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font: var(--type-base);
+  letter-spacing: var(--track-base);
+  -webkit-font-smoothing: antialiased;
+}
+.story {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: calc(var(--space-10) * 14);
+  padding: var(--space-8) var(--space-8) var(--space-10);
+}
+.story__title {
+  margin: 0;
+  font: var(--type-heading);
+  letter-spacing: var(--track-heading);
+}
+.story__note {
+  margin: 0;
+  color: var(--dim);
+  font: var(--type-small);
+  letter-spacing: var(--track-small);
+}
+.story__state {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.story__state-name {
+  margin: 0;
+  color: var(--dim);
+  font: var(--type-caption);
+  letter-spacing: var(--track-caption);
+}
+.story__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+.story__frame {
+  height: calc(var(--row) * 7 + var(--space-10));
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
+}
+.story__frame > .kit-list {
+  height: 100%;
+}
+.story__swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-10) * 3), 1fr));
+  gap: var(--space-2);
+}
+.story__swatch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-2);
+  font: var(--type-small);
+  letter-spacing: var(--track-small);
+}
+.story__chip {
+  flex: none;
+  width: var(--space-5);
+  height: var(--space-5);
+  border-radius: var(--radius-sm);
+  background: var(--chip);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line-strong);
+}
