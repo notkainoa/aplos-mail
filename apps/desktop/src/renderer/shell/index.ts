@@ -123,6 +123,11 @@ export interface SheetArgs {
    * connected without the setup window. Open it with `openAddAccount()`; it takes no arguments.
    */
   addAccount: Record<string, never>;
+  /**
+   * The access sheet for a code panel of yours (RETHINK.md Part 3 items 14 and 20): what it asks for, the choice of
+   * fewer sections or the record only, and Add panel. Nothing of the panel loads before you add it.
+   */
+  panelAccess: { readonly name: string };
 }
 
 /** A sheet name. */

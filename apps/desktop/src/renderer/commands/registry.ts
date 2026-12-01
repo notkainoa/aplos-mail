@@ -193,6 +193,11 @@ export interface Registry {
   readonly keymapIssues: readonly KeymapIssue[];
   /** Ids with no attached handler (a sheet key with no handler). */
   missingHandlers(): readonly CommandId[];
+  /**
+   * Replaces the commands an installed panel declares (each `<panel>.<id>`, RETHINK.md Part 3 item 19), so the palette
+   * lists them and the keymap can bind them; `[]` removes them. Reapplies the last prefs and returns their issues.
+   */
+  setPanelCommands(panel: string, commands: readonly CommandSpec[]): readonly KeymapIssue[];
 }
 
 interface Owner {
@@ -547,6 +552,8 @@ export function createRegistry(
   const disabledIn = options.disabledIn ?? {};
   const specs = buildSpecTable(commands, controls, disabledIn);
   const order = [...specs.keys()];
+  let listed = commands;
+  const panelIds = new Map<string, readonly CommandId[]>();
   const slots = new Map<CommandId, Slot[]>();
 
   function ownerOf(id: CommandId): Owner {
@@ -646,14 +653,61 @@ export function createRegistry(
     }
   }
 
+  let lastPrefs = options.prefs ?? DEFAULT_KEY_PREFS;
+
   function configure(prefs: KeyPrefs): readonly KeymapIssue[] {
+    lastPrefs = prefs;
     const result = applyKeymap(prefs.keymap);
     effective = prefs.swapTriageArrows ? swapArrows(result.bindings) : result.bindings;
     issues = result.issues;
     return issues;
   }
 
-  configure(options.prefs ?? DEFAULT_KEY_PREFS);
+  configure(lastPrefs);
+
+  function assertPanelSpecs(panel: string, added: readonly CommandSpec[]): void {
+    const own = new Set(panelIds.get(panel) ?? []);
+    const ids = new Set<CommandId>();
+    for (const spec of added) {
+      const id = spec.id.slice(panel.length + 1);
+      if (!spec.id.startsWith(`${panel}.`) || id === '' || id.includes('.'))
+        throw new Error(`${spec.id}: a command of panel ${panel} is ${panel}.<id>`);
+      if (ids.has(spec.id) || (specs.has(spec.id) && !own.has(spec.id)))
+        throw new Error(`Duplicate command id ${spec.id}`);
+      ids.add(spec.id);
+      assertContexts(spec.id, spec.contexts);
+    }
+  }
+
+  function setPanelCommands(panel: string, added: readonly CommandSpec[]): readonly KeymapIssue[] {
+    assertPanelSpecs(panel, added);
+    const gone = new Set(panelIds.get(panel) ?? []);
+    const kept = order.filter(id => !gone.has(id));
+    const keys = new Map(kept.map(id => [id, defaults.get(id)!]));
+    for (const spec of added) {
+      const owner = {
+        id: spec.id,
+        contexts: spec.contexts,
+        onlyWhen: spec.onlyWhen,
+        repeat: spec.repeat ?? false,
+      };
+      keys.set(spec.id, expandKeys(owner, spec.keys));
+    }
+    const conflicts = findConflicts([...keys.values()].flat());
+    if (conflicts.length > 0)
+      throw new Error(`Duplicate key bindings: ${describeConflicts(conflicts)}`);
+    for (const id of gone) specs.delete(id);
+    for (const spec of added) specs.set(spec.id, { kind: 'command', spec });
+    order.splice(0, order.length, ...kept, ...added.map(spec => spec.id));
+    defaults.clear();
+    for (const [id, bindings] of keys) defaults.set(id, bindings);
+    listed = [...listed.filter(spec => !gone.has(spec.id)), ...added];
+    panelIds.set(
+      panel,
+      added.map(spec => spec.id),
+    );
+    return configure(lastPrefs);
+  }
 
   function disabledHere(id: CommandId, stack: readonly ContextName[]): boolean {
     return buildStack(stack).some(c => disabledIn[c]?.includes(id) ?? false);
@@ -722,7 +776,7 @@ export function createRegistry(
     const stack = buildStack(ctx.stack).filter(c => !isModal(c));
     const out: PaletteEntry[] = [];
     for (const group of PALETTE_GROUPS) {
-      for (const spec of commands) {
+      for (const spec of listed) {
         if (spec.group !== group || spec.palette === false) continue;
         if (spec.paletteWhen !== undefined && ctx.conditions[spec.paletteWhen] !== true) continue;
         if (!spec.contexts.some(c => stack.includes(c))) continue;
@@ -864,7 +918,7 @@ export function createRegistry(
       if (!entry) return undefined;
       return { ...entry, handlers: activeHandlers(id) } as RegistryEntry;
     },
-    list: () => commands,
+    list: () => listed,
     controls: () => controls,
     bindings: () => effective,
     bindingsFor: context => effective.filter(b => b.context === context),
@@ -886,5 +940,6 @@ export function createRegistry(
       return issues;
     },
     missingHandlers: () => order.filter(id => !activeHandlers(id)),
+    setPanelCommands,
   };
 }

@@ -109,6 +109,13 @@ function problemOf(
   return check.ok ? undefined : check.reason;
 }
 
+/** Which files are in use and which are skipped, and why. */
+function shapeOf(set: BlockSet): string {
+  const used = set.blocks.map(block => `${block.source}:${block.path}`);
+  const skipped = set.skipped.map(skip => `${skip.source}:${skip.path}:${skip.reason}`);
+  return JSON.stringify([used, skipped]);
+}
+
 function serialQueue() {
   let tail: Promise<unknown> = Promise.resolve();
   return <T>(task: () => Promise<T>): Promise<T> => {
@@ -130,10 +137,15 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     set: { blocks: [], skipped: [] },
   };
 
+  let opened = false;
   async function rebuild(lines: ChangeLine[]): Promise<ChangeLine[]> {
     await syncEditedFrom(state, user);
+    const before = shapeOf(state.set);
     state.set = await buildSet(state.user, state.defaults, state.editedFrom, options.commands);
-    if (lines.length > 0) options.onChange?.(lines, state.set);
+    // A live `commands` map can change with no file changing (a panel added or revoked): a keys file then loads or is
+    // skipped, and that is a change too.
+    const reshaped = opened && shapeOf(state.set) !== before;
+    if (lines.length > 0 || reshaped) options.onChange?.(lines, state.set);
     return lines;
   }
 
@@ -256,6 +268,7 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
   }
 
   await rebuild([]);
+  opened = true;
   const stop = user.watch(path => {
     if (!path.startsWith(HISTORY_FOLDER)) scheduleRefresh();
   });
