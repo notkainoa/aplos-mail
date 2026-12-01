@@ -168,8 +168,8 @@ const lazyDirs = [
   // eng-blocks: the loader, its checks, the resolver and our bundled defaults load on first use (`blocks/module.ts`).
   join(src, 'blocks') + sep,
 ];
-/** Core files inside a lazy dir: eng-blocks' lane module, which only `import()`s the rest of `blocks/`. */
-const coreInLazyDirs = [join(src, 'blocks', 'module.ts')];
+/** Core files inside a lazy dir: eng-blocks' lane module, which only `import()`s the rest of `blocks/`, and its `Blocks/*` handlers. */
+const coreInLazyDirs = [join(src, 'blocks', 'module.ts'), join(src, 'blocks', 'methods.ts')];
 const isLazyFile = (file: string) => {
   const abs = resolve(file);
   if (coreInLazyDirs.includes(abs)) return false;

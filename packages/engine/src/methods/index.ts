@@ -4,7 +4,7 @@ import { ContractError } from '@aplos/contract/contract-error';
 import type { Caller, EngineHandlers, Handler, MethodContext } from './types';
 import { handlers as session } from './session';
 import { handlers as settings } from './settings';
-import { handlers as blocks } from './blocks';
+import { handlers as blocks } from '../blocks/methods';
 import { handlers as view } from './view';
 import { handlers as thread } from './thread';
 import { handlers as operation } from './operation';
