@@ -1,0 +1,8 @@
+{
+  "$schema": "../../schemas/section.schema.json",
+  "title": "Needs you",
+  "match": {
+    "job": "ask",
+    "awaitingReply": false
+  }
+}

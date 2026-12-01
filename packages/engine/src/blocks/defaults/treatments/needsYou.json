@@ -1,0 +1,8 @@
+{
+  "$schema": "../../schemas/treatment.schema.json",
+  "match": {
+    "job": "ask"
+  },
+  "shape": "brief",
+  "facts": ["what is asked"]
+}

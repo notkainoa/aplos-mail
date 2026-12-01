@@ -1,0 +1,183 @@
+{
+  "$schema": "../../schemas/keys.schema.json",
+  "bindings": {
+    "global": {
+      "meta+k": "app.palette",
+      "/": "nav.search",
+      "c": "mail.compose",
+      "a": "ask.open",
+      "hold a": "ask.dictate",
+      "meta+j": "ask.toggleDock",
+      "shift+a": "nav.today",
+      "meta+,": "app.settings",
+      "[": "app.sidebar",
+      "meta+s": "app.sidebar",
+      "?": "app.shortcuts",
+      "z": "app.undo",
+      "meta+z": "app.undo",
+      "ctrl+1": "nav.home",
+      "ctrl+2": "nav.later",
+      "ctrl+3": "nav.allMail",
+      "ctrl+4": "nav.drafts",
+      "ctrl+5": "nav.sent",
+      "ctrl+6": "nav.calendar",
+      "ctrl+7": "nav.trash",
+      "ctrl+8": "nav.spam",
+      "alt+meta+l": "nav.skipToList",
+      "alt+meta+r": "nav.skipToReader",
+      "Escape": "nav.back"
+    },
+    "ask": {
+      "a": "ask.open",
+      "hold a": "ask.dictate",
+      "Enter": "ask.submit",
+      "meta+Enter": "ask.searchAllMail",
+      "meta+n": "ask.newChat",
+      "Escape": "ask.close",
+      "ArrowUp": "ask.previousSuggestion",
+      "ArrowDown": "ask.nextSuggestion"
+    },
+    "search": {
+      "Enter": "search.remote"
+    },
+    "list": {
+      "j": "list.down",
+      "ArrowDown": "list.down",
+      "k": "list.up",
+      "ArrowUp": "list.up",
+      "Enter": "mail.open",
+      "o": "mail.open",
+      "Space": "mail.suggested",
+      "r": "mail.reply",
+      "hold r": "mail.dictateReply",
+      "e": "mail.done",
+      "l": "mail.later",
+      "d": "mail.setDate",
+      "b": "mail.bookmark",
+      "u": "mail.toggleRead",
+      "#": "mail.trash",
+      "shift+r": "mail.replyAll",
+      "f": "mail.forward",
+      "x": "list.select",
+      "shift+x": "list.selectRange",
+      "meta+a": "list.selectAll",
+      ".": "list.more",
+      "i": "mail.why",
+      "alt+ArrowDown": "mail.laneDown",
+      "alt+ArrowUp": "mail.laneUp",
+      "s": "home.oneByOne"
+    },
+    "home": {
+      "ArrowRight": "mail.done",
+      "ArrowLeft": "mail.later"
+    },
+    "oneByOne": {
+      "ArrowRight": "mail.done",
+      "ArrowLeft": "mail.later"
+    },
+    "reader": {
+      "ArrowRight": "mail.done",
+      "ArrowLeft": "mail.later",
+      "j": "reader.nextThread",
+      "k": "reader.previousThread",
+      "ArrowDown": "reader.nextMessage",
+      "ArrowUp": "reader.previousMessage",
+      "o": "reader.expand",
+      "meta+f": "reader.find"
+    },
+    "done": {
+      "h": "done.moveToHome"
+    },
+    "compose": {
+      "meta+Enter": "compose.send",
+      "shift+meta+Enter": "compose.sendAndDone",
+      "Escape": "compose.close",
+      "meta+b": "compose.bold",
+      "meta+i": "compose.italic",
+      "meta+u": "compose.underline",
+      "shift+meta+c": "compose.ccBcc",
+      "shift+meta+a": "compose.attach",
+      "meta+/": "compose.format"
+    },
+    "calendar": {
+      "t": "calendar.today",
+      "d": "calendar.dayView",
+      "w": "calendar.weekView",
+      "m": "calendar.monthView",
+      "j": "calendar.nextPeriod",
+      "ArrowRight": "calendar.nextPeriod",
+      "k": "calendar.previousPeriod",
+      "ArrowLeft": "calendar.previousPeriod",
+      "n": "calendar.newEvent",
+      "Enter": "calendar.open",
+      "e": "calendar.edit",
+      "Backspace": "calendar.delete"
+    },
+    "palette": {
+      "ArrowDown": "palette.next",
+      "ArrowUp": "palette.previous",
+      "Enter": "palette.choose",
+      "shift+Enter": "palette.confirmDestructive",
+      "Escape": "palette.back"
+    },
+    "menu": {
+      "1": "menu.pickNumber",
+      "2": "menu.pickNumber",
+      "3": "menu.pickNumber",
+      "4": "menu.pickNumber",
+      "5": "menu.pickNumber",
+      "6": "menu.pickNumber",
+      "7": "menu.pickNumber",
+      "8": "menu.pickNumber",
+      "9": "menu.pickNumber",
+      "ArrowDown": "menu.next",
+      "ArrowUp": "menu.previous",
+      "Enter": "menu.choose",
+      "Escape": "menu.close"
+    },
+    "datePicker": {
+      "1": "datePicker.preset",
+      "2": "datePicker.preset",
+      "3": "datePicker.preset",
+      "4": "datePicker.preset",
+      "5": "datePicker.preset",
+      "ArrowDown": "datePicker.next",
+      "ArrowUp": "datePicker.previous",
+      "Enter": "datePicker.confirm",
+      "Escape": "datePicker.close"
+    },
+    "dialog": {
+      "Enter": "dialog.default",
+      "shift+Enter": "dialog.confirmDestructive",
+      "Escape": "dialog.cancel"
+    },
+    "lowImportance": {
+      "ArrowDown": "lowImportance.next",
+      "ArrowUp": "lowImportance.previous",
+      "ArrowRight": "lowImportance.markAllDone",
+      "Escape": "lowImportance.close"
+    },
+    "onboarding": {
+      "Enter": "onboarding.continue",
+      "Escape": "onboarding.back"
+    },
+    "firstSync": {
+      "Escape": "onboarding.openAplos"
+    },
+    "drill": {
+      "j": "drill.next",
+      "ArrowDown": "drill.next",
+      "k": "drill.previous",
+      "ArrowUp": "drill.previous",
+      "Space": "drill.suggested",
+      "e": "drill.done",
+      "a": "drill.ask",
+      "z": "drill.undo",
+      "Enter": "drill.leave"
+    },
+    "sheet": {
+      "Enter": "sheet.default",
+      "Escape": "sheet.cancel"
+    }
+  }
+}
