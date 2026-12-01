@@ -11,8 +11,10 @@ export interface RematchItem {
 }
 
 /**
- * A conversation whose section or treatment moves. A `null` side has no block that matches: keep the stored one. A
- * brief whose facts the record does not hold yet is shown in full until they are copied (Part 1 item 6).
+ * A conversation whose section or treatment moves. A `null` section has no block that matches: keep the stored one. A
+ * `null` treatment has no block that matches, so the email is shown in full: a stored shape that hid or shortened it
+ * no longer applies. A brief whose facts the record does not hold yet is shown in full until they are copied (Part 1
+ * item 6).
  */
 export interface RematchChange {
   id: string;
@@ -36,7 +38,8 @@ export interface RematchResult {
 
 function moved(c: Conversation, section: SectionChoice | null, treatment: TreatmentChoice | null) {
   if (section && section.name !== c.record.section) return true;
-  return treatment !== null && treatment.shape !== c.record.treatment;
+  const shape = treatment?.shape ?? 'full';
+  return c.record.treatment != null && shape !== c.record.treatment;
 }
 
 /** Topics of blocks whose fixed fields hold, which the record has no match for, sure or unsure. */

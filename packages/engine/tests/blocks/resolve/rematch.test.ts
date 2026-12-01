@@ -185,6 +185,14 @@ test('rematch: with AI off a topic-only section takes nothing and a topic treatm
     treatment: 'hidden',
     topics: [{ topic: 'soccer', sure: true }],
   });
-  const { changes } = rematchFixed(topicOnly, [{ id: 'ask', conversation: c }], AI_OFF);
-  assert.deepEqual(changes, [{ id: 'ask', section: { name: 'needsYou' }, treatment: null }]);
+  const stays = conv({ section: 'updates', treatment: 'hidden', topics: c.record.topics });
+  const items: RematchItem[] = [
+    { id: 'ask', conversation: c },
+    { id: 'update', conversation: stays },
+  ];
+  const { changes } = rematchFixed(topicOnly, items, AI_OFF);
+  assert.deepEqual(changes, [
+    { id: 'ask', section: { name: 'needsYou' }, treatment: null },
+    { id: 'update', section: { name: 'updates' }, treatment: null },
+  ]);
 });

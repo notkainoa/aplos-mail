@@ -85,6 +85,7 @@ export interface RulesOutcome {
 
 export interface Resolution {
   section: SectionChoice | null;
+  /** `null` when no treatment matches: the email is shown in full. */
   treatment: TreatmentChoice | null;
   rules: RulesOutcome;
 }
