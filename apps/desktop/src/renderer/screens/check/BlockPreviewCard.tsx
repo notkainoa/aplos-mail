@@ -36,49 +36,63 @@ export function BlockPreviewCard({ preview, port, initialState, onDone }: BlockP
   const [state, setState] = useState<BlockPreviewState>(
     () => initialState ?? createBlockPreviewState(preview),
   );
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const opSeq = useRef(0);
   const titleId = useId();
   const detailId = useId();
 
   useEffect(() => {
     if (!initialState) {
-      setState(createBlockPreviewState(preview));
+      const next = createBlockPreviewState(preview);
+      stateRef.current = next;
+      setState(next);
     }
   }, [preview, initialState]);
 
   const handleKeep = useCallback(() => {
     const nextOpId = `blk-${++opSeq.current}`;
-    let dispatchedOpId: string | undefined;
+    const result = startKeepBlock(stateRef.current, nextOpId);
+    if (!result.opId) return;
 
-    setState(current => {
-      const result = startKeepBlock(current, nextOpId);
-      dispatchedOpId = result.opId;
-      return result.state;
-    });
+    stateRef.current = result.state;
+    setState(result.state);
 
-    if (!dispatchedOpId) return;
-    const opId = dispatchedOpId;
+    const opId = result.opId;
     void port.keep(preview.id, opId).then(
       res => {
         if (res.ok) {
-          setState(current => confirmKeepBlock(current));
+          setState(current => {
+            const next = confirmKeepBlock(current);
+            stateRef.current = next;
+            return next;
+          });
           onDone?.('kept');
         } else {
-          setState(current =>
-            refuseKeepBlock(current, res.reason ?? "Couldn't apply this block. Nothing changed."),
-          );
+          setState(current => {
+            const next = refuseKeepBlock(
+              current,
+              res.reason ?? "Couldn't apply this block. Nothing changed.",
+            );
+            stateRef.current = next;
+            return next;
+          });
         }
       },
       () => {
-        setState(current =>
-          refuseKeepBlock(current, "Couldn't apply this block. Nothing changed."),
-        );
+        setState(current => {
+          const next = refuseKeepBlock(current, "Couldn't apply this block. Nothing changed.");
+          stateRef.current = next;
+          return next;
+        });
       },
     );
   }, [onDone, port, preview.id]);
 
   const handleUndo = useCallback(() => {
-    setState(current => markBlockUndone(current));
+    const next = markBlockUndone(stateRef.current);
+    stateRef.current = next;
+    setState(next);
     void port.undo(preview.id).then(
       () => {
         onDone?.('undone');

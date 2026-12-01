@@ -64,44 +64,47 @@ export function CheckPanel({
   onForwardKey,
 }: CheckPanelProps) {
   const [state, setState] = useState<CheckState>(() => initialState ?? createCheckState(items));
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const opSeq = useRef(0);
   const headingId = useId();
   const listRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!initialState) {
-      setState(createCheckState(items));
+      const next = createCheckState(items);
+      stateRef.current = next;
+      setState(next);
     }
   }, [items, initialState]);
 
   const submitCorrection = useCallback(
     (index: number, correction: CheckCorrection) => {
       const opId = `chk-${++opSeq.current}`;
-      let dispatched: { opId: string; conversationId: string } | undefined;
+      const result = applyOptimisticCorrection(stateRef.current, index, correction, opId);
+      if (!result.op) return;
 
-      setState(current => {
-        const result = applyOptimisticCorrection(current, index, correction, opId);
-        if (result.op) {
-          dispatched = {
-            opId: result.op.opId,
-            conversationId: result.op.item.record.conversationId,
-          };
-        }
-        return result.state;
-      });
+      stateRef.current = result.state;
+      setState(result.state);
 
-      if (!dispatched) return;
-      const { opId: id, conversationId } = dispatched;
+      const id = result.op.opId;
+      const conversationId = result.op.item.record.conversationId;
       void port.applyCorrection(id, conversationId, correction).then(
         res => {
-          setState(current =>
-            res.ok
+          setState(current => {
+            const next = res.ok
               ? confirmCheckOp(current, id)
-              : refuseCheckOp(current, id, res.reason ?? "Couldn't save that. Nothing changed."),
-          );
+              : refuseCheckOp(current, id, res.reason ?? "Couldn't save that. Nothing changed.");
+            stateRef.current = next;
+            return next;
+          });
         },
         () => {
-          setState(current => refuseCheckOp(current, id, "Couldn't save that. Nothing changed."));
+          setState(current => {
+            const next = refuseCheckOp(current, id, "Couldn't save that. Nothing changed.");
+            stateRef.current = next;
+            return next;
+          });
         },
       );
     },
@@ -110,28 +113,29 @@ export function CheckPanel({
 
   const handleRetry = useCallback(
     (conversationId: string) => {
-      let retried: { opId: string; correction: CheckCorrection } | undefined;
+      const result = retryRefusedRow(stateRef.current, conversationId);
+      if (!result.op) return;
 
-      setState(current => {
-        const result = retryRefusedRow(current, conversationId);
-        if (result.op) {
-          retried = { opId: result.op.opId, correction: result.op.correction };
-        }
-        return result.state;
-      });
+      stateRef.current = result.state;
+      setState(result.state);
 
-      if (!retried) return;
-      const { opId, correction } = retried;
+      const { opId, correction } = result.op;
       void port.applyCorrection(opId, conversationId, correction).then(
         res => {
-          setState(current =>
-            res.ok
+          setState(current => {
+            const next = res.ok
               ? confirmCheckOp(current, opId)
-              : refuseCheckOp(current, opId, res.reason ?? "Couldn't save that. Nothing changed."),
-          );
+              : refuseCheckOp(current, opId, res.reason ?? "Couldn't save that. Nothing changed.");
+            stateRef.current = next;
+            return next;
+          });
         },
         () => {
-          setState(current => refuseCheckOp(current, opId, "Couldn't save that. Nothing changed."));
+          setState(current => {
+            const next = refuseCheckOp(current, opId, "Couldn't save that. Nothing changed.");
+            stateRef.current = next;
+            return next;
+          });
         },
       );
     },
