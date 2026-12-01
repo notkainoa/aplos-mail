@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Home panel story (fake host)</title>
+    <link rel="stylesheet" href="core.css" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--canvas);
+      }
+      #panel {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+      #undo {
+        position: fixed;
+        left: 50%;
+        bottom: var(--space-6);
+        transform: translateX(-50%);
+        display: flex;
+        gap: var(--space-4);
+        padding: var(--space-2) var(--space-4);
+        border-radius: var(--radius-md);
+        background: var(--float);
+        color: var(--ink);
+        box-shadow: var(--elev-float, none);
+        font: var(--type-ui);
+      }
+      #undo[hidden] {
+        display: none;
+      }
+      #undo kbd {
+        padding: 0 var(--space-1);
+        border-radius: var(--radius-sm);
+        background: var(--keycap);
+        color: var(--keycap-ink);
+        font: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <iframe id="panel" sandbox="allow-scripts" title="Home"></iframe>
+    <div id="undo" role="status" hidden></div>
+    <script type="module" src="core.js"></script>
+  </body>
+</html>

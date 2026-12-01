@@ -1,0 +1,285 @@
+/* Home as a panel (lane ui-home). DESIGN.md §4.1, §5 rules 12, 13 and 17, §7.2, §7.14, §7.15. Tokens only: sizes from
+   tokens.css, colours from the theme the core hands over. Rows are fixed height per treatment and density, placed with
+   transform, and nothing animates layout. Hover changes colour only. */
+
+/* Home owns its frame's whole document, so the page is the frame's height. */
+html:has(> .hp) {
+  height: 100%;
+}
+.hp {
+  --hp-row: var(--row);
+  --hp-header: var(--space-7);
+  --hp-brief-short: var(--space-7);
+  --hp-fact: var(--space-5);
+  --hp-brief-end: var(--space-3);
+  --hp-notice: var(--row);
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background-color: var(--canvas);
+  color: var(--ink);
+  font: var(--type-base);
+  letter-spacing: var(--track-base);
+}
+.hp[data-density='roomy'] {
+  --hp-row: var(--row-roomy);
+}
+.hp[data-density='compact'] {
+  --hp-row: var(--row-compact);
+}
+
+.hp-probe {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+.hp-probe__row {
+  height: var(--hp-row);
+}
+.hp-probe__header {
+  height: var(--hp-header);
+}
+.hp-probe__brief-short {
+  height: var(--hp-brief-short);
+}
+.hp-probe__fact {
+  height: var(--hp-fact);
+}
+.hp-probe__brief-end {
+  height: var(--hp-brief-end);
+}
+.hp-probe__notice {
+  height: var(--hp-notice);
+}
+
+.hp-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  outline: none;
+  contain: strict;
+}
+.hp-track {
+  position: relative;
+  width: min(100%, var(--list-w));
+  margin: 0 auto;
+}
+
+.hp-row,
+.hp-header,
+.hp-notice {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  box-sizing: border-box;
+  contain: layout paint;
+}
+
+.hp-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--hp-header);
+  padding: 0 var(--space-3);
+  color: var(--ink);
+  font: var(--type-ui);
+  letter-spacing: var(--track-ui);
+}
+.hp-header__label {
+  font-weight: 500;
+}
+.hp-header__count {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.hp-row {
+  border-radius: var(--radius-sm);
+  cursor: default;
+}
+.hp-row[data-treatment='line'],
+.hp-row[data-treatment='full'] {
+  height: var(--hp-row);
+}
+.hp-row__head {
+  display: grid;
+  grid-template-columns: var(--sender-w-home) minmax(0, 1fr) auto;
+  column-gap: var(--space-4);
+  align-items: center;
+  height: var(--hp-row);
+  padding: 0 var(--space-3);
+}
+.hp-row__sender,
+.hp-row__text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hp-row__sender {
+  color: var(--ink-2);
+}
+.hp-row[data-unread='true'] .hp-row__sender,
+.hp-row[data-unread='true'] .hp-row__subject {
+  color: var(--ink);
+  font-weight: 600;
+}
+.hp-row__subject {
+  color: var(--ink-2);
+}
+.hp-row__line-text {
+  color: var(--ink);
+}
+.hp-row__short {
+  margin-left: var(--space-2);
+  color: var(--dim);
+}
+.hp-row__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--dim);
+  font: var(--type-small);
+  letter-spacing: var(--track-small);
+  font-variant-numeric: tabular-nums;
+}
+.hp-row__error {
+  color: var(--stamp-ink);
+}
+
+/* Brief: the short version in Aplos's voice (the serif), then the facts it named, values copied exactly. */
+.hp-brief__short {
+  height: var(--hp-brief-short);
+  margin: 0;
+  padding: 0 var(--space-3) 0 calc(var(--space-3) + var(--sender-w-home) + var(--space-4));
+  overflow: hidden;
+  color: var(--ink);
+  font: var(--type-answer);
+  letter-spacing: var(--track-answer);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hp-brief__facts {
+  margin: 0;
+  padding: 0 var(--space-3) 0 calc(var(--space-3) + var(--sender-w-home) + var(--space-4));
+}
+.hp-brief__fact {
+  display: grid;
+  grid-template-columns: var(--sender-w-home) minmax(0, 1fr);
+  column-gap: var(--space-4);
+  align-items: center;
+  height: var(--hp-fact);
+  font: var(--type-small);
+  letter-spacing: var(--track-small);
+}
+.hp-brief__name {
+  color: var(--dim);
+}
+.hp-brief__value {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hp-row[data-focused='true'] {
+  background-color: var(--puck);
+}
+.hp-row[data-focused='true']::before {
+  content: '';
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-1);
+  width: var(--select-bar);
+  height: calc(var(--hp-row) - 2 * var(--space-3));
+  border-radius: var(--radius-sm);
+  background-color: var(--accent);
+}
+.hp-row[aria-selected='true'] {
+  background-color: var(--accent-wash);
+}
+@media (hover: hover) {
+  .hp-row:hover {
+    background-color: var(--hover);
+  }
+  .hp-row[data-focused='true']:hover {
+    background-color: var(--puck);
+  }
+}
+
+.hp-retry {
+  height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  box-shadow: inset 0 0 0 var(--hairline) var(--control-edge);
+  color: var(--ink);
+  font: var(--type-ui);
+  letter-spacing: var(--track-ui);
+  cursor: default;
+}
+@media (hover: hover) {
+  .hp-retry:hover {
+    background-color: var(--hover);
+  }
+}
+.hp-retry:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-gap);
+}
+
+.hp-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  height: var(--hp-notice);
+  padding: 0 var(--space-3);
+  color: var(--ink-2);
+  font: var(--type-ui);
+  letter-spacing: var(--track-ui);
+}
+
+/* Loading (after 150 ms with nothing to show) is one quiet line; the cleared Home says what was handled. */
+.hp-status {
+  position: absolute;
+  top: var(--space-9);
+  right: 0;
+  left: 0;
+  margin: 0;
+  color: var(--dim);
+  font: var(--type-ui);
+  letter-spacing: var(--track-ui);
+  text-align: center;
+}
+.hp-status:empty {
+  display: none;
+}
+.hp[data-state='empty'] .hp-status {
+  color: var(--ink);
+  font: var(--type-display);
+  letter-spacing: var(--track-display);
+}
+
+/* I: the one-sentence reason, on a line of its own that covers nothing it would shift. */
+.hp-why {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  left: var(--space-4);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background-color: var(--float);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
+  color: var(--ink);
+  font: var(--type-answer);
+  letter-spacing: var(--track-answer);
+}
+.hp-why[hidden] {
+  display: none;
+}
