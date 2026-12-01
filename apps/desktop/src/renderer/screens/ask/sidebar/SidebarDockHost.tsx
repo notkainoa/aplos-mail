@@ -1,0 +1,57 @@
+/**
+ * The sidebar agent in the shell's dock slot (S7c): the controller on the engine bridge (`bridge.ts`), Aplos's agent
+ * on the model Settings → AI picks for Ask, Today on its tab and the dock width shared with `askStore`.
+ */
+import { useMemo } from 'react';
+import { api, useSettings } from '../../../data';
+import { navigate } from '../../../shell';
+import { FALLBACK_SUGGESTIONS } from '../ask.model';
+import { askStore, useDock } from '../askStore';
+import { TodayHost } from '../../today/TodayHost';
+import { bridgeRunner, bridgeWriter, refusingCore, type AgentClient } from './bridge';
+import { createSidebarAgent } from './controller';
+import type { AgentKind } from './lines';
+import { powerOf } from './power';
+import { SidebarAgentHost } from './SidebarAgentHost';
+
+export interface SidebarDockHostProps {
+  client: AgentClient;
+  tab: 'ask' | 'today';
+  onTab: (tab: 'ask' | 'today') => void;
+  onClose: () => void;
+}
+
+export function SidebarDockHost({ client, tab, onTab, onClose }: SidebarDockHostProps) {
+  const settings = useSettings();
+  const dock = useDock();
+  const power = powerOf(settings);
+  const key = power ? JSON.stringify(power) : '';
+  const agent = useMemo(
+    () =>
+      createSidebarAgent({
+        runner: bridgeRunner(client),
+        writer: bridgeWriter(client),
+        core: refusingCore(),
+        power,
+      }),
+    // Another agent, or a new Ask model in Settings → AI, starts a fresh conversation on it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [client, key],
+  );
+  return (
+    <SidebarAgentHost
+      agent={agent}
+      tab={tab}
+      width={dock.width}
+      today={<TodayHost />}
+      suggestions={FALLBACK_SUGGESTIONS}
+      onTabChange={onTab}
+      onClose={onClose}
+      onWidthChange={width => askStore.update(s => ({ ...s, width }))}
+      onOpenSettings={() => navigate('settings')}
+      onPowerChange={(kind: AgentKind) =>
+        void api.settings.set({ patch: { ai: { agent: kind } } }).catch(() => undefined)
+      }
+    />
+  );
+}

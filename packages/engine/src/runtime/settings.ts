@@ -59,6 +59,7 @@ export function defaultSettings(): Settings {
         voice: groq('whisper-large-v3-turbo'),
       },
       providers: {},
+      agent: 'aplos',
       background: true,
       dailyCap: { enabled: true, tokens: 150_000 },
     },

@@ -366,15 +366,15 @@ function ComposeSlot() {
 }
 
 /** The Ask dock's host component type, once its chunk has resolved. */
-type AskDockHostComponent = typeof import('./screens/ask').AskDockHost;
+type SidebarDockHostComponent = typeof import('./screens/ask/sidebar').SidebarDockHost;
 
 /**
  * The Ask dock's chunk, split out so this module stays loadable in node tests: the host's own stylesheet import only
  * resolves in the app build. Loaded once, on first call.
  */
-let askDockModule: Promise<typeof import('./screens/ask')> | undefined;
-function loadAskDockModule(): Promise<typeof import('./screens/ask')> {
-  return (askDockModule ??= import('./screens/ask'));
+let sidebarModule: Promise<typeof import('./screens/ask/sidebar')> | undefined;
+function loadSidebarModule(): Promise<typeof import('./screens/ask/sidebar')> {
+  return (sidebarModule ??= import('./screens/ask/sidebar'));
 }
 
 const LIST_PLACES: readonly string[] = ['all', 'drafts', 'sent', 'trash', 'spam'];
@@ -402,12 +402,12 @@ export function renderScreen(_client: AppClient, screen: Screen) {
 export function App({ client }: AppProps) {
   // The dock chunk resolves once at start-up; until then renderDock returns nothing so the shell mounts no pane.
   // An empty pane for the frame the chunk took would measure zero wide and pop to the dock's width after.
-  const [DockHost, setDockHost] = useState<AskDockHostComponent | null>(null);
+  const [DockHost, setDockHost] = useState<SidebarDockHostComponent | null>(null);
   useEffect(() => {
     let live = true;
-    loadAskDockModule()
+    loadSidebarModule()
       .then(module => {
-        if (live) setDockHost(() => module.AskDockHost);
+        if (live) setDockHost(() => module.SidebarDockHost);
       })
       .catch(() => undefined);
     return () => {
@@ -420,7 +420,7 @@ export function App({ client }: AppProps) {
       renderDock={(tab, onTab, close) =>
         DockHost ? (
           <Suspense fallback={null}>
-            <DockHost tab={tab} onTab={onTab} onClose={close} />
+            <DockHost client={client} tab={tab} onTab={onTab} onClose={close} />
           </Suspense>
         ) : null
       }

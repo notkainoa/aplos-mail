@@ -261,6 +261,54 @@ export const ask = area('ask', {
     input: Empty,
     output: z.object({ list: z.array(line(200)) }),
   },
+  'Agent/run': {
+    summary:
+      "Ask the sidebar agent (RETHINK Part 4 items 1 and 2) on Aplos's own agent with your key, or your own Claude Code or Codex. Returns a run id at once and streams `progress` frames with `source: 'agent'`: `step`, `text`, `wrote` (a settings block it changed, with its Undo id) and `request` (a send, forward or delete forever it asks for, which nothing performs). A missing key or CLI ends the run with one `error` frame whose `problem.message` says why.",
+    kind: 'command',
+    scope: 'ai',
+    input: z.object({
+      question: text(20_000).check(z.refine(v => v.trim().length > 0, 'Write a question first.')),
+      power: choice(['aplos', 'claudeCode', 'codex']),
+    }),
+    output: z.object({ runId: Id }),
+  },
+  'Agent/stop': {
+    summary: 'Stop a sidebar agent run; nothing it had not started yet runs.',
+    kind: 'command',
+    scope: 'ai',
+    input: z.object({ runId: Id }),
+    output: z.object({ stopped: z.boolean() }),
+  },
+  'Agent/write': {
+    summary:
+      'Write one settings block with the block tool, as the agent would (a Retry after a refusal). `ok: false` carries the plain reason; never a panel.',
+    kind: 'command',
+    scope: 'ai',
+    input: z.object({
+      action: choice(['create', 'edit', 'delete']),
+      kind: line(20),
+      name: z.optional(line(100)),
+      block: z.optional(z.unknown()),
+    }),
+    output: z.object({
+      ok: z.boolean(),
+      line: z.optional(line(500)),
+      undoId: z.optional(Id),
+      reason: z.optional(line(500)),
+    }),
+  },
+  'Agent/undo': {
+    summary:
+      'Undo one block write by the `undoId` its `wrote` frame or `Agent/write` gave. A file changed since is not overwritten: `ok: false` says so.',
+    kind: 'command',
+    scope: 'ai',
+    input: z.object({ undoId: Id }),
+    output: z.object({
+      ok: z.boolean(),
+      line: z.optional(line(500)),
+      reason: z.optional(line(500)),
+    }),
+  },
   'Conversation/get': {
     summary: 'Ask conversations.',
     kind: 'query',

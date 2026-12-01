@@ -1,4 +1,5 @@
 import { AiCallError, type AiTransport } from '@aplos/engine';
+import { runCliAgent, type AgentHostDeps, type CliAgent, type CliRunInput } from './agent';
 import { anthropicChat } from './anthropic';
 import { openAiChat } from './chat';
 import { createKeys, type AiKeys } from './keys';
@@ -16,11 +17,29 @@ import { transcribeAudio } from './transcribe';
 export interface AiHostDeps extends AiDeps {
   /** The saved-keys JSON file (mode 0600). Without it only env keys resolve and `setKey` answers `unavailable`. */
   vaultPath?: string;
+  /** The owner's home folder, where Claude Code and Codex are looked for besides PATH; absent, the CLIs are not offered. */
+  home?: string;
+  /** Test seams for the CLI runs (a fake spawn, a temp folder). */
+  agent?: Omit<AgentHostDeps, 'env' | 'home'>;
 }
 
-export function createAiHost(deps: AiHostDeps): AiTransport {
+/** The transport plus the coding-agent runs the engine's `Agent/run` reaches it for (`ai/impl/agent/run.ts`). */
+export type AiHost = AiTransport & {
+  agentCli?: (kind: CliAgent, input: CliRunInput) => Promise<void>;
+};
+
+export function createAiHost(deps: AiHostDeps): AiHost {
   const keys = createKeys(deps);
+  const home = deps.home;
+  const cli =
+    home === undefined
+      ? {}
+      : {
+          agentCli: (kind: CliAgent, input: CliRunInput) =>
+            runCliAgent(kind, input, { ...deps.agent, env: deps.env, home }),
+        };
   return {
+    ...cli,
     async chat(req) {
       const row = requireRow(req.model.provider);
       return row.wire === 'anthropic'

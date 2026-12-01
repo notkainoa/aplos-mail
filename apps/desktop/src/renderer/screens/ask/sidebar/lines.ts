@@ -147,6 +147,22 @@ export function powerLine(power: AgentPower): string {
   return `Using Aplos with your ${power.provider} key${model}`;
 }
 
+export type AgentKind = AgentPower['kind'];
+
+/** The sidebar's agent picker, in order. */
+export const AGENT_CHOICES: readonly { kind: AgentKind; label: string; hint: string }[] = [
+  { kind: 'aplos', label: 'Aplos', hint: "Aplos's agent with your API key" },
+  { kind: 'claudeCode', label: 'Claude Code', hint: 'Your Claude Code, on your subscription' },
+  { kind: 'codex', label: 'Codex', hint: 'Your Codex, on your subscription' },
+];
+
+/** The picker's neighbour for ← and →, wrapping at the ends. */
+export function nextAgent(kind: AgentKind, step: 1 | -1): AgentKind {
+  const at = AGENT_CHOICES.findIndex(choice => choice.kind === kind);
+  const next = (at + step + AGENT_CHOICES.length) % AGENT_CHOICES.length;
+  return AGENT_CHOICES[next]!.kind;
+}
+
 /** The provider name a turn shows. */
 export function powerName(power: AgentPower): string {
   if (power.kind === 'claudeCode') return 'Claude Code';

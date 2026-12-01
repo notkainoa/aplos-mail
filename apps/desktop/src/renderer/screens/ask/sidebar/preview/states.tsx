@@ -41,6 +41,7 @@ const handlers: SidebarHandlers = {
   onRetryGrant: noop,
   onRetryTurn: noop,
   onPickSuggestion: noop,
+  onPowerChange: noop,
 };
 
 const CLAUDE: AgentPower = { kind: 'claudeCode' };
