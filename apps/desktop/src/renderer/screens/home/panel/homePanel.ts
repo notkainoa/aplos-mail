@@ -57,6 +57,14 @@ interface Pending {
   readonly taken: TakenRow[];
   /** The record before a change that keeps the row (read state, lane step). */
   readonly before: PanelRecord | null;
+  /** Where `before` stood in its section, for a lane step; -1 otherwise. */
+  readonly index: number;
+}
+
+/** A refused change, kept with its own id: Retry sends the same id (protocol `propose`). */
+interface Refused {
+  readonly id: string;
+  readonly action: PanelAction;
 }
 
 export interface HomePanel {
@@ -80,7 +88,7 @@ export function createHomePanel(
   const setTimer = options.setTimer ?? ((run, ms) => void setTimeout(run, ms));
   const data = store.createHomeStore();
   const pending = new Map<string, Pending>();
-  const retries = new Map<string, PanelAction>();
+  const retries = new Map<string, Refused>();
   const reads = new Map<string, { section: string; first: boolean }>();
   const doneIds = new Set<string>();
   let keymap = new Map<string, HomeCommand>();
@@ -141,7 +149,12 @@ export function createHomePanel(
   }
 
   function onConfirmed(id: string): void {
+    const entry = pending.get(id);
+    if (!entry) return;
     pending.delete(id);
+    if (entry.taken.length === 0) return;
+    store.dropTaken(data, entry.taken);
+    render(false);
   }
 
   function onRefused(id: string, reason: string): void {
@@ -151,11 +164,11 @@ export function createHomePanel(
     if (entry.action.op === 'done') handled = Math.max(0, handled - entry.taken.length);
     for (const row of entry.taken) doneIds.delete(row.record.conversationId);
     if (entry.taken.length > 0) store.putBack(data, entry.taken, reason);
-    if (entry.before) {
-      store.replaceRecord(data, entry.before);
-      data.errors.set(entry.before.conversationId, reason);
-    }
-    if ('conversationId' in entry.action) retries.set(entry.action.conversationId, entry.action);
+    if (entry.before && entry.index >= 0) store.restoreRecord(data, entry.before, entry.index);
+    else if (entry.before) store.replaceRecord(data, entry.before);
+    if (entry.before) data.errors.set(entry.before.conversationId, reason);
+    if ('conversationId' in entry.action)
+      retries.set(entry.action.conversationId, { id, action: entry.action });
     render(true);
   }
 
@@ -199,14 +212,31 @@ export function createHomePanel(
     }
   }
 
-  function propose(action: PanelAction, taken: TakenRow[], before: PanelRecord | null): void {
-    const id = newId('op');
-    pending.set(id, { action, taken, before });
+  interface Proposal {
+    readonly taken?: TakenRow[];
+    readonly before?: PanelRecord;
+    readonly index?: number;
+    /** A Retry's id; a new change gets a new one. */
+    readonly id?: string;
+  }
+
+  function propose(action: PanelAction, proposal: Proposal = {}): void {
+    const id = proposal.id ?? newId('op');
+    pending.set(id, {
+      action,
+      taken: proposal.taken ?? [],
+      before: proposal.before ?? null,
+      index: proposal.index ?? -1,
+    });
     port.post({ v, type: 'propose', id, action });
   }
 
   /** Done, Later and trash take the rows out now and propose one action each. */
-  function leave(ids: readonly string[], action: (conversationId: string) => PanelAction): void {
+  function leave(
+    ids: readonly string[],
+    action: (conversationId: string) => PanelAction,
+    retryId?: string,
+  ): void {
     const taken = store.takeRows(data, ids);
     for (const row of taken) {
       const proposed = action(row.record.conversationId);
@@ -215,19 +245,21 @@ export function createHomePanel(
         handled += 1;
         doneIds.add(row.record.conversationId);
       }
-      propose(proposed, [row], null);
+      propose(proposed, { taken: [row], id: retryId });
     }
     store.clearSelection(data);
   }
 
-  function toggleRead(ids: readonly string[]): void {
+  function toggleRead(ids: readonly string[], retryId?: string): void {
     const records = ids.map(id => store.findRecord(data, id)).filter(record => record !== null);
     const read = records.some(record => record.headers.unread);
     for (const record of records) {
       const next = { ...record, headers: { ...record.headers, unread: !read } };
       store.replaceRecord(data, next);
       data.errors.delete(record.conversationId);
-      propose({ op: 'read', conversationId: record.conversationId, read }, [], record);
+      retries.delete(record.conversationId);
+      const action: PanelAction = { op: 'read', conversationId: record.conversationId, read };
+      propose(action, { before: record, id: retryId });
     }
   }
 
@@ -238,14 +270,17 @@ export function createHomePanel(
     const rows = store.homeRows(data);
     const index = store.focusIndex(data);
     const stay = rows[index + 1] ?? rows[index - 1];
-    store.replaceRecord(data, { ...row.record, section: to });
-    data.errors.delete(row.record.conversationId);
+    moveLane(row.record, { op: 'correct', conversationId: row.record.conversationId, section: to });
     if (stay) store.setFocus(data, stay.record.conversationId);
-    propose(
-      { op: 'correct', conversationId: row.record.conversationId, section: to },
-      [],
-      row.record,
-    );
+  }
+
+  function moveLane(record: PanelRecord, action: PanelAction, retryId?: string): void {
+    if (action.op !== 'correct' || !action.section) return;
+    const index = store.indexInSection(data, record.conversationId);
+    store.replaceRecord(data, { ...record, section: action.section });
+    data.errors.delete(record.conversationId);
+    retries.delete(record.conversationId);
+    propose(action, { before: record, index, id: retryId });
   }
 
   function showWhy(): void {
@@ -315,30 +350,41 @@ export function createHomePanel(
     return true;
   }
 
+  /** Space on a refused row, or while a section could not be read, is Retry; otherwise it is the core's. */
+  function retryByKey(): boolean {
+    const id = data.focusId;
+    if (id && retries.has(id) && store.focusedRow(data)?.record.conversationId === id) {
+      retry(id);
+      return true;
+    }
+    const sections = [...data.readErrors.keys()];
+    for (const section of sections) retrySection(section);
+    return sections.length > 0;
+  }
+
   function key(event: KeyInput): boolean {
     if (phase === 'starting') return false;
     const route = routeKey(keymap, event);
     if (route.to === 'panel') return runCommand(route.command);
+    if (route.to === 'core' && route.chord === 'Space' && retryByKey()) return true;
     if (route.to === 'core') port.post({ v, type: 'key', chord: route.chord });
     return route.to === 'core';
   }
 
   function retry(conversationId: string): void {
-    const action = retries.get(conversationId);
-    if (!action || !('conversationId' in action)) return;
+    const refused = retries.get(conversationId);
+    if (!refused || !('conversationId' in refused.action)) return;
+    const { id, action } = refused;
     retries.delete(conversationId);
     data.errors.delete(conversationId);
     store.setFocus(data, conversationId);
+    const record = store.findRecord(data, conversationId);
     if (action.op === 'done' || action.op === 'later' || action.op === 'trash') {
-      leave([conversationId], () => action);
+      leave([conversationId], () => action, id);
     } else if (action.op === 'read') {
-      toggleRead([conversationId]);
-    } else {
-      const record = store.findRecord(data, conversationId);
-      if (record && action.op === 'correct' && action.section) {
-        store.replaceRecord(data, { ...record, section: action.section });
-        propose(action, [], record);
-      }
+      toggleRead([conversationId], id);
+    } else if (record) {
+      moveLane(record, action, id);
     }
     render(true);
   }

@@ -8,11 +8,10 @@ export interface HomeRow {
   readonly section: string;
 }
 
-/** A row the panel took out, and where it was, so a refusal can put it back. */
+/** A row the panel took out. It keeps its place, unseen, until the core confirms, so a refusal puts it back exactly. */
 export interface TakenRow {
   readonly record: PanelRecord;
   readonly section: string;
-  readonly index: number;
 }
 
 export interface HomeStore {
@@ -21,6 +20,8 @@ export interface HomeStore {
   readonly readErrors: Map<string, string>;
   readonly selected: Set<string>;
   readonly errors: Map<string, string>;
+  /** Rows taken out and waiting for the core; they stay in `sections` but are not shown. */
+  readonly taken: Set<string>;
   focusId: string | null;
   anchorId: string | null;
   /** Bumped on every change to the rows, so the layout knows when to rebuild. */
@@ -35,6 +36,7 @@ export function createHomeStore(): HomeStore {
     readErrors: new Map(),
     selected: new Set(),
     errors: new Map(),
+    taken: new Set(),
     focusId: null,
     anchorId: null,
     version: 0,
@@ -55,7 +57,9 @@ export function homeRows(store: HomeStore): HomeRow[] {
   if (store.cachedRows?.version === store.version) return store.cachedRows.rows;
   const rows: HomeRow[] = [];
   for (const { name } of HOME_SECTIONS) {
-    for (const record of store.sections.get(name) ?? []) rows.push({ record, section: name });
+    for (const record of store.sections.get(name) ?? []) {
+      if (!store.taken.has(record.conversationId)) rows.push({ record, section: name });
+    }
   }
   store.cachedRows = { version: store.version, rows };
   return rows;
@@ -129,7 +133,8 @@ export function setFocus(store: HomeStore, conversationId: string): void {
 export function jumpSection(store: HomeStore, delta: 1 | -1): void {
   const current = sectionIndex(focusedRow(store)?.section ?? HOME_SECTIONS[0].name);
   for (let i = current + delta; i >= 0 && i < HOME_SECTIONS.length; i += delta) {
-    const first = store.sections.get(HOME_SECTIONS[i].name)?.[0];
+    const list = store.sections.get(HOME_SECTIONS[i].name) ?? [];
+    const first = list.find(record => !store.taken.has(record.conversationId));
     if (first) {
       store.focusId = first.conversationId;
       return;
@@ -160,9 +165,10 @@ export function takeRows(store: HomeStore, ids: readonly string[]): TakenRow[] {
   const taken: TakenRow[] = [];
   for (const id of ids) {
     const place = locate(store, id);
-    if (!place) continue;
-    const [record] = store.sections.get(place.section)!.splice(place.index, 1);
-    taken.push({ record, section: place.section, index: place.index });
+    if (!place || store.taken.has(id)) continue;
+    const record = store.sections.get(place.section)![place.index];
+    taken.push({ record, section: place.section });
+    store.taken.add(id);
     store.selected.delete(id);
     store.errors.delete(id);
   }
@@ -183,16 +189,37 @@ function nextKept(
   return (below ?? above)?.record.conversationId ?? null;
 }
 
-/** A refusal: the rows go back where they were, the cursor returns to the first, and each shows the reason. */
-export function putBack(store: HomeStore, taken: readonly TakenRow[], reason: string): void {
-  for (const row of [...taken].reverse()) {
-    const list = store.sections.get(row.section);
-    if (!list || locate(store, row.record.conversationId)) continue;
-    list.splice(Math.min(row.index, list.length), 0, row.record);
-    store.errors.set(row.record.conversationId, reason);
+/** The core confirmed: the taken rows leave for good. */
+export function dropTaken(store: HomeStore, taken: readonly TakenRow[]): void {
+  for (const row of taken) {
+    const id = row.record.conversationId;
+    if (!store.taken.delete(id)) continue;
+    const place = locate(store, id);
+    if (place) store.sections.get(place.section)!.splice(place.index, 1);
   }
   changed(store);
-  if (taken[0]) store.focusId = taken[0].record.conversationId;
+}
+
+/** A refusal: the rows show again where they were, the cursor returns to the first, and each shows the reason. */
+export function putBack(store: HomeStore, taken: readonly TakenRow[], reason: string): void {
+  const back = taken.filter(row => store.taken.delete(row.record.conversationId));
+  for (const row of back) store.errors.set(row.record.conversationId, reason);
+  changed(store);
+  if (back[0]) store.focusId = back[0].record.conversationId;
+}
+
+/** Where a record stands in its section, or -1. */
+export function indexInSection(store: HomeStore, conversationId: string): number {
+  return locate(store, conversationId)?.index ?? -1;
+}
+
+/** Puts a record back at `index` of its own section (a refused lane step). */
+export function restoreRecord(store: HomeStore, record: PanelRecord, index: number): void {
+  const place = locate(store, record.conversationId);
+  if (place) store.sections.get(place.section)!.splice(place.index, 1);
+  const list = store.sections.get(record.section);
+  if (list && shows(record)) list.splice(Math.min(Math.max(index, 0), list.length), 0, record);
+  changed(store);
 }
 
 /** Replaces a record where it stands (read state), or moves it to the top of another section (a lane step). */
@@ -216,6 +243,7 @@ function insertByDate(list: PanelRecord[], record: PanelRecord): void {
 /** What the core says changed elsewhere (another window, a sync, an Undo). The cursor stays on its conversation. */
 export function applyChange(store: HomeStore, change: RecordChange): void {
   if (change.change === 'removed') {
+    store.taken.delete(change.conversationId);
     const place = locate(store, change.conversationId);
     if (!place) return;
     if (store.focusId === change.conversationId) moveFocusOff(store);
@@ -224,6 +252,7 @@ export function applyChange(store: HomeStore, change: RecordChange): void {
     changed(store);
     return;
   }
+  store.taken.delete(change.record.conversationId);
   const place = locate(store, change.record.conversationId);
   if (place) store.sections.get(place.section)!.splice(place.index, 1);
   if (shows(change.record)) insertByDate(store.sections.get(change.record.section)!, change.record);
@@ -251,6 +280,7 @@ export function toggleSelected(store: HomeStore): void {
 export function selectRange(store: HomeStore): void {
   const rows = homeRows(store);
   const to = focusIndex(store);
+  if (to < 0) return;
   const anchor = rows.findIndex(row => row.record.conversationId === store.anchorId);
   const from = anchor < 0 ? to : anchor;
   for (let i = Math.min(from, to); i <= Math.max(from, to); i += 1) {

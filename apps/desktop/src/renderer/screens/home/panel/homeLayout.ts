@@ -55,7 +55,8 @@ function sectionItems(store: HomeStore, rows: readonly HomeRow[]): HomeItem[] {
   const items: HomeItem[] = [];
   let rowIndex = 0;
   for (const { name } of HOME_SECTIONS) {
-    const count = store.sections.get(name)?.length ?? 0;
+    let count = 0;
+    while (rowIndex + count < rows.length && rows[rowIndex + count].section === name) count += 1;
     const reason = store.readErrors.get(name);
     if (count === 0 && reason === undefined) continue;
     items.push({

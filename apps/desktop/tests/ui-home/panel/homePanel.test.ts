@@ -171,6 +171,9 @@ test('a refusal puts the row back with its reason, and Retry proposes it again',
   panel.retry('c1');
   assert.ok(!ids().includes('c1'), 'Retry is optimistic too');
   link.flush();
+  const proposals = link.host.received.flatMap(m => (m.type === 'propose' ? [m.id] : []));
+  assert.equal(proposals.length, 2);
+  assert.equal(proposals[0], proposals[1], 'Retry sends the same id');
   assert.ok(!link.host.records.has('c1'));
   assert.equal(panel.store.errors.size, 0);
 });
@@ -270,4 +273,43 @@ test('changes from elsewhere land without moving the cursor off its conversation
   });
   link.flush();
   assert.ok(!ids().includes('c99'), 'a move to hidden takes it off Home');
+});
+
+test('Space on a refused row is Retry', () => {
+  let refusing = true;
+  const { link, press, ids } = start({ refuse: () => (refusing ? 'Offline.' : null) });
+  press('e');
+  link.flush();
+  assert.equal(ids()[0], 'c0');
+  refusing = false;
+  press(' ');
+  link.flush();
+  assert.ok(!ids().includes('c0'));
+  assert.ok(!link.host.received.some(m => m.type === 'key'), 'Space did not go to the core');
+});
+
+test('refused Done on neighbours, answered in any order, keeps the order', () => {
+  const { link, panel, press, ids } = start({ refuse: () => 'Offline.' });
+  const before = ids();
+  press('e');
+  press('e');
+  press('e');
+  link.flush();
+  assert.deepEqual(ids(), before);
+  assert.equal(panel.store.errors.size, 3);
+});
+
+test('a refused lane step puts the row back where it stood', () => {
+  const { link, press, ids } = start({ refuse: () => 'Offline.' });
+  press('j');
+  const before = ids();
+  press('ArrowDown', { altKey: true });
+  link.flush();
+  assert.deepEqual(ids(), before);
+});
+
+test('⇧X on an empty Home does nothing', () => {
+  const { press, ids } = start({ records: [] });
+  assert.equal(ids().length, 0);
+  assert.doesNotThrow(() => press('x', { shiftKey: true }));
 });

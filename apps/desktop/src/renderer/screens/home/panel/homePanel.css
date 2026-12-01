@@ -129,6 +129,14 @@ html:has(> .hp) {
 .hp-row__subject {
   color: var(--ink-2);
 }
+.hp-row__unread {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .hp-row__line-text {
   color: var(--ink);
 }

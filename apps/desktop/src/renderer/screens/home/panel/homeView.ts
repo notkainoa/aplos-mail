@@ -111,6 +111,7 @@ function rowNode(
     text,
     rowMeta(record, state.store.errors.get(record.conversationId), panel),
   );
+  if (record.headers.unread) line.prepend(el('span', 'hp-row__unread', 'Unread'));
   node.append(line);
   if (record.treatment === 'brief') node.append(...briefBody(record, factCount(item.row)));
   node.addEventListener('click', () => panel?.open(record.conversationId));
@@ -288,13 +289,16 @@ export function createHomeDom(root: HTMLElement): HomeDom {
     paintStatus(state, current);
   }
 
-  scroller.addEventListener('scroll', () => {
+  function repaintSoon(): void {
     if (frame !== 0 || !last) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
       if (last) paint({ ...last, reveal: false });
     });
-  });
+  }
+
+  scroller.addEventListener('scroll', repaintSoon);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(repaintSoon).observe(scroller);
 
   return {
     render(state) {
