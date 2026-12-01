@@ -8,7 +8,7 @@ import type { BlocksSnapshot, Frame } from '@aplos/contract';
 import { nodeBlockFiles } from '../../../../apps/desktop/src/host/blocks/files';
 import { BUNDLED_DEFAULT_PATHS, bundledDefaults } from '../../src/blocks/live/defaults';
 import { openBlocksService } from '../../src/blocks/live/service';
-import type { CompiledBlocks } from '../../src/blocks/resolve';
+import type { CompiledBlocks, LoadedBlocks } from '../../src/blocks/resolve';
 import { framesOf, testEngine } from '../runtime.helpers';
 
 const DEFAULTS = join(import.meta.dirname, '..', '..', 'src', 'blocks', 'defaults');
@@ -154,11 +154,15 @@ test('without a block folder Blocks/* answer unavailable', async t => {
 test('every compiled change reaches the record hook', async t => {
   const root = await userFolder(t);
   const compiled: CompiledBlocks[] = [];
+  const loaded: LoadedBlocks[] = [];
   const service = await openBlocksService({
     user: nodeBlockFiles(root),
     defaults: bundledDefaults(),
     clock: { now: () => Date.UTC(2026, 10, 30, 22) },
-    onCompiled: c => compiled.push(c),
+    onCompiled: (c, l) => {
+      compiled.push(c);
+      loaded.push(l);
+    },
   });
   t.after(() => service.close());
   await put(root, 'sections/Soccer.json', SOCCER);
@@ -168,6 +172,11 @@ test('every compiled change reaches the record hook', async t => {
     ),
   );
   assert.ok(last.sections.length > 0);
+  const from = loaded[compiled.indexOf(last)];
+  assert.ok(
+    from?.sections.some(s => s.name === 'Soccer'),
+    'the blocks it was compiled from come with it',
+  );
 });
 
 test('compare shows your copy beside our update, and keepMine stops saying it changed', async t => {
