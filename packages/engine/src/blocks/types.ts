@@ -152,7 +152,11 @@ export type KeyContext =
   | 'drill'
   | 'settings';
 
-/** The registry's chord form: modifiers `ctrl+`, `alt+`, `shift+`, `meta+` then one key, such as `e`, `meta+k`, `ArrowDown`. */
+/**
+ * The registry's chord form: modifiers `ctrl+`, `alt+`, `shift+`, `meta+` then one key, such as `e`, `meta+k`,
+ * `ArrowDown`. A `hold ` prefix binds holding the key instead of tapping it (`hold r` dictates a reply), so a tap and a
+ * hold of the same key are two bindings.
+ */
 export type KeyChord = string;
 
 /** A registry command id, such as `mail.done`: the core's, or one a panel declares. */

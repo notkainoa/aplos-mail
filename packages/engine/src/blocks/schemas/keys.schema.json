@@ -81,7 +81,7 @@
     "binding": {
       "type": "object",
       "propertyNames": {
-        "pattern": "^((ctrl|alt|shift|meta)\\+){0,4}(\\S|[A-Z][A-Za-z0-9]+)$"
+        "pattern": "^(hold )?((ctrl|alt|shift|meta)\\+){0,4}(\\S|[A-Z][A-Za-z0-9]+)$"
       },
       "additionalProperties": {
         "type": "string",

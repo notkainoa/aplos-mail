@@ -73,7 +73,7 @@ const VALID: { [K in BlockFileKind]: readonly BlockBodies[K][] } = {
     { light: {}, night: { '--shell': '#000' } },
   ],
   keys: [
-    { bindings: { list: { e: 'mail.done' } } },
+    { bindings: { list: { e: 'mail.done', r: 'mail.reply', 'hold r': 'mail.dictateReply' } } },
     { bindings: { global: { 'meta+k': 'app.palette' }, reader: { ArrowDown: 'reader.next' } } },
   ],
   home: [{ sections: ['needsYou', 'updates', 'newPeople', 'soccer-team'] }, { sections: [] }],
@@ -130,13 +130,15 @@ test('schema-only limits the types cannot spell', () => {
   const brief = { ...ITEM_21, facts: [] } satisfies TreatmentBlock;
   const rule = { match: {}, actions: [] } satisfies RuleBlock;
   const theme = { light: { '--ink': '#12' }, night: {} } satisfies ThemeBlock;
-  const keys = { bindings: { list: { 'E E': 'mail.done', e: 'done' } } } satisfies KeysBlock;
+  const keys = {
+    bindings: { list: { 'E E': 'mail.done', e: 'done', 'hold ': 'mail.reply' } },
+  } satisfies KeysBlock;
   const home = { sections: ['needsYou', 'needsYou', '.history'] } satisfies HomeOrder;
   const match = { date: { newerThanDays: 1.5 } } satisfies Match;
   assert.notDeepEqual(ok('treatment', brief), []);
   assert.notDeepEqual(ok('rule', rule), []);
   assert.notDeepEqual(ok('theme', theme), []);
-  assert.equal(ok('keys', keys).length, 2);
+  assert.equal(ok('keys', keys).length, 3);
   assert.equal(ok('home', home).length, 2);
   assert.notDeepEqual(ok('section', { match }), []);
 });
