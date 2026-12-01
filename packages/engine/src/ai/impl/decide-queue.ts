@@ -108,7 +108,9 @@ export function catchUpDecides(services: EngineServices) {
     q.all<{ account_id: string; remote_id: string }>(
       `SELECT t.account_id, t.remote_id FROM thread_record r JOIN threads t ON t.id = r.thread_id
       JOIN accounts a ON a.id = t.account_id AND a.ai_allowed = 1
-      WHERE r.decided_by = 'facts' ORDER BY t.last_date DESC LIMIT ?`,
+      WHERE r.decided_by = 'facts' AND NOT EXISTS (SELECT 1 FROM jobs j
+        WHERE j.key = 'decide:' || t.account_id || ':' || t.remote_id || ':' || r.decided_from)
+      ORDER BY t.last_date DESC LIMIT ?`,
       CATCH_UP_LIMIT,
     ),
   );
@@ -206,19 +208,29 @@ interface CallState {
   retryAfterMs?: number;
 }
 
-/** Consent, background AI and every account in the run are re-checked before each batch leaves. */
-function stillAllowed(services: EngineServices, accounts: ReadonlySet<string>) {
-  if (!deciderConfig(services)) return false;
-  return [...accounts].every(a => backgroundGate(services, 'summaries', a).ok);
+/** What the run was started for: the batches go only while Settings still pick the same models and plans. */
+interface Run {
+  config: DeciderConfig;
+  accounts: ReadonlySet<string>;
 }
 
-function refuse(state: CallState, services: EngineServices, accounts: ReadonlySet<string>) {
+const choiceOf = (c: DeciderConfig) =>
+  JSON.stringify([c.decisions, c.thinking, [...(c.paid ?? [])].sort()]);
+
+/** Consent, background AI, the model choice and every account in the run are re-checked before each batch leaves. */
+function stillAllowed(services: EngineServices, run: Run) {
+  const now = deciderConfig(services);
+  if (!now || choiceOf(now) !== choiceOf(run.config)) return false;
+  return [...run.accounts].every(a => backgroundGate(services, 'summaries', a).ok);
+}
+
+function refuse(state: CallState, services: EngineServices, run: Run) {
   if (state.failure && STOPS.has(state.failure))
     return new AiCallError(
       state.failure as AiCallError['code'],
       'The decider stopped for this run.',
     );
-  if (!stillAllowed(services, accounts)) {
+  if (!stillAllowed(services, run)) {
     state.failure = 'gatePaused';
     return new AiCallError('gatePaused', 'Background AI is paused.');
   }
@@ -226,14 +238,14 @@ function refuse(state: CallState, services: EngineServices, accounts: ReadonlySe
 }
 
 /** Deps over the metered call; `state` keeps the last call's error class. */
-function depsOf(services: EngineServices, accounts: ReadonlySet<string>) {
+function depsOf(services: EngineServices, run: Run) {
   const state: CallState = {};
   const transport = services.ai.transport();
   const deps: DeciderDeps = {
     transport: {
       keySource: provider => transport.keySource(provider as never),
       chat: async ({ model, ...req }) => {
-        const refused = refuse(state, services, accounts);
+        const refused = refuse(state, services, run);
         if (refused) throw refused;
         try {
           return await meteredChat(
@@ -313,7 +325,7 @@ export async function runDecides(
   );
   const live = items.flatMap((item, i) => (item ? [{ item, i }] : []));
   const accounts = new Set(live.map(l => l.item.accountId));
-  const { deps, state } = depsOf(services, accounts);
+  const { deps, state } = depsOf(services, { config, accounts });
   const results = await decideMany(
     live.map(l => l.item),
     config,

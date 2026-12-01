@@ -329,3 +329,17 @@ test('mail stored before the runner woke is caught up by the backfill wake', asy
   assert.equal(decideJobs(w).length, 12);
   assert.equal(decidedByModel(w) > 0, true);
 });
+
+test('saving a key catches up the mail the queue skipped without one', async () => {
+  const opts: { keys: 'env' | 'none' } = { keys: 'none' };
+  const fake = fakeTransport(opts);
+  const w = await world(fake.transport);
+  await consentNow(w);
+  seedMail(w);
+  await runJobs(w.services, w.clock.now());
+  assert.deepEqual(decideJobs(w), []);
+  opts.keys = 'env';
+  await w.call('Ai/setKey', { provider: 'groq', key: 'made-up-test-key' });
+  await runJobs(w.services, w.clock.now());
+  assert.equal(record(w)?.decided_by, 'decisions');
+});
