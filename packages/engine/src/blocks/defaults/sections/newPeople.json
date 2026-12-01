@@ -2,6 +2,7 @@
   "$schema": "../../schemas/section.schema.json",
   "title": "New people",
   "match": {
-    "job": "newPerson"
+    "job": "newPerson",
+    "awaitingReply": false
   }
 }

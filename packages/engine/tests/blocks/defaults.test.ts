@@ -83,7 +83,11 @@ test('Home and the sidebar are the Part 2 sections, each with its title', () => 
   });
   const sidebar = [...sections.keys()].filter(name => !home.sections.includes(name));
   assert.deepEqual(sidebar.sort(), [...SIDEBAR].sort());
-  for (const job of JOBS) assert.deepEqual(sections.get(JOB_SECTION[job])?.match, { job }, job);
+  const notWaiting: readonly Job[] = ['ask', 'newPerson'];
+  for (const job of JOBS) {
+    const match = notWaiting.includes(job) ? { job, awaitingReply: false } : { job };
+    assert.deepEqual(sections.get(JOB_SECTION[job])?.match, match, job);
+  }
 });
 
 test('each job has its Part 1 item 3 treatment, and the first briefs name the Part 2 facts', () => {
@@ -247,8 +251,7 @@ function matches(match: Match, facts: Facts, now: number) {
 
 /**
  * A minimal first-match placement until the resolver lands: Home's order first (item 23), then the other sections by
- * name. The job sections never overlap, and the corpus has no mail awaiting a reply, so on it the order cannot change
- * a placement.
+ * name. Needs you and New people leave out mail awaiting a reply, so it reaches Waiting on after them.
  */
 function place(facts: Facts, now: number) {
   const rest = [...sections.keys()].filter(name => !home.sections.includes(name)).sort();
@@ -348,4 +351,21 @@ test('Waiting on takes the mail you sent that nobody has answered, whatever its 
     assert.ok(waitingOn && matches(waitingOn.match, facts, 0), job);
     assert.ok(!matches(waitingOn?.match ?? {}, { ...facts, awaitingReply: false }, 0), job);
   }
+});
+
+test('a conversation awaiting your reply lands in Waiting on, not in Needs you or New people', () => {
+  const facts = (job: Job, awaitingReply: boolean): Facts => ({
+    job,
+    sender: 'friend@home.example',
+    accounts: ['me@home.example'],
+    labels: [],
+    date: 0,
+    writtenTo: true,
+    awaitingReply,
+  });
+  assert.equal(place(facts('ask', true), 0), 'waitingOn');
+  assert.equal(place(facts('ask', false), 0), 'needsYou');
+  assert.equal(place(facts('newPerson', true), 0), 'waitingOn');
+  assert.equal(place(facts('newPerson', false), 0), 'newPeople');
+  assert.equal(place(facts('update', true), 0), 'updates');
 });
