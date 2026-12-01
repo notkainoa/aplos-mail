@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as z from 'zod/mini';
 import * as contract from '../src/index';
 import { Bytes, getMethod, methodNames } from '../src/index';
+import * as panelManifest from '../src/panels/manifest';
+import * as panelProtocol from '../src/panels/protocol';
 
 /**
  * The wire rules (ARCH 9.3) as a lint over every registered schema: no tuples, no `Date`/`Map`/`Set`/`BigInt`, no
@@ -67,7 +69,7 @@ function allSchemas(): [string, unknown][] {
   const out: [string, unknown][] = [];
   for (const name of methodNames)
     out.push([`${name} input`, getMethod(name).input], [`${name} output`, getMethod(name).output]);
-  for (const [name, value] of Object.entries(contract))
+  for (const [name, value] of Object.entries({ ...contract, ...panelManifest, ...panelProtocol }))
     if (value && typeof value === 'object' && '_zod' in value) out.push([name, value]);
   return out;
 }

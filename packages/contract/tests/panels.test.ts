@@ -1,0 +1,178 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PanelManifest } from '../src/panels/manifest';
+import {
+  CoreToPanel,
+  PANEL_PROTOCOL_VERSION,
+  PanelAction,
+  PanelToCore,
+  RecordChange,
+  type PanelRecord,
+} from '../src/panels/protocol';
+import { PAPER_COLOR_TOKENS } from '../src/panels/kit';
+
+const v = PANEL_PROTOCOL_VERSION;
+
+/** Our own Home (RETHINK.md Part 3 item 14): all mail, record only, nothing it can't undo. */
+const home = {
+  name: 'home',
+  title: 'Home',
+  mail: 'all',
+  depth: 'record',
+  commands: [{ id: 'nextSection', label: 'Next section', keys: ['Tab'], contexts: ['list'] }],
+  irreversible: [],
+};
+
+test("our Home's manifest checks out", () => {
+  assert.deepEqual(PanelManifest.parse(home), home);
+  const soccer = { ...home, name: 'soccer', mail: ['soccer'], irreversible: ['send'] };
+  assert.ok(PanelManifest.safeParse(soccer).success);
+});
+
+test('a manifest asking for an unknown access level does not', () => {
+  assert.ok(!PanelManifest.safeParse({ ...home, depth: 'everything' }).success);
+  assert.ok(!PanelManifest.safeParse({ ...home, mail: 'some' }).success);
+  assert.ok(!PanelManifest.safeParse({ ...home, mail: [] }).success);
+  assert.ok(!PanelManifest.safeParse({ ...home, irreversible: ['emptyTrash'] }).success);
+  assert.ok(!PanelManifest.safeParse({ ...home, network: true }).success, 'unknown fields fail');
+});
+
+test('a panel command cannot bind Esc or ⌘K', () => {
+  for (const key of ['Escape', 'meta+k', 'Ctrl+K']) {
+    const commands = [{ id: 'grab', label: 'Grab', keys: [key] }];
+    assert.ok(!PanelManifest.safeParse({ ...home, commands }).success, key);
+  }
+});
+
+const record: PanelRecord = {
+  conversationId: 'acct-1:t-1',
+  accountId: 'acct-1',
+  decidedFrom: 'm-2',
+  seenUpTo: 'm-1',
+  job: 'update',
+  kind: 'shipping',
+  section: 'updates',
+  treatment: 'brief',
+  short: 'Your parcel arrives Thursday.',
+  facts: [{ name: 'tracking number', value: 'ZX-0042-TEST' }],
+  why: 'It tells you when a parcel arrives.',
+  topics: [{ topic: 'soccer team', sure: false }],
+  confidence: 0.91,
+  sure: true,
+  decidedBy: 'decisions',
+  model: 'model-a',
+  decidedAt: 1_764_000_000_000,
+  headers: {
+    from: { name: 'Parcel Desk', address: 'notices@shop.example' },
+    subject: 'Your order is on its way',
+    date: 1_764_000_000_000,
+    unread: true,
+    messageCount: 2,
+  },
+};
+const theme = {
+  scheme: 'light',
+  colors: Object.fromEntries(PAPER_COLOR_TOKENS.map(token => [token, '#000000'])),
+};
+const keys = { bindings: [{ context: 'list', chord: 'e', command: 'mail.done' }] };
+const id = 'op-1';
+const conversationId = record.conversationId;
+
+const panelToCore = [
+  { v, type: 'hello', panel: 'home' },
+  { v, type: 'readSection', req: 'r1', section: 'needsYou', after: 'c1', limit: 200 },
+  { v, type: 'readConversation', req: 'r2', conversationId },
+  { v, type: 'readKeys', req: 'r3' },
+  { v, type: 'readTheme', req: 'r4' },
+  { v, type: 'readText', req: 'r5', conversationId },
+  { v, type: 'propose', id, action: { op: 'done', conversationId } },
+  { v, type: 'propose', id, action: { op: 'later', conversationId, until: 1 } },
+  { v, type: 'propose', id, action: { op: 'home', conversationId } },
+  { v, type: 'propose', id, action: { op: 'read', conversationId, read: true } },
+  { v, type: 'propose', id, action: { op: 'label', conversationId, add: ['l1'], remove: [] } },
+  { v, type: 'propose', id, action: { op: 'trash', conversationId } },
+  { v, type: 'propose', id, action: { op: 'correct', conversationId, section: 'needsYou' } },
+  { v, type: 'propose', id, action: { op: 'send', draftId: 'd1' } },
+  {
+    v,
+    type: 'propose',
+    id,
+    action: { op: 'forward', conversationId, to: [{ address: 'pat@team.test' }] },
+  },
+  { v, type: 'propose', id, action: { op: 'deleteForever', conversationId } },
+  { v, type: 'open', conversationId },
+  { v, type: 'key', chord: 'c' },
+];
+
+const coreToPanel = [
+  {
+    v,
+    type: 'init',
+    grant: { mail: 'all', depth: 'record', irreversible: [] },
+    keys,
+    theme,
+    density: 'comfortable',
+  },
+  { v, type: 'section', req: 'r1', section: 'updates', records: [record], next: 'c2' },
+  { v, type: 'conversation', req: 'r2', record },
+  { v, type: 'keys', req: 'r3', keys },
+  { v, type: 'keys', keys },
+  { v, type: 'theme', req: 'r4', theme },
+  {
+    v,
+    type: 'text',
+    req: 'r5',
+    conversationId,
+    messages: [
+      { messageId: 'm-2', from: { address: 'notices@shop.example' }, date: 1, text: 'Hi' },
+    ],
+  },
+  { v, type: 'readRefused', req: 'r5', reason: 'This panel can see the record only.' },
+  { v, type: 'confirmed', id },
+  { v, type: 'refused', id, reason: "Couldn't mark Done." },
+  {
+    v,
+    type: 'changed',
+    changes: [
+      { change: 'added', record },
+      { change: 'moved', record, from: 'needsYou' },
+      { change: 'removed', conversationId, section: 'updates' },
+    ],
+  },
+  { v, type: 'command', command: 'nextSection' },
+];
+
+type Union = {
+  _zod: { def: { options: { _zod: { def: { shape: Record<string, unknown> } } }[] } };
+};
+function kindsOf(union: unknown, key: string) {
+  return (union as Union)._zod.def.options.map(option => {
+    const literal = option._zod.def.shape[key] as { _zod: { def: { values: string[] } } };
+    return literal._zod.def.values[0];
+  });
+}
+
+function roundTrips(schema: { parse(value: unknown): unknown }, samples: unknown[]) {
+  for (const sample of samples) {
+    const wire = JSON.parse(JSON.stringify(sample));
+    assert.deepEqual(schema.parse(wire), sample, JSON.stringify(sample).slice(0, 80));
+  }
+}
+
+test('every protocol message kind round-trips through JSON', () => {
+  roundTrips(PanelToCore, panelToCore);
+  roundTrips(CoreToPanel, coreToPanel);
+  const sent = (samples: unknown[], key: string) =>
+    new Set(samples.map(s => (s as Record<string, unknown>)[key]));
+  assert.deepEqual(new Set(kindsOf(PanelToCore, 'type')), sent(panelToCore, 'type'));
+  assert.deepEqual(new Set(kindsOf(CoreToPanel, 'type')), sent(coreToPanel, 'type'));
+  const actions = panelToCore.flatMap(m => ('action' in m ? [m.action] : []));
+  assert.deepEqual(new Set(kindsOf(PanelAction, 'op')), sent(actions, 'op'));
+  const changes = coreToPanel.flatMap(m => ('changes' in m ? m.changes : []));
+  assert.deepEqual(new Set(kindsOf(RecordChange, 'change')), sent(changes, 'change'));
+});
+
+test('a message with another version is refused', () => {
+  assert.ok(!PanelToCore.safeParse({ v: 2, type: 'readKeys', req: 'r' }).success);
+  assert.ok(!CoreToPanel.safeParse({ type: 'confirmed', id }).success);
+});
