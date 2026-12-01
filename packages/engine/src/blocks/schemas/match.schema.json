@@ -114,6 +114,9 @@
     "writtenTo": {
       "type": "boolean"
     },
+    "awaitingReply": {
+      "type": "boolean"
+    },
     "topic": {
       "type": "string",
       "minLength": 1,
