@@ -29,9 +29,16 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export function ingest(run: CommitRun) {
   const laneFor = run.ctx.ingest?.laneFor;
   if (laneFor) for (const threadId of rankedThreads(run)) rankThread(run, threadId, laneFor);
+  const extensions = new Set(run.ctx.extensions?.values() ?? []);
+  ingestHooks(run, extensions);
+  if (run.input.origin !== 'sync') return;
+  for (const ext of extensions) ext.catchUp?.(run.txFor(ext));
+}
+
+function ingestHooks(run: CommitRun, extensions: Set<CommitExtension>) {
   if (!run.ingested.size) return;
-  const hooks = new Set([...(run.ctx.extensions?.values() ?? [])].filter(ext => ext.ingest));
-  if (!hooks.size) return;
+  const hooks = [...extensions].filter(ext => ext.ingest);
+  if (!hooks.length) return;
   const batch: IngestBatch = {
     origin: run.input.origin,
     step: run.input.step,
@@ -163,6 +170,7 @@ function safeLane(laneFor: LaneFor, input: LaneInput): LaneResult | undefined {
 
 interface LaneRow {
   id: number;
+  remote_id: string;
   from_addr: string | null;
   from_name: string | null;
   to_json: string | null;
@@ -185,9 +193,18 @@ export function laneInput(
   threadId: number,
   accountId: string,
 ): LaneInput | undefined {
+  return decisionInput(run, threadId, accountId)?.input;
+}
+
+/** `laneInput` plus the remote id of the message it was built from (the record's "decided from"). */
+export function decisionInput(
+  run: CommitRun,
+  threadId: number,
+  accountId: string,
+): { messageRemoteId: string; input: LaneInput } | undefined {
   const m = run
     .q(
-      `SELECT id, from_addr, from_name, to_json, cc_json, subject, snippet, date, internet_id, flags, hdr, parts, list_unsub,
+      `SELECT id, remote_id, from_addr, from_name, to_json, cc_json, subject, snippet, date, internet_id, flags, hdr, parts, list_unsub,
       list_auth
       FROM messages WHERE thread_id = ? AND (flags & ${FLAG.draft | FLAG.fromMe}) = 0
       ORDER BY internal_date DESC, id DESC LIMIT 1`,
@@ -210,7 +227,7 @@ export function laneInput(
         .q('SELECT sent_to FROM correspondents WHERE account_id = ? AND address = ?')
         .get<{ sent_to: number }>(accountId, normalAddress(m.from_addr))
     : undefined;
-  return {
+  const input: LaneInput = {
     message: laneMessage(run, m),
     self: self ? [normalAddress(self.address)] : [],
     knownCorrespondent: (known?.sent_to ?? 0) > 0,
@@ -218,6 +235,7 @@ export function laneInput(
     userEndedThread: Boolean(mine?.ended),
     text: bodyText(run, m),
   };
+  return { messageRemoteId: m.remote_id, input };
 }
 
 function laneMessage(run: CommitRun, m: LaneRow): LaneMessage {

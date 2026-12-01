@@ -8,7 +8,7 @@ import { thread, threadDelete, threadMerge, workflow } from './commit-threads';
 import { op, opSettle, applyEffect } from './commit-ops';
 import { body, attachments, attachmentState } from './commit-bodies';
 import { syncState, sweep, meta } from './commit-sync';
-import { ingest } from './ingest';
+import { decisionInput, ingest } from './ingest';
 import { ftsIndex, indexWritten } from './fts';
 import type { WriteScope } from './scope';
 import {
@@ -255,6 +255,14 @@ export class CommitRun implements WriteScope {
         if (!m) return this.missing(`Message ${remoteId}`);
         this.q('UPDATE messages SET rev = ? WHERE id = ?').run(this.seq, m.id);
         this.mark('Message', accountId, remoteId, 'u');
+      },
+      laneInput: (accountId, remoteThreadId) => {
+        const id = rowId(
+          'SELECT id FROM threads WHERE account_id = ? AND remote_id = ?',
+          accountId,
+          remoteThreadId,
+        );
+        return id === undefined ? undefined : decisionInput(this, id, accountId);
       },
     };
   }

@@ -1,0 +1,333 @@
+import type { CommitExtension, CommitExtensionTx, IngestBatch } from '../store/port';
+import { StoreError } from '../store/port';
+import type { LaneInput } from '../ports/content';
+import { jobFor, type Job } from './jobs';
+
+declare module '../store/port' {
+  interface ExtensionWrites {
+    record: RecordWrite;
+  }
+}
+
+export type Treatment = 'line' | 'brief' | 'full' | 'hidden';
+/** `you` is a correction, `facts` the no-model sorter, `decisions` and `thinking` the two models. */
+export type DecidedBy = 'you' | 'facts' | 'decisions' | 'thinking';
+
+export interface RecordFact {
+  name: string;
+  value: string;
+}
+
+export interface TopicMatch {
+  topic: string;
+  sure: boolean;
+}
+
+/**
+ * The record for one conversation (RETHINK.md Part 3 item 31), written over the current one. A different decision
+ * moves the current one to `thread_record_history`; the same decision from a newer email only moves `decidedFrom`;
+ * an identical write changes nothing.
+ */
+export interface RecordWrite {
+  kind: 'record';
+  accountId: string;
+  remoteThreadId: string;
+  /** Remote id of the email it was decided from (the newest one, Part 1 item 13). */
+  decidedFrom: string;
+  /** Remote id of the last email the owner saw; absent keeps the stored one, `null` clears it. */
+  seenUpTo?: string | null;
+  job: Job;
+  /** The kind of machine mail ("one shop's shipping notices"); none for mail from people. */
+  mailKind?: string | null;
+  section: string;
+  treatment: Treatment;
+  short?: string | null;
+  /** For a brief: each fact the treatment file names, with its value copied exactly. */
+  facts?: readonly RecordFact[] | null;
+  /** One sentence. */
+  why: string;
+  topics?: readonly TopicMatch[] | null;
+  /** 0 to 1; none when the decider gives no number (the plain facts). */
+  confidence?: number | null;
+  sure: boolean;
+  decidedBy: DecidedBy;
+  /** The model's name; required for `decisions` and `thinking`, refused otherwise. */
+  model?: string | null;
+}
+
+const JOBS = new Set<string>(['ask', 'update', 'read', 'newPerson', 'record', 'other']);
+const TREATMENTS = new Set<string>(['line', 'brief', 'full', 'hidden']);
+const DECIDERS = new Set<string>(['you', 'facts', 'decisions', 'thinking']);
+const MODELS = new Set<string>(['decisions', 'thinking']);
+
+/** Our default sections (RETHINK.md Part 1 item 3). */
+export const JOB_SECTION: Readonly<Record<Job, string>> = {
+  ask: 'needsYou',
+  update: 'updates',
+  read: 'newsletters',
+  newPerson: 'newPeople',
+  record: 'records',
+  other: 'everythingElse',
+};
+
+const PERSON_WHY = 'Plain facts: a person wrote it.';
+const AUTOMATED_SENDER =
+  /^((no|donot)repl(y|ies).*|mailerdaemon|postmaster|bounces?|notifications?)$/;
+const BULK_PRECEDENCE = /^(bulk|list|junk)$/;
+const BULK_CATEGORIES = [
+  'category.promotions',
+  'category.social',
+  'category.updates',
+  'category.forums',
+];
+
+/** From a person (Part 1 item 11), from the email's facts alone: no list headers, no automated address, no bulk tab. */
+export function fromPerson({ message }: LaneInput) {
+  const local = (message.from?.address.split('@')[0] ?? '').normalize('NFKC').toLowerCase();
+  if (!local) return false;
+  if (message.list.listId?.trim() || message.list.listUnsubscribe) return false;
+  if (automatedHeaders(message.list)) return false;
+  if (AUTOMATED_SENDER.test(local.split('+')[0].replace(/[^a-z0-9]/g, ''))) return false;
+  return !message.roles.some(role => BULK_CATEGORIES.includes(role));
+}
+
+/** RFC 3834 Auto-Submitted other than `no`, or a bulk Precedence. */
+function automatedHeaders({ precedence, autoSubmitted }: LaneInput['message']['list']) {
+  const auto = autoSubmitted?.trim().toLowerCase();
+  if (auto && auto !== 'no') return true;
+  return BULK_PRECEDENCE.test(precedence?.trim().toLowerCase() ?? '');
+}
+
+/** Fixed sentences, so the plain-facts record carries no email text. */
+const FACTS_WHY: Readonly<Record<Job, string>> = {
+  ask: 'Plain facts: it asks you for something.',
+  update: 'Plain facts: it tells you something that affects you.',
+  read: 'Plain facts: it is something you chose to read.',
+  newPerson: 'Plain facts: someone new is writing to you.',
+  record: 'Plain facts: it is a record to keep.',
+  other: 'Plain facts: it wants something you never asked for.',
+};
+
+const DECISION_COLS = [
+  'job',
+  'kind',
+  'section',
+  'treatment',
+  'short',
+  'facts_json',
+  'why',
+  'topics_json',
+  'confidence',
+  'sure',
+  'decided_by',
+  'model',
+] as const;
+const COLS = ['decided_from', 'seen_upto', ...DECISION_COLS, 'decided_at'] as const;
+
+type Row = Record<(typeof COLS)[number], string | number | null>;
+interface StoredRow extends Row {
+  [k: string]: string | number | null;
+}
+
+function invalid(message: string): never {
+  throw new StoreError('invalid', message);
+}
+
+function check(w: RecordWrite) {
+  if (!w.accountId || !w.remoteThreadId || !w.decidedFrom)
+    invalid('A record needs an account, a thread and the email it was decided from');
+  if (!JOBS.has(w.job)) invalid(`Unknown job ${String(w.job)}`);
+  if (!TREATMENTS.has(w.treatment)) invalid(`Unknown treatment ${String(w.treatment)}`);
+  if (!DECIDERS.has(w.decidedBy)) invalid(`Unknown decider ${String(w.decidedBy)}`);
+  if (typeof w.section !== 'string' || !w.section) invalid('A record needs a section');
+  if (typeof w.why !== 'string' || !w.why) invalid('A record needs a why');
+  if (MODELS.has(w.decidedBy) !== Boolean(w.model))
+    invalid('A model decision names its model, and only a model decision does');
+  const c = w.confidence;
+  if (c !== undefined && c !== null && !(c >= 0 && c <= 1)) invalid('Confidence is 0 to 1');
+}
+
+const json = (value: unknown) =>
+  value === undefined || value === null ? null : JSON.stringify(value);
+
+function rowOf(w: RecordWrite, stored: StoredRow | undefined, now: number): Row {
+  return {
+    decided_from: w.decidedFrom,
+    seen_upto: w.seenUpTo === undefined ? (stored?.seen_upto ?? null) : w.seenUpTo,
+    job: w.job,
+    kind: w.mailKind ?? null,
+    section: w.section,
+    treatment: w.treatment,
+    short: w.short ?? null,
+    facts_json: json(w.facts),
+    why: w.why,
+    topics_json: json(w.topics),
+    confidence: w.confidence ?? null,
+    sure: w.sure ? 1 : 0,
+    decided_by: w.decidedBy,
+    model: w.model ?? null,
+    decided_at: now,
+  };
+}
+
+const sameDecision = (a: Row, b: Row) => DECISION_COLS.every(col => a[col] === b[col]);
+
+function apply(write: { kind: string }, tx: CommitExtensionTx) {
+  const w = write as RecordWrite;
+  check(w);
+  const threadId = tx.threadRowId(w.accountId, w.remoteThreadId);
+  if (threadId === undefined) {
+    if (tx.origin === 'local')
+      throw new StoreError('notFound', `Thread ${w.remoteThreadId} is not in the store`);
+    return;
+  }
+  const stored = tx.get<StoredRow>(
+    `SELECT ${COLS.join(', ')} FROM thread_record WHERE thread_id = ?`,
+    threadId,
+  );
+  const next = rowOf(w, stored, tx.now());
+  const same = stored !== undefined && sameDecision(stored, next);
+  if (same && stored.decided_from === next.decided_from && stored.seen_upto === next.seen_upto)
+    return;
+  if (stored && !same)
+    tx.run(
+      `INSERT INTO thread_record_history(thread_id, account_id, ${COLS.join(', ')}, replaced_at)
+      SELECT thread_id, account_id, ${COLS.join(', ')}, ? FROM thread_record WHERE thread_id = ?`,
+      tx.now(),
+      threadId,
+    );
+  tx.run(
+    `INSERT INTO thread_record(thread_id, account_id, ${COLS.join(', ')})
+    VALUES(?, ?, ${COLS.map(() => '?').join(', ')})
+    ON CONFLICT(thread_id) DO UPDATE SET ${COLS.map(col => `${col} = excluded.${col}`).join(', ')}`,
+    threadId,
+    w.accountId,
+    ...COLS.map(col => next[col]),
+  );
+  tx.touchThread(w.accountId, w.remoteThreadId);
+}
+
+/** A `jobFor` bug must not stop mail arriving: a throw or an unknown job leaves the record as it was. */
+function safeJob(input: LaneInput) {
+  try {
+    const result = jobFor(input);
+    return JOBS.has(result?.job) ? result : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The no-model record (Part 1 items 9 and 11): the job and its sure or unsure are `jobFor`'s. Mail from a person goes
+ * to Needs you; other mail goes to its job's section. The email is shown in full, because nothing can be shortened
+ * without a model. Only a sure record or "never asked for" that no person wrote is hidden.
+ */
+export function factsRecord(
+  accountId: string,
+  remoteThreadId: string,
+  decidedFrom: string,
+  input: LaneInput,
+): RecordWrite | undefined {
+  const result = safeJob(input);
+  if (!result) return undefined;
+  const sure = result.confidence === 'sure';
+  const person = fromPerson(input);
+  const hidden = !person && sure && (result.job === 'record' || result.job === 'other');
+  return {
+    kind: 'record',
+    accountId,
+    remoteThreadId,
+    decidedFrom,
+    job: result.job,
+    section: person ? 'needsYou' : JOB_SECTION[result.job],
+    treatment: hidden ? 'hidden' : 'full',
+    why: person ? PERSON_WHY : FACTS_WHY[result.job],
+    sure,
+    decidedBy: 'facts',
+  };
+}
+
+interface Current {
+  decided_by: string;
+  decided_from: string;
+  [k: string]: string;
+}
+
+/** Corrections always win; a model's decision stands until a newer email arrives; the plain facts replace their own. */
+function factsMayReplace(current: Current | undefined, decidedFrom: string) {
+  if (!current || current.decided_by === 'facts') return true;
+  if (current.decided_by === 'you') return false;
+  return current.decided_from !== decidedFrom;
+}
+
+function fill(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
+  const decision = tx.laneInput(accountId, remoteThreadId);
+  if (!decision) return;
+  const current = tx.get<Current>(
+    `SELECT r.decided_by, r.decided_from FROM thread_record r JOIN threads t ON t.id = r.thread_id
+    WHERE t.account_id = ? AND t.remote_id = ?`,
+    accountId,
+    remoteThreadId,
+  );
+  if (!factsMayReplace(current, decision.messageRemoteId)) return;
+  const write = factsRecord(accountId, remoteThreadId, decision.messageRemoteId, decision.input);
+  if (write) apply(write, tx);
+}
+
+/** Threads given a record per sync commit while mail stored before the record existed is caught up. */
+export const RECORD_BACKFILL_BATCH = 100;
+const BACKFILL_KEY = 'record_backfill';
+
+/**
+ * The next threads with no record, walked from the newest thread id down; `meta.record_backfill` keeps the place
+ * (`r:<id>`, then `done`). Only a sync commit carries a batch (`catchUp`), so the owner's own actions stay quick, and
+ * once the walk ends later commits pay one lookup.
+ */
+function unrecordedThreads(tx: CommitExtensionTx) {
+  const mark = tx.get<{ value: string }>(
+    'SELECT value FROM meta WHERE key = ?',
+    BACKFILL_KEY,
+  )?.value;
+  if (mark === 'done') return [];
+  const from = mark && /^r:\d+$/.test(mark) ? Number(mark.slice(2)) : Number.MAX_SAFE_INTEGER;
+  const rows = tx.all<{ id: number; account_id: string; remote_id: string }>(
+    `SELECT t.id, t.account_id, t.remote_id FROM threads t
+    WHERE t.id < ? AND NOT EXISTS (SELECT 1 FROM thread_record r WHERE r.thread_id = t.id)
+    ORDER BY t.id DESC LIMIT ?`,
+    from,
+    RECORD_BACKFILL_BATCH,
+  );
+  const last = rows[rows.length - 1];
+  const next = rows.length === RECORD_BACKFILL_BATCH && last ? `r:${last.id}` : 'done';
+  tx.run(
+    'INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    BACKFILL_KEY,
+    next,
+  );
+  return rows.map(r => [r.account_id, r.remote_id] as const);
+}
+
+/** Every conversation that gained or changed an email in this commit is decided again from its newest one. */
+function recordIngest(batch: IngestBatch, tx: CommitExtensionTx) {
+  const threads = new Map<string, [string, string]>();
+  for (const m of batch.messages)
+    if (!m.flags.draft)
+      threads.set(`${m.accountId}\0${m.remoteThreadId}`, [m.accountId, m.remoteThreadId]);
+  for (const [accountId, remoteThreadId] of threads.values()) fill(tx, accountId, remoteThreadId);
+}
+
+/** Each sync commit gives a batch of conversations stored before the record existed their first one. */
+function recordCatchUp(tx: CommitExtensionTx) {
+  for (const [accountId, remoteThreadId] of unrecordedThreads(tx))
+    fill(tx, accountId, remoteThreadId);
+}
+
+/** Seam 2: the record's only writer. */
+export const recordExtension: CommitExtension = {
+  lane: 'eng-ai',
+  kinds: ['record'],
+  changeTypes: [],
+  apply,
+  ingest: recordIngest,
+  catchUp: recordCatchUp,
+};

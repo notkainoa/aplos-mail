@@ -180,6 +180,12 @@ function seedAccount(store: StorePort, db: Db, id: string) {
     tid,
   );
   run(
+    `INSERT INTO thread_record_history(thread_id, account_id, decided_from, job, section, treatment, why, sure,
+      decided_by, decided_at, replaced_at) VALUES(?, ?, 'm1', 'read', 'reading', 'full', 'w', 1, 'facts', 1, 2)`,
+    tid,
+    id,
+  );
+  run(
     "INSERT INTO plans(account_id, thread_id, input_hash, title, created_at) VALUES(?, ?, 'h', 'Lunch', 1)",
     id,
     tid,
