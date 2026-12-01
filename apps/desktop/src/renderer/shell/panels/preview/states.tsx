@@ -14,6 +14,9 @@ import tokensCss from '../../../ui/generated/tokens.css?raw';
 import { createFakeCore, fakeRecord } from '../fake-core';
 import { grantFor } from '../grant';
 import { PanelFrame } from '../PanelFrame';
+import { AccessSheetView } from '../AccessSheet';
+import { panelCommandSpecs } from '../installs';
+import { PanelsGroupView } from '../../../screens/settings/blocks/PanelsGroup';
 import { liveTheme } from '../theme';
 import panelCss from './fake-panel.css?raw';
 import { fakePanelMain } from './fake-panel';
@@ -23,6 +26,18 @@ for (const spec of registry.list())
   registry.attach(spec.id, { run: () => undefined, ...(spec.page ? { children: () => [] } : {}) });
 
 const noop = () => undefined;
+
+/** A panel a coding agent just wrote, asking for two sections and the full text. */
+const ASKING = PanelManifest.parse({
+  name: 'triage',
+  title: 'Triage board',
+  mail: ['soccer', 'shipping'],
+  depth: 'fullText',
+  commands: [{ id: 'markSeen', label: 'Mark seen' }],
+  irreversible: ['send'],
+});
+registry.setPanelCommands('triage', panelCommandSpecs(ASKING));
+registry.attach('triage.markSeen', { run: noop });
 
 const MANIFEST = PanelManifest.parse({
   name: 'triage',
@@ -99,8 +114,8 @@ const CTX: CommandContext = {
   focus: 'control',
 };
 
-function Palette() {
-  const state = openPalette();
+function Palette({ query = '' }: { query?: string }) {
+  const state = openPalette(query);
   const view = paletteView(state, {
     ctx: CTX,
     entries: registry.commandsForPalette(CTX),
@@ -148,6 +163,41 @@ export const states: Record<string, StateEntry> = {
         <Panel script="list" />
         <Palette />
       </>
+    ),
+  },
+  'panel-access': {
+    title: 'A panel an agent wrote asks first: the access sheet, nothing loaded until Add panel',
+    render: () => (
+      <AccessSheetView
+        manifest={ASKING}
+        sections={['soccer']}
+        depth="record"
+        onSection={noop}
+        onDepth={noop}
+        onAdd={noop}
+        onNotNow={noop}
+      />
+    ),
+  },
+  'panel-command': {
+    title: "The panel's own command in the core palette, as triage.markSeen",
+    render: () => (
+      <>
+        <Panel script="list" />
+        <Palette query="mark seen" />
+      </>
+    ),
+  },
+  'panel-revoke': {
+    title: 'Settings → Blocks: the panel you added, what it may see, and Revoke',
+    render: () => (
+      <PanelsGroupView
+        rows={[
+          { name: 'triage', title: 'Triage board', access: 'The soccer section, record only.' },
+        ]}
+        failed={null}
+        onRevoke={noop}
+      />
     ),
   },
   'panel-toast': {

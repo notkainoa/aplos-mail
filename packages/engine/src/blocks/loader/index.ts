@@ -12,3 +12,5 @@ export { blockPath, HOME_NAME, type BlockRef } from './paths';
 export { checkBlock, type BlockCheck } from './schema-check';
 export { type BlockSet, type BlockSource, type LoadedBlock, type SkippedBlock } from './set';
 export { checkBlockContent } from './content-check';
+/** For a host that adds panel commands to the keys check (`BlockFolders.commands`). */
+export { CORE_COMMANDS, type CommandEntry, type CommandRegistry } from '../check/commands';

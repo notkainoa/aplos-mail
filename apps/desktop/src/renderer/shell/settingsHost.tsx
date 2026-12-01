@@ -18,6 +18,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { parseSettingRoute, type SettingRoute } from '../commands';
 import { blocksSource, undoStack, type LocalUndo, type UndoHandle } from '../data';
 import type { BlocksSource } from '../screens/settings/blocks/source';
+import type { PanelsHost } from '../screens/settings/blocks/PanelsGroup';
+import { settingsPanels } from './panels/installs';
 import { WINDOW_COPY } from '../onboarding/copy';
 import { showWelcome, welcomeFailureLine, type WelcomeResult } from '../onboarding/showWelcome';
 import { openShortcuts } from './store-shortcuts';
@@ -46,6 +48,8 @@ export interface SettingsHostDeps {
   showWelcome(): Promise<WelcomeResult>;
   /** Settings → Blocks over the engine; undefined before a data layer is connected. */
   blocks?(): BlocksSource | undefined;
+  /** Your code panels for Settings → Blocks' Revoke; undefined outside the desktop app. */
+  panels?(): PanelsHost | undefined;
 }
 
 const SHELL_DEPS: SettingsHostDeps = {
@@ -56,6 +60,7 @@ const SHELL_DEPS: SettingsHostDeps = {
   openAddAccount,
   showWelcome: () => showWelcome(),
   blocks: blocksSource,
+  panels: () => (typeof window !== 'undefined' && window.aplosPanels ? settingsPanels : undefined),
 };
 
 /**
@@ -122,6 +127,7 @@ export function createSettingsHost(deps: SettingsHostDeps = SHELL_DEPS): Setting
     ),
     openShortcuts,
     blocks: deps.blocks?.(),
+    panels: deps.panels?.(),
     showWelcome() {
       void deps.showWelcome().then(result => {
         if (welcomeFailureLine(result)) toast(WINDOW_COPY.setupWindowFailed);
