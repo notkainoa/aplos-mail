@@ -45,7 +45,10 @@ export function SidebarDockHost({ client, tab, onTab, onClose }: SidebarDockHost
     const question = dock.pendingQuestion;
     if (!question || !state.power || isWorking(state)) return;
     askStore.update(s => ({ ...s, pendingQuestion: undefined }));
+    // Asking clears the field; a draft typed while the palette's question waited stays.
+    const draft = state.field;
     void agent.ask(question);
+    if (draft) agent.setField(draft);
   }, [agent, state, dock.pendingQuestion]);
   return (
     <SidebarAgentHost
