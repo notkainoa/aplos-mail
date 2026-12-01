@@ -107,11 +107,14 @@ interface MailProtocol {
 
 const mailBundle = bundle('main/mail-protocol.ts');
 
-test('registerMailScheme registers aplos-mail as standard+secure, nothing else', async () => {
+test('registerMailScheme registers aplos-mail and aplos-panel as standard+secure, nothing else', async () => {
   const fake = fakeMailElectron();
   run<MailProtocol>(await mailBundle, fake.electron).registerMailScheme();
   assert.deepEqual(fake.registered, [
-    [{ scheme: 'aplos-mail', privileges: { standard: true, secure: true } }],
+    [
+      { scheme: 'aplos-mail', privileges: { standard: true, secure: true } },
+      { scheme: 'aplos-panel', privileges: { standard: true, secure: true } },
+    ],
   ]);
 });
 
@@ -234,10 +237,11 @@ const event = (fields: Record<string, unknown>) => ({
 
 async function guardedContents() {
   const fake = fakeSecurityElectron();
-  const security = run<{ installPermissionHandlers(): void; allowMailFrames(): void }>(
-    await bundle('main/security.ts'),
-    fake.electron,
-  );
+  const security = run<{
+    installPermissionHandlers(): void;
+    allowMailFrames(): void;
+    allowPanelFrames(): void;
+  }>(await bundle('main/security.ts'), fake.electron);
   security.installPermissionHandlers();
   let openHandler: ((details: { url: string }) => { action: string }) | undefined;
   const contents = Object.assign(new Emitter(), {
@@ -326,6 +330,34 @@ test('security.ts: a mail document only when the app’s own page starts the nav
   assert.equal(blocked('will-frame-navigate', fromApp(other)), false, 'the app page may');
 });
 
+test('security.ts: a code panel page only once allowed, only its exact entry, only from the app page', async () => {
+  const { security, blocked } = await guardedContents();
+  const PANEL = 'aplos-panel://triage/index.html';
+  assert.equal(
+    blocked('will-frame-navigate', fromApp(PANEL)),
+    true,
+    'before the handler is installed',
+  );
+  security.allowPanelFrames();
+  assert.equal(blocked('will-frame-navigate', fromApp(PANEL)), false);
+  for (const url of [
+    'aplos-panel://triage/',
+    'aplos-panel://triage/app.js',
+    `${PANEL}?x`,
+    'aplos-panel://Triage/index.html',
+    'aplos-panel://triage:1/index.html',
+  ])
+    assert.equal(blocked('will-frame-navigate', fromApp(url)), true, url);
+  for (const initiator of [{ url: PANEL }, { url: 'https://example.com/' }, null])
+    assert.equal(
+      blocked('will-frame-navigate', { url: PANEL, isMainFrame: false, initiator }),
+      true,
+      JSON.stringify(initiator),
+    );
+  assert.equal(blocked('will-navigate', { url: PANEL }), true, 'main frame: never');
+  assert.equal(blocked('will-redirect', { url: PANEL, isMainFrame: false }), true, 'no redirect');
+});
+
 test('security.ts: every window-open is denied; only http, https and mailto go to the system', async () => {
   const { open, opened } = await guardedContents();
   const urls = [
@@ -371,7 +403,10 @@ const filesWith = (pattern: RegExp) => all.filter(s => pattern.test(code(s.text)
 test('mail-protocol.ts is the only owner of webRequest listeners and scheme privileges', () => {
   assert.deepEqual(filesWith(/webRequest\s*\.\s*on/), ['main/mail-protocol.ts']);
   assert.deepEqual(filesWith(/registerSchemesAsPrivileged/), ['main/mail-protocol.ts']);
-  assert.deepEqual(filesWith(/protocol\s*\.\s*handle\s*\(/), ['main/mail-protocol.ts']);
+  assert.deepEqual(filesWith(/protocol\s*\.\s*handle\s*\(/), [
+    'host/panels/protocol.ts',
+    'main/mail-protocol.ts',
+  ]);
 });
 
 test('the scheme is registered once at engine-host import and the relay installed from bootRealEngine', () => {
@@ -409,7 +444,8 @@ test('keys: never both main’s before-input-event relay and the reporter’s ke
   // reporter fallback turns main's off.
   assert.deepEqual(
     { reporterKeys, mainKeys },
-    { reporterKeys: false, mainKeys: ['host/protocol/frame-relays.ts'] },
+    // host/panels/keys.ts is the code panels' own gate (Esc, Cmd+K, Ctrl+K only, panel frames only), not mail's.
+    { reporterKeys: false, mainKeys: ['host/panels/keys.ts', 'host/protocol/frame-relays.ts'] },
   );
   assert.match(
     all.find(s => s.file === 'main/windows.ts')!.text,
