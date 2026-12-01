@@ -12,7 +12,7 @@ import {
   type PanelToCore,
 } from '@aplos/contract/panels/protocol';
 import { READER_PANEL_NAME } from './manifest';
-import { commandFor } from './readerKeys';
+import { chordFor, commandFor } from './readerKeys';
 import {
   EMPTY_READER,
   correction,
@@ -46,9 +46,12 @@ export interface ReaderPanelOptions {
 }
 
 export interface ReaderPanelClient {
-  /** A chord in keys-file syntax. Returns true when the panel took it (bound here, or handed on to the core). */
+  /**
+   * A chord in keys-file syntax. A bound chord runs here or goes to the core, and returns true (the page's default
+   * must not run too); an unbound one goes to the core and returns false, so Tab and Return keep working in the panel.
+   */
   press(chord: string): boolean;
-  /** A panel command or a core command the reader runs itself. Returns false when it isn't the reader's. */
+  /** A command, as a button runs it: the reader's own run here, the core's go to the core as their key. */
   run(command: string): boolean;
   state(): ReaderState;
   destroy(): void;
@@ -174,15 +177,21 @@ export function connectReaderPanel(
     return true;
   };
 
+  const handOn = (chord: string) => send({ v, type: 'key', chord });
+
   function run(command: string): boolean {
-    return runCore(command);
+    if (runCore(command)) return true;
+    const chord = chordFor(keys, command);
+    if (chord) handOn(chord);
+    return chord !== null;
   }
 
   const press = (chord: string): boolean => {
+    if (chord === 'Tab' || chord === 'shift+Tab') return false;
     const command = commandFor(keys, chord);
-    if (command && run(command)) return true;
-    send({ v, type: 'key', chord });
-    return true;
+    if (command && runCore(command)) return true;
+    handOn(chord);
+    return command !== null;
   };
 
   port.addEventListener('message', onMessage);

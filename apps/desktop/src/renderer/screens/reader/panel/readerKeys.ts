@@ -26,6 +26,15 @@ export function commandFor(keys: PanelKeys, chord: string): string | null {
   return null;
 }
 
+/** The first chord bound to a command in the reader, so a button can hand the core what its key would. */
+export function chordFor(keys: PanelKeys, command: string): string | null {
+  for (const context of CONTEXT_ORDER) {
+    const hit = keys.bindings.find(b => b.context === context && b.command === command);
+    if (hit) return hit.chord;
+  }
+  return null;
+}
+
 /** A keydown as a keys-file chord ("alt+ArrowDown"), or null for lone modifiers and IME composition. */
 export function chordTextOf(event: KeyInput): string | null {
   const chord = chordFromEvent(event);

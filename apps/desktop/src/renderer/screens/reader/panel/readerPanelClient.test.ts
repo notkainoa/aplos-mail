@@ -158,6 +158,16 @@ test('keys the reader does not run go back to the core: J/K, ↑/↓, R, ⇧R, F
   assert.equal(r.host.received.filter(m => m.type === 'propose').length, 0);
 });
 
+test('the Reply button hands the core R; Tab stays in the panel and Return keeps its default', async () => {
+  const r = await boot(FULL_RECORD.conversationId);
+  assert.equal(r.panel.run('mail.reply'), true);
+  assert.equal(r.panel.press('Tab'), false);
+  assert.equal(r.panel.press('Enter'), false);
+  assert.equal(r.panel.press('e'), true);
+  await tick();
+  assert.deepEqual(r.handed, ['r', 'Enter']);
+});
+
 test('a conversation the core will not hand over says so', async () => {
   const r = await boot('conv-missing');
   assert.equal(r.panel.state().unreadable, 'This conversation is gone.');
