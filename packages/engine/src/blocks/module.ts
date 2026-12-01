@@ -47,7 +47,7 @@ export const extensions: readonly CommitExtension[] = [];
 async function openService(services: EngineServices, folders: BlockFolders) {
   const live = await import('./live/service');
   const defaults = folders.defaults ?? (await import('./live/defaults')).bundledDefaults();
-  return live.openBlocksService({
+  const service = await live.openBlocksService({
     user: folders.user,
     defaults,
     clock: services.clock,
@@ -57,6 +57,8 @@ async function openService(services: EngineServices, folders: BlockFolders) {
       services.blocksChanged?.onBlocksChanged(compiled).catch(() => undefined);
     },
   });
+  // TODO(S7c): useBlockTool(services, { loader: service.loader, user: folders.user }) once eng-ai's seam lands.
+  return service;
 }
 
 export function createModule(services: EngineServices): LaneModule {

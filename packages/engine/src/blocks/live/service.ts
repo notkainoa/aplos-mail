@@ -13,6 +13,7 @@ import {
   checkBlockContent,
   openBlockLoader,
   type BlockFiles,
+  type BlockLoader,
   type BlockRef,
   type BlockSet,
   type ChangeLine,
@@ -35,6 +36,8 @@ export interface BlocksServiceOptions {
 }
 
 export interface BlocksService {
+  /** The running loader, for other engine callers (the sidebar agent's block tool). */
+  readonly loader: BlockLoader;
   read(): Promise<BlocksSnapshot>;
   /** Newest first. */
   history(ref: BlockRef): Promise<BlockVersion[]>;
@@ -103,6 +106,7 @@ export async function openBlocksService(options: BlocksServiceOptions): Promise<
     return { id: entry.id, savedAt: entry.at, ...(summary ? { summary } : {}) };
   };
   return {
+    loader,
     read: () => snapshotOf(loader, loader.current(), commands),
     async history(ref) {
       const entries = await loader.history(ref).catch(() => []);
