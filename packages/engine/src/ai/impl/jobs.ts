@@ -39,7 +39,7 @@ export const featureOf = (kind: string): FeatureName =>
 
 /** `featureOf`'s inverse for a bulk pause: the job kinds a feature's defer covers ('wake' is never paused). */
 export const KINDS_OF: Record<FeatureName, readonly string[]> = {
-  summaries: ['summary', 'classify'],
+  summaries: ['summary', 'classify', 'decide'],
   plans: ['plan'],
   drafts: ['followup', 'suggestAction'],
 };
