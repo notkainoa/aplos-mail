@@ -77,15 +77,16 @@ export function parseAnswers(content: string): Map<string, ModelAnswer> {
   return answers;
 }
 
-/** Each named fact copied exactly from the text, or undefined when any one is missing or not exact. */
-export function exactFacts(
+/** The named facts the model copied exactly from the text; a missing or changed one is left out. */
+export function copiedFacts(
   named: readonly string[],
   answer: Pick<ModelAnswer, 'facts'>,
   source: string,
-): RecordFact[] | undefined {
-  const facts = named.map(name => ({ name, value: answer.facts[name] }));
-  const exact = facts.every(f => typeof f.value === 'string' && source.includes(f.value));
-  return exact ? (facts as RecordFact[]) : undefined;
+): RecordFact[] {
+  return named.flatMap(name => {
+    const value = answer.facts[name];
+    return typeof value === 'string' && source.includes(value) ? [{ name, value }] : [];
+  });
 }
 
 /** Every number or code in the short version appears in the text as written (Part 1 item 6). */

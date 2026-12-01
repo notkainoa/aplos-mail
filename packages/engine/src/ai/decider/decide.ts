@@ -77,7 +77,11 @@ function promptEmail(p: Pending, id: string): PromptEmail {
 /** One batched request; undefined when the cap is spent or the call fails. */
 async function ask(model: ModelRef, batch: Pending[], config: DeciderConfig, deps: DeciderDeps) {
   if (!deps.transport || !capOpen(config.dailyCap, deps.usage, deps.now())) return undefined;
-  const prompt = deciderPrompt(batch.map((p, i) => promptEmail(p, String(i + 1))));
+  const kinds = [...new Set(batch.flatMap(p => p.item.kinds ?? []))];
+  const prompt = deciderPrompt(
+    batch.map((p, i) => promptEmail(p, String(i + 1))),
+    kinds,
+  );
   try {
     const turn = await deps.transport.chat({
       model,

@@ -9,6 +9,8 @@ import { DECIDER_SYSTEM } from '../../src/ai/decider';
 import { localDay } from '../../src/ai/providers';
 import type { RecordWrite } from '../../src/ai/record';
 import { queueDecide } from '../../src/ai/impl/decide-queue';
+import { readdirSync } from 'node:fs';
+import { blocksView, SHIPPED_BLOCKS, useDecideBlocks } from '../../src/ai/impl/decide-blocks';
 import { runJobs } from '../../src/ai/impl/runner';
 import { ACCOUNT, accountWrite, folderWrites, msg, tempDb } from '../store/helpers';
 import { manualClock, silentDeadlines } from '../runtime.helpers';
@@ -34,7 +36,12 @@ const ANSWER = {
 const isDecider = (req: AiChatRequest) => req.messages[0]?.content === DECIDER_SYSTEM;
 
 function fakeTransport(
-  opts: { keys?: 'env' | 'none'; onDecide?: () => void; fail?: AiCallError } = {},
+  opts: {
+    keys?: 'env' | 'none';
+    onDecide?: () => void;
+    fail?: AiCallError;
+    answer?: Record<string, unknown>;
+  } = {},
 ) {
   const calls: AiChatRequest[] = [];
   const transport: AiTransport = {
@@ -43,7 +50,7 @@ function fakeTransport(
       if (isDecider(req)) opts.onDecide?.();
       if (isDecider(req) && opts.fail) throw opts.fail;
       const content = isDecider(req)
-        ? JSON.stringify({ results: [ANSWER] })
+        ? JSON.stringify({ results: [opts.answer ?? ANSWER] })
         : '{"summary":"A parcel is on its way.","action":null}';
       return { content, toolCalls: [], usage: { prompt: 40, completion: 20 } };
     },
@@ -342,4 +349,110 @@ test('saving a key catches up the mail the queue skipped without one', async () 
   await w.call('Ai/setKey', { provider: 'groq', key: 'made-up-test-key' });
   await runJobs(w.services, w.clock.now());
   assert.equal(record(w)?.decided_by, 'decisions');
+});
+
+const placed = (w: World) =>
+  w.services.store.read(q =>
+    q.get<{
+      section: string;
+      treatment: string;
+      facts_json: string | null;
+      topics_json: string | null;
+    }>(
+      `SELECT r.section, r.treatment, r.facts_json, r.topics_json FROM thread_record r
+      JOIN threads t ON t.id = r.thread_id WHERE t.remote_id = 'T-thread'`,
+    ),
+  );
+
+const PARCEL =
+  'Your parcel ships with Pelican Post. Tracking number PP-48213-77. It arrives on 3 December.';
+
+const seedParcel = (w: World) =>
+  w.services.store.commit({
+    opId: 'seed-parcel',
+    origin: 'sync',
+    writes: [
+      { ...accountWrite, aiAllowed: true },
+      ...folderWrites,
+      { ...shipping('m1', 5), snippet: PARCEL },
+    ],
+  });
+
+const PARCEL_ANSWER = {
+  ...ANSWER,
+  kind: 'shipping',
+  short: 'Arrives 3 December with Pelican Post (PP-48213-77).',
+  facts: {
+    'arrival date': '3 December',
+    carrier: 'Pelican Post',
+    'tracking number': 'PP-48213-77',
+  },
+};
+
+test('our shipped blocks place new mail: the shipping brief with its facts copied exactly', async () => {
+  const fake = fakeTransport({ answer: PARCEL_ANSWER });
+  const w = await world(fake.transport);
+  await consentNow(w);
+  seedParcel(w);
+  await runJobs(w.services, w.clock.now());
+  const prompt = fake.deciderCalls()[0].messages[1]?.content ?? '';
+  assert.match(prompt, /Listed kinds: [^\n]*shipping/);
+  assert.match(prompt, /Facts to copy: [^\n]*arrival date; carrier; tracking number/);
+  const got = placed(w);
+  assert.equal(got?.section, 'updates');
+  assert.equal(got?.treatment, 'brief');
+  assert.deepEqual(JSON.parse(got?.facts_json ?? 'null'), [
+    { name: 'arrival date', value: '3 December' },
+    { name: 'carrier', value: 'Pelican Post' },
+    { name: 'tracking number', value: 'PP-48213-77' },
+  ]);
+});
+
+test('a brief missing a fact keeps the exact ones and is shown in full', async () => {
+  const { 'tracking number': _gone, ...two } = PARCEL_ANSWER.facts;
+  const fake = fakeTransport({ answer: { ...PARCEL_ANSWER, facts: two } });
+  const w = await world(fake.transport);
+  await consentNow(w);
+  seedParcel(w);
+  await runJobs(w.services, w.clock.now());
+  const got = placed(w);
+  assert.equal(got?.treatment, 'full');
+  assert.equal(JSON.parse(got?.facts_json ?? 'null').length, 2);
+});
+
+test('the blocks port: a topic section is asked about and its match written to the record', async () => {
+  const fake = fakeTransport({
+    answer: { ...ANSWER, topics: [{ topic: 'parcels from pelican', sure: false }] },
+  });
+  const w = await world(fake.transport);
+  const parcels = {
+    name: 'parcels',
+    origin: 'yours' as const,
+    block: { match: { topic: 'Parcels from Pelican' } },
+  };
+  const view = blocksView({
+    ...SHIPPED_BLOCKS,
+    home: { sections: ['parcels', ...SHIPPED_BLOCKS.home.sections] },
+    sections: [...SHIPPED_BLOCKS.sections, parcels],
+  });
+  useDecideBlocks(w.services, () => view);
+  await consentNow(w);
+  seedMail(w);
+  await runJobs(w.services, w.clock.now());
+  assert.match(fake.deciderCalls()[0].messages[1]?.content ?? '', /Topics: parcels from pelican/);
+  const got = placed(w);
+  assert.deepEqual(JSON.parse(got?.topics_json ?? 'null'), [
+    { topic: 'parcels from pelican', sure: false },
+  ]);
+  assert.equal(got?.section, 'parcels');
+});
+
+test('the shipped blocks list every default file in blocks/defaults', () => {
+  const dir = (kind: string) =>
+    readdirSync(new URL(`../../src/blocks/defaults/${kind}/`, import.meta.url))
+      .map(f => f.replace(/\.json$/, ''))
+      .sort();
+  const names = (list: readonly { name: string }[]) => list.map(b => b.name).sort();
+  assert.deepEqual(names(SHIPPED_BLOCKS.sections), dir('sections'));
+  assert.deepEqual(names(SHIPPED_BLOCKS.treatments), dir('treatments'));
 });

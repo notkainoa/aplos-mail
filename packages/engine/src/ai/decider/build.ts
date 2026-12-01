@@ -1,8 +1,8 @@
 import type { ModelRef } from '@aplos/contract';
 import type { Job } from '../jobs';
 import { fromPerson, JOB_SECTION, type RecordWrite, type Treatment } from '../record';
-import { askedTopics, exactFacts, numbersCopied, type ModelAnswer } from './answer';
-import type { DeciderItem } from './types';
+import { askedTopics, copiedFacts, numbersCopied, type ModelAnswer } from './answer';
+import type { DeciderItem, MatchedTreatment, Placement } from './types';
 
 /** Our default shapes per job when no treatment block matches (RETHINK.md Part 1 item 3). */
 export const DEFAULT_SHAPE: Readonly<Record<Job, Treatment>> = {
@@ -65,18 +65,37 @@ interface Shaped {
 
 const FULL: Shaped = { treatment: 'full', short: null, facts: null };
 
-/** Line or brief only when every guard holds; anything incomplete is shown in full (Part 1 item 6). */
-function shapeOf(item: DeciderItem, answer: ModelAnswer, job: Job, sure: boolean): Shaped {
-  const wanted = item.treatment?.shape ?? DEFAULT_SHAPE[job];
+/** The blocks' treatment once placed (none matching is shown in full); without blocks, the default per job. */
+function wantedOf(item: DeciderItem, job: Job, placed: Placement | undefined): MatchedTreatment {
+  if (placed) return placed.treatment ?? { shape: 'full' };
+  return item.treatment ?? { shape: DEFAULT_SHAPE[job] };
+}
+
+/** Every fact copied exactly is kept; the brief shows only when each required one is there, else the email is full. */
+function briefOf(wanted: MatchedTreatment, answer: ModelAnswer, source: string): Shaped {
+  const facts = copiedFacts(wanted.facts ?? [], answer, source);
+  const copied = new Set(facts.map(f => f.name));
+  const required = wanted.required ?? wanted.facts ?? [];
+  if (required.every(name => copied.has(name)))
+    return { treatment: 'brief', short: answer.short, facts };
+  return { ...FULL, facts: facts.length ? facts : null };
+}
+
+/** Line or brief only when every guard holds; anything incomplete is shown in full, never hidden (Part 1 item 6). */
+function shapeOf(
+  item: DeciderItem,
+  answer: ModelAnswer,
+  sure: boolean,
+  wanted: MatchedTreatment,
+): Shaped {
   if (!sure) return FULL;
-  if (wanted === 'hidden') return { treatment: 'hidden', short: null, facts: null };
-  if (wanted === 'full') return FULL;
+  if (wanted.shape === 'hidden') return { treatment: 'hidden', short: null, facts: null };
+  if (wanted.shape === 'full') return FULL;
   const source = newText(item);
   if (fromPerson(item.input) && source.length < SHORT_PERSON_CHARS) return FULL;
   if (!answer.short || !numbersCopied(answer.short, source)) return FULL;
-  if (wanted === 'line') return { treatment: 'line', short: answer.short, facts: null };
-  const facts = exactFacts(item.treatment?.facts ?? [], answer, source);
-  return facts ? { treatment: 'brief', short: answer.short, facts } : FULL;
+  if (wanted.shape === 'line') return { treatment: 'line', short: answer.short, facts: null };
+  return briefOf(wanted, answer, source);
 }
 
 const MODEL_WHY = 'The model read it.';
@@ -87,22 +106,25 @@ export function modelRecord(item: DeciderItem, decided: Decided): RecordWrite {
   const job = pinned ?? answer.job;
   const sure = pinned !== undefined || (answer.sure && answer.confidence >= decided.sureAt);
   const person = fromPerson(item.input);
-  const shaped = shapeOf(item, answer, job, sure);
-  const topics = askedTopics(
+  const mailKind = person ? null : answer.kind;
+  const asked = askedTopics(
     answer,
     (item.topics ?? []).map(t => t.topic),
   );
+  const topics = asked.length ? asked : null;
+  const placed = item.place?.({ job, mailKind, topics });
+  const shaped = shapeOf(item, answer, sure, wantedOf(item, job, placed));
   return {
     kind: 'record',
     accountId: item.accountId,
     remoteThreadId: item.remoteThreadId,
     decidedFrom: item.newest.remoteId,
     job,
-    mailKind: person ? null : answer.kind,
-    section: sectionOf(job, sure, person),
+    mailKind,
+    section: (sure && placed?.section) || sectionOf(job, sure, person),
     ...shaped,
     why: answer.why ?? MODEL_WHY,
-    topics: topics.length ? topics : null,
+    topics,
     confidence: answer.confidence,
     sure,
     decidedBy: decided.by,

@@ -10,5 +10,7 @@ export type {
   DeciderTransport,
   DeciderUsage,
   MatchedTreatment,
+  Placeable,
+  Placement,
   TopicSection,
 } from './types';
