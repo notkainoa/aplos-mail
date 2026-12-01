@@ -146,7 +146,7 @@ function watchKeys() {
   requestAnimationFrame(tick);
   window.__keys = log;
   window.homeCount = () =>
-    Number(document.querySelector('.hp-row')?.getAttribute('aria-setsize') ?? 0);
+    Number(document.querySelector('.hp-row [role="option"]')?.getAttribute('aria-setsize') ?? 0);
 }
 
 const ROUNDS = 3;

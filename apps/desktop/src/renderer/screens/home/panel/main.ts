@@ -1,5 +1,5 @@
 // The Home panel's entry inside its sandboxed frame. The host posts one MessagePort; everything after goes over it.
-import '../../../ui/generated/tokens.css';
+import '../../../ui/kit/panel';
 import './homePanel.css';
 import { mountHomePanel } from './mount';
 

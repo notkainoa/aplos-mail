@@ -1,6 +1,9 @@
 // Home's DOM inside the frame: one scroller, a track as tall as every row, and only the rows in view (DESIGN.md §5
 // rule 13). Rows are positioned with transform; nothing animates layout. The core draws toasts and Undo above the frame.
+// Each row is the Paper kit's row (its Retry included); a brief hangs its short version and facts under it.
+import type { KitHandle, PaperKit, RowProps } from '@aplos/contract/panels/kit';
 import type { PanelRecord, PanelTheme } from '@aplos/contract/panels/protocol';
+import { themeTokensFrom } from '../../../ui/kit';
 import {
   buildLayout,
   factCount,
@@ -23,6 +26,10 @@ interface Painted {
   readonly el: HTMLElement;
   sig: string;
   item: HomeItem;
+  /** The kit row inside a row's slot, and whether it last drew the cursor. */
+  readonly row?: KitHandle<RowProps>;
+  focused?: boolean;
+  readonly destroy?: () => void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -50,34 +57,25 @@ function senderName(record: PanelRecord): string {
   return record.headers.from.name ?? record.headers.from.address ?? '';
 }
 
-/** Line: the sentence instead of the email. Brief and full: the subject, then the short version muted. */
-function rowText(record: PanelRecord, node: HTMLElement): void {
-  if (record.treatment === 'line' && record.short) {
-    node.append(el('span', 'hp-row__line-text', record.short));
-    return;
-  }
-  node.append(el('span', 'hp-row__subject', record.headers.subject));
-  if (record.treatment === 'full' && record.short)
-    node.append(el('span', 'hp-row__short', record.short));
-}
-
-function rowMeta(
+/** Line: the sentence instead of the email. Brief and full: the subject, and full adds the short version muted. */
+function rowProps(
   record: PanelRecord,
   error: string | undefined,
   panel: HomePanel | null,
-): HTMLElement {
-  if (error === undefined)
-    return el('span', 'hp-row__meta', rowDate(record.headers.date, Date.now()));
-  const meta = el('span', 'hp-row__meta hp-row__meta--error');
-  meta.append(el('span', 'hp-row__error', error));
-  const button = el('button', 'hp-retry', 'Retry');
-  button.type = 'button';
-  button.addEventListener('click', event => {
-    event.stopPropagation();
-    panel?.retry(record.conversationId);
-  });
-  meta.append(button);
-  return meta;
+): RowProps {
+  const id = record.conversationId;
+  const line = record.treatment === 'line' && record.short;
+  const muted = record.treatment === 'full' ? record.short : undefined;
+  return {
+    id: `hp-${id}`,
+    primary: senderName(record),
+    secondary: line ? record.short : record.headers.subject,
+    ...(muted ? { muted } : {}),
+    meta: rowDate(record.headers.date, Date.now()),
+    unread: record.headers.unread,
+    ...(error === undefined ? {} : { error: { reason: error, onRetry: () => panel?.retry(id) } }),
+    onOpen: () => panel?.open(id),
+  };
 }
 
 function briefBody(record: PanelRecord, count: number): HTMLElement[] {
@@ -93,29 +91,30 @@ function briefBody(record: PanelRecord, count: number): HTMLElement[] {
   return parts;
 }
 
-function rowNode(
+/** What a screen reader hears after the row's own text: Unread (the kit shows it in weight only) and a brief's facts. */
+function described(record: PanelRecord, item: Extract<HomeItem, { kind: 'row' }>): HTMLElement {
+  const node = el('div', 'hp-row__more');
+  node.id = `hp-d-${record.conversationId}`;
+  if (record.headers.unread) node.append(el('span', 'hp-row__unread', 'Unread'));
+  if (record.treatment === 'brief') node.append(...briefBody(record, factCount(item.row)));
+  return node;
+}
+
+function rowSlot(
+  kit: PaperKit,
   item: Extract<HomeItem, { kind: 'row' }>,
   state: HomeViewState,
   panel: HomePanel | null,
-): HTMLElement {
+): Painted {
   const { record } = item.row;
-  const node = el('div', 'hp-row');
-  node.id = `hp-${record.conversationId}`;
-  node.setAttribute('role', 'option');
-  node.dataset.treatment = record.treatment;
-  const line = el('div', 'hp-row__head');
-  const text = el('span', 'hp-row__text');
-  rowText(record, text);
-  line.append(
-    el('span', 'hp-row__sender', senderName(record)),
-    text,
-    rowMeta(record, state.store.errors.get(record.conversationId), panel),
-  );
-  if (record.headers.unread) line.prepend(el('span', 'hp-row__unread', 'Unread'));
-  node.append(line);
-  if (record.treatment === 'brief') node.append(...briefBody(record, factCount(item.row)));
-  node.addEventListener('click', () => panel?.open(record.conversationId));
-  return node;
+  const slot = el('div', 'hp-row');
+  slot.dataset.treatment = record.treatment;
+  const error = state.store.errors.get(record.conversationId);
+  const row = kit.row(rowProps(record, error, panel));
+  const more = described(record, item);
+  row.element.setAttribute('aria-describedby', more.id);
+  slot.append(row.element, more);
+  return { el: slot, sig: '', item, row, destroy: () => row.destroy() };
 }
 
 function headerNode(item: Extract<HomeItem, { kind: 'header' }>): HTMLElement {
@@ -128,18 +127,21 @@ function headerNode(item: Extract<HomeItem, { kind: 'header' }>): HTMLElement {
   return node;
 }
 
-function readErrorNode(
+function readErrorSlot(
+  kit: PaperKit,
   item: Extract<HomeItem, { kind: 'readError' }>,
   panel: HomePanel | null,
-): HTMLElement {
+): Painted {
   const node = el('div', 'hp-notice');
   node.setAttribute('role', 'presentation');
   node.append(el('span', 'hp-notice__text', item.reason));
-  const button = el('button', 'hp-retry', 'Retry');
-  button.type = 'button';
-  button.addEventListener('click', () => panel?.retrySection(item.section));
-  node.append(button);
-  return node;
+  const button = kit.button({
+    label: 'Retry',
+    keyHint: { keys: ['Space'] },
+    onPress: () => panel?.retrySection(item.section),
+  });
+  node.append(button.element);
+  return { el: node, sig: '', item, destroy: () => button.destroy() };
 }
 
 function signature(item: HomeItem, state: HomeViewState): string {
@@ -173,7 +175,7 @@ function measure(root: HTMLElement): HomeMetrics {
 }
 
 /** Builds Home's DOM in `root` and returns the view the panel drives. */
-export function createHomeDom(root: HTMLElement): HomeDom {
+export function createHomeDom(root: HTMLElement, kit: PaperKit): HomeDom {
   root.classList.add('hp');
   const scroller = el('div', 'hp-scroll');
   scroller.tabIndex = 0;
@@ -221,17 +223,11 @@ export function createHomeDom(root: HTMLElement): HomeDom {
       keep.add(item.key);
       const node = place(item, state);
       node.style.transform = `translateY(${current.offsets[i]}px)`;
-      if (item.kind === 'row') {
-        const id = item.row.record.conversationId;
-        node.dataset.focused = String(i === focused);
-        node.dataset.unread = String(item.row.record.headers.unread);
-        node.setAttribute('aria-selected', String(state.store.selected.has(id)));
-        node.setAttribute('aria-setsize', String(current.rowItems.length));
-        node.setAttribute('aria-posinset', String(item.rowIndex + 1));
-      }
+      if (item.kind === 'row') paintRow(painted.get(item.key)!, i === focused, state, current);
     }
     for (const [key, entry] of painted) {
       if (keep.has(key)) continue;
+      entry.destroy?.();
       entry.el.remove();
       painted.delete(key);
     }
@@ -239,6 +235,25 @@ export function createHomeDom(root: HTMLElement): HomeDom {
     if (focusedItem?.kind === 'row')
       scroller.setAttribute('aria-activedescendant', `hp-${focusedItem.key}`);
     else scroller.removeAttribute('aria-activedescendant');
+  }
+
+  /** The kit draws the cursor and density; Home adds the selection (X) and the row's place in all of Home. */
+  function paintRow(
+    entry: Painted,
+    focused: boolean,
+    state: HomeViewState,
+    current: HomeLayout,
+  ): void {
+    const row = entry.row;
+    if (!row || entry.item.kind !== 'row') return;
+    if (entry.focused !== focused) row.update({ focused });
+    entry.focused = focused;
+    const selected = state.store.selected.has(entry.item.row.record.conversationId);
+    entry.el.dataset.selected = String(selected);
+    row.element.setAttribute('data-density', state.density);
+    row.element.setAttribute('aria-selected', String(selected));
+    row.element.setAttribute('aria-setsize', String(current.rowItems.length));
+    row.element.setAttribute('aria-posinset', String(entry.item.rowIndex + 1));
   }
 
   function place(item: HomeItem, state: HomeViewState): HTMLElement {
@@ -253,16 +268,18 @@ export function createHomeDom(root: HTMLElement): HomeDom {
       entry.item = item;
       return entry.el;
     }
-    const node =
+    const next =
       item.kind === 'row'
-        ? rowNode(item, state, panel)
+        ? rowSlot(kit, item, state, panel)
         : item.kind === 'header'
-          ? headerNode(item)
-          : readErrorNode(item, panel);
-    if (entry) entry.el.replaceWith(node);
-    else track.append(node);
-    painted.set(item.key, { el: node, sig, item });
-    return node;
+          ? { el: headerNode(item), sig, item }
+          : readErrorSlot(kit, item, panel);
+    next.sig = sig;
+    entry?.destroy?.();
+    if (entry) entry.el.replaceWith(next.el);
+    else track.append(next.el);
+    painted.set(item.key, next);
+    return next.el;
   }
 
   function paintStatus(state: HomeViewState, current: HomeLayout): void {
@@ -306,9 +323,7 @@ export function createHomeDom(root: HTMLElement): HomeDom {
       paint(state);
     },
     applyTheme(theme: PanelTheme) {
-      root.dataset.scheme = theme.scheme;
-      for (const [token, value] of Object.entries(theme.colors))
-        root.style.setProperty(token, value);
+      kit.applyTheme(themeTokensFrom(theme));
     },
     attach(next) {
       panel = next;

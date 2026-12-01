@@ -1,4 +1,5 @@
 import { createHomePanel, type HomePanel, type PanelPort } from './homePanel';
+import { createPaperKit } from '../../../ui/kit';
 import { createHomeDom } from './homeView';
 
 /** The protocol over a MessagePort. */
@@ -12,9 +13,9 @@ export function messagePort(port: MessagePort): PanelPort {
   };
 }
 
-/** Starts Home on `port`, drawing into `root`; keys land here before the core sees anything but Esc and ⌘K. */
+/** Starts Home on `port`, drawing into `root` with the Paper kit; keys land here before the core sees anything but Esc and ⌘K. */
 export function mountHomePanel(port: MessagePort, root: HTMLElement): HomePanel {
-  const dom = createHomeDom(root);
+  const dom = createHomeDom(root, createPaperKit(root.ownerDocument));
   const panel = createHomePanel(messagePort(port), dom);
   dom.attach(panel);
   root.addEventListener('keydown', event => {
