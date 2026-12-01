@@ -4,7 +4,8 @@ import { chmod, mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile } from 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { openBlockLoader, type ChangeLine } from '../../src/blocks/loader';
+import { CORE_COMMANDS } from '../../src/blocks/check/commands';
+import { openBlockLoader, type BlockLoaderOptions, type ChangeLine } from '../../src/blocks/loader';
 import { nodeBlockFiles } from './node-files';
 
 const NEEDS_YOU = '{ "title": "Needs you", "match": { "job": "ask" } }\n';
@@ -20,7 +21,10 @@ interface Rig {
   clock: { now(): number; at: number };
   lines: ChangeLine[];
   /** `unwatched`: refreshes happen only when the test calls `refresh`. */
-  open(how?: 'unwatched'): ReturnType<typeof openBlockLoader>;
+  open(
+    how?: 'unwatched',
+    extra?: Pick<BlockLoaderOptions, 'commands'>,
+  ): ReturnType<typeof openBlockLoader>;
 }
 
 async function put(root: string, path: string, text: string) {
@@ -47,13 +51,14 @@ async function rig(t: TestContext, defaults: Record<string, string> = {}): Promi
     },
   };
   const lines: ChangeLine[] = [];
-  const open: Rig['open'] = async how => {
+  const open: Rig['open'] = async (how, extra) => {
     const files = nodeBlockFiles(user);
     const loader = await openBlockLoader({
       user: how === 'unwatched' ? { ...files, watch: () => () => undefined } : files,
       defaults: nodeBlockFiles(ours, { readOnly: true }),
       clock,
       onChange: changed => lines.push(...changed),
+      ...extra,
     });
     opened.push(loader);
     return loader;
@@ -440,4 +445,14 @@ test('a file that was never readable and is then deleted is reported as removed,
     ['Removed section Soccer.'],
   );
   assert.deepEqual(loader.current().skipped, []);
+});
+
+test('a keys file may name a command a panel declares once the loader is given it', async t => {
+  const r = await rig(t);
+  await put(r.user, 'keys/tasks.json', '{ "bindings": { "list": { "t": "tasks.add" } } }');
+  const core = await r.open('unwatched');
+  assert.match(core.current().skipped[0]?.reason ?? '', /unknown command "tasks\.add"/);
+  const panel = { id: 'tasks.add', label: 'Add a task', contexts: ['list'] } as const;
+  const withPanel = await r.open('unwatched', { commands: [...CORE_COMMANDS, panel] });
+  assert.deepEqual(names(withPanel), ['user:keys/tasks']);
 });

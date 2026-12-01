@@ -4,6 +4,7 @@
  * Aplos or by anyone else (an agent, an editor), as one plain line with Undo.
  */
 import type { Clock } from '../../ports/time';
+import type { CommandRegistry } from '../check/commands';
 import { HISTORY_FOLDER } from '../folders';
 import type { BlockFiles } from './files';
 import { contentHash } from './hash';
@@ -27,6 +28,8 @@ export interface BlockLoaderOptions {
   /** Our defaults, shipped inside the app: only ever read. */
   defaults: BlockFiles;
   clock: Pick<Clock, 'now'>;
+  /** Every command a keys file may name. Default: the core registry; panels add theirs. */
+  commands?: CommandRegistry;
   /** Every change, whoever made it, with the set it produced. */
   onChange?: (lines: readonly ChangeLine[], set: BlockSet) => void;
 }
@@ -92,9 +95,13 @@ async function syncEditedFrom(state: State, files: BlockFiles): Promise<void> {
     );
 }
 
-function problemOf(ref: BlockRef, text: string | undefined): string | undefined {
+function problemOf(
+  ref: BlockRef,
+  text: string | undefined,
+  commands: CommandRegistry | undefined,
+): string | undefined {
   if (text === undefined) return undefined;
-  const check = checkBlockContent(ref.kind, text);
+  const check = checkBlockContent(ref.kind, text, commands);
   return check.ok ? undefined : check.reason;
 }
 
@@ -121,7 +128,7 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
 
   async function rebuild(lines: ChangeLine[]): Promise<ChangeLine[]> {
     await syncEditedFrom(state, user);
-    state.set = await buildSet(state.user, state.defaults, state.editedFrom);
+    state.set = await buildSet(state.user, state.defaults, state.editedFrom, options.commands);
     if (lines.length > 0) options.onChange?.(lines, state.set);
     return lines;
   }
@@ -152,7 +159,13 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     state.user.unreadable.delete(path);
     const hasDefault = state.defaults.texts.has(path);
     const text =
-      line ?? changeLine(ref, { before, after, hasDefault, problem: problemOf(ref, after) });
+      line ??
+      changeLine(ref, {
+        before,
+        after,
+        hasDefault,
+        problem: problemOf(ref, after, options.commands),
+      });
     const [change] = await rebuild([{ path, ref, line: text, undo }]);
     return change;
   }
@@ -166,7 +179,12 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
       path,
       ref,
       undo,
-      line: changeLine(ref, { before, after, hasDefault, problem: problemOf(ref, after) }),
+      line: changeLine(ref, {
+        before,
+        after,
+        hasDefault,
+        problem: problemOf(ref, after, options.commands),
+      }),
     };
   }
 
