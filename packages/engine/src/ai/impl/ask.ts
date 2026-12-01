@@ -37,7 +37,7 @@ Rules:
 - Sources from more than one account carry an Account: line. When the sources you cite come from more than one account, name the account each fact belongs to; one account needs no naming.
 - Answer JSON: {"answer": "the text with [n] cites", "proposals": []}. "proposals" stays empty unless the user explicitly asked you to plan a change; then at most 2 entries of {"kind":"triage","label": short text, "action": "done"|"later"|"trash"|"spam", "sources": [n,...]}.`;
 
-interface Source {
+export interface Source {
   n: number;
   messageRowId: number;
   messageId: string;
@@ -147,7 +147,7 @@ function foldForCheck(line: string): string {
  * continuation (a longer token is a different address and must not be mangled) but a
  * sentence-ending `.`, `-` or `+` on its own as a boundary.
  */
-function maskOwners(text: string, byAddress: Map<string, string>): string {
+export function maskOwners(text: string, byAddress: Map<string, string>): string {
   let out = text;
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   for (const [addr, label] of byAddress) {
@@ -168,7 +168,7 @@ function maskOwners(text: string, byAddress: Map<string, string>): string {
   return out;
 }
 
-function quoteText(text: string, owners: Map<string, string>): string {
+export function quoteText(text: string, owners: Map<string, string>): string {
   // Mask BEFORE the cap: cutting raw text first could split an address and leak its fragment.
   return maskOwners(text.replace(LINE_BREAKS, '\n'), owners)
     .slice(0, MAX_SOURCE_CHARS)
@@ -192,7 +192,7 @@ function cleanLabel(name: string | null): string {
     .slice(0, 60);
 }
 
-type AccountRow = {
+export type AccountRow = {
   id: string;
   address: string;
   display_name: string | null;
@@ -208,7 +208,7 @@ type AccountRow = {
  * kept-out ones: a name shared with a kept-out twin stays unusable, and the count itself reveals
  * nothing but multiplicity.
  */
-function accountLabels(
+export function accountLabels(
   accounts: readonly AccountRow[],
   allowed: readonly string[],
 ): {
@@ -239,7 +239,7 @@ function accountLabels(
 }
 
 /** Sources for a run: the thread being read first, then FTS hits for the question, allowed accounts only. */
-function findSources(
+export function findSources(
   q: StoreReader,
   question: string,
   allowed: readonly string[],

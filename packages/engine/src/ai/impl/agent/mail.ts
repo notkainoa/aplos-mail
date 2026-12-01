@@ -1,0 +1,119 @@
+import type { EngineServices } from '../../../runtime/services';
+import type { StoreReader } from '../../../store/port';
+import { accountLabels, findSources, maskOwners, quoteText, type AccountRow } from '../ask';
+import { allowedAccounts } from '../gate';
+import type { IrreversibleOp } from './events';
+
+/*
+ * The agent's read-only view of the mail: the same retrieval, account gate and owner masking Ask uses, so a coding
+ * agent reads no more than Aplos's own agent would. Nothing here writes.
+ */
+
+export interface MailHit {
+  threadId: string;
+  from: string;
+  subject: string;
+  date?: number;
+  text: string;
+}
+
+/** What a card says about an action: the thing it is about and one plain detail; `null` when there is no such thing. */
+export interface ActionSummary {
+  target: string;
+  detail: string;
+}
+
+export interface AgentMail {
+  search(query: string): Promise<MailHit[]>;
+  read(threadId: string): Promise<MailHit[]>;
+  describe(action: IrreversibleOp): Promise<ActionSummary | null>;
+}
+
+const ACCOUNTS =
+  "SELECT id, address, display_name FROM accounts WHERE status <> 'removing' ORDER BY created_at, id";
+
+function hits(
+  q: StoreReader,
+  query: string,
+  threadId: string | undefined,
+  allowed: string[],
+): MailHit[] {
+  const sources = findSources(q, query, allowed, threadId, undefined);
+  const { byAddress } = accountLabels(q.all<AccountRow>(ACCOUNTS), allowed);
+  return sources.map(s => ({
+    threadId: s.threadId,
+    from:
+      (s.fromAddr && byAddress.get(s.fromAddr.toLowerCase())) ??
+      maskOwners(s.fromName ?? 'unknown', byAddress).slice(0, 200),
+    subject: maskOwners(s.subject, byAddress).slice(0, 500),
+    date: s.date,
+    text: quoteText(s.text, byAddress),
+  }));
+}
+
+function addresses(list: { address: string }[]): string {
+  return list.map(a => a.address).join(', ');
+}
+
+function subjectOf(q: StoreReader, wire: string, allowed: string[]): string | null {
+  const colon = wire.indexOf(':');
+  const account = wire.slice(0, colon);
+  if (colon < 1 || !allowed.includes(account)) return null;
+  const row = q.get<{ subject: string | null }>(
+    'SELECT subject FROM threads WHERE account_id = ? AND remote_id = ?',
+    account,
+    wire.slice(colon + 1),
+  );
+  return row ? row.subject || '(no subject)' : null;
+}
+
+type Recipients = {
+  to?: { address: string }[];
+  cc?: { address: string }[];
+  bcc?: { address: string }[];
+};
+
+/** Every recipient the send would reach, To, Cc and Bcc. */
+export function draftRecipients(draft: Recipients): string {
+  const parts = [
+    ['To', draft.to],
+    ['Cc', draft.cc],
+    ['Bcc', draft.bcc],
+  ] as const;
+  const named = parts
+    .filter(([, list]) => list && list.length > 0)
+    .map(([label, list]) => `${label} ${addresses(list!)}`);
+  return named.length > 0 ? named.join('. ') : 'No recipients yet';
+}
+
+function draftSummary(q: StoreReader, draftId: string): ActionSummary | null {
+  const row = q.get<{ data: string }>('SELECT data FROM drafts WHERE id = ?', draftId);
+  if (!row) return null;
+  try {
+    const draft = JSON.parse(row.data) as Recipients & { subject?: string };
+    return { target: draft.subject || '(no subject)', detail: draftRecipients(draft) };
+  } catch {
+    return null;
+  }
+}
+
+function summary(q: StoreReader, action: IrreversibleOp, allowed: string[]): ActionSummary | null {
+  if (action.op === 'send') return draftSummary(q, action.draftId);
+  const subject = subjectOf(q, action.conversationId, allowed);
+  if (subject === null) return null;
+  if (action.op === 'forward') return { target: subject, detail: `To ${addresses(action.to)}` };
+  return { target: subject, detail: 'Deleted for good, with every message in it' };
+}
+
+/** The agent's mail reads over the engine's store. */
+export function storeMail(services: EngineServices): AgentMail {
+  const allowed = () => allowedAccounts(services).allowed;
+  return {
+    search: async query => services.store.read(q => hits(q, query, undefined, allowed())),
+    read: async threadId =>
+      services.store.read(q =>
+        hits(q, '', threadId, allowed()).filter(hit => hit.threadId === threadId),
+      ),
+    describe: async action => services.store.read(q => summary(q, action, allowed())),
+  };
+}
