@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findCli, runCliAgent, type AgentToolbox, type CliEvent } from '../../src/host/ai/agent';
 import { startMcp } from '../../src/host/ai/agent/mcp';
+import { createAiHost } from '../../src/host/ai/index';
 
 /*
  * The sidebar agent on the owner's own Claude Code or Codex, with fake CLIs (scripts on PATH) that talk to the
@@ -230,4 +231,20 @@ test('the MCP endpoint refuses a wrong token, a browser origin and a wrong host,
   assert.equal(((await unknown.json()) as { error: { code: number } }).error.code, -32601);
   await mcp.close();
   await assert.rejects(post({ authorization: `Bearer ${mcp.token}` }));
+});
+
+test("the AI host offers the coding agents only with the owner's home, and runs them on the fake CLI", async () => {
+  const bin = await fakeBin();
+  const env = { PATH: bin, HOME: bin, FAKE_MODE: 'text', FAKE_LOG: join(bin, 'log.json') };
+  assert.equal(createAiHost({ fetch: globalThis.fetch, env }).agentCli, undefined);
+  const host = createAiHost({ fetch: globalThis.fetch, env, home: bin, agent: { extraDirs: [] } });
+  const events: unknown[] = [];
+  const { toolbox } = fakeToolbox(e => void events.push(e));
+  await host.agentCli!('codex', {
+    prompt: 'The user asks:\nhello',
+    toolbox,
+    signal: new AbortController().signal,
+    emit: e => void events.push(e),
+  });
+  assert.ok(events.length > 0, 'the fake CLI answered through the host');
 });

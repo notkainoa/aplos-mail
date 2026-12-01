@@ -2919,6 +2919,170 @@
         }
       }
     },
+    "/call/Agent/run": {
+      "post": {
+        "operationId": "Agent_run",
+        "summary": "Ask the sidebar agent (RETHINK Part 4 items 1 and 2) on Aplos's own agent with your key, or your own Claude Code or Codex. Returns a run id at once and streams `progress` frames with `source: 'agent'`: `step`, `text`, `wrote` (a settings block it changed, with its Undo id) and `request` (a send, forward or delete forever it asks for, which nothing performs). A missing key or CLI ends the run with one `error` frame whose `problem.message` says why.",
+        "tags": ["ask"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "ai",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent_run_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent_run_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Agent/stop": {
+      "post": {
+        "operationId": "Agent_stop",
+        "summary": "Stop a sidebar agent run; nothing it had not started yet runs.",
+        "tags": ["ask"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "ai",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent_stop_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent_stop_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Agent/write": {
+      "post": {
+        "operationId": "Agent_write",
+        "summary": "Write one settings block with the block tool, as the agent would (a Retry after a refusal). `ok: false` carries the plain reason; never a panel.",
+        "tags": ["ask"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "ai",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent_write_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent_write_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Agent/undo": {
+      "post": {
+        "operationId": "Agent_undo",
+        "summary": "Undo one block write by the `undoId` its `wrote` frame or `Agent/write` gave. A file changed since is not overwritten: `ok: false` says so.",
+        "tags": ["ask"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "ai",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent_undo_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent_undo_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/call/Conversation/get": {
       "post": {
         "operationId": "Conversation_get",
@@ -5989,6 +6153,118 @@
         },
         "required": ["address"]
       },
+      "Agent_run_input": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 20000
+          },
+          "power": {
+            "type": "string",
+            "enum": ["aplos", "claudeCode", "codex"]
+          }
+        },
+        "required": ["question", "power"]
+      },
+      "Agent_run_output": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": ["runId"]
+      },
+      "Agent_stop_input": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": ["runId"]
+      },
+      "Agent_stop_output": {
+        "type": "object",
+        "properties": {
+          "stopped": {
+            "type": "boolean"
+          }
+        },
+        "required": ["stopped"]
+      },
+      "Agent_undo_input": {
+        "type": "object",
+        "properties": {
+          "undoId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": ["undoId"]
+      },
+      "Agent_undo_output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "line": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          }
+        },
+        "required": ["ok"]
+      },
+      "Agent_write_input": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["create", "edit", "delete"]
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 20,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "block": {}
+        },
+        "required": ["action", "kind"]
+      },
+      "Agent_write_output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "line": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "undoId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          }
+        },
+        "required": ["ok"]
+      },
       "Ai_cancel_input": {
         "type": "object",
         "properties": {
@@ -6727,6 +7003,10 @@
                 }
               }
             }
+          },
+          "agent": {
+            "type": "string",
+            "enum": ["aplos", "claudeCode", "codex"]
           },
           "background": {
             "type": "boolean"
@@ -9847,7 +10127,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "enum": ["ask", "search", "ai", "transcribe", "setup"]
+                    "enum": ["ask", "search", "ai", "transcribe", "setup", "agent"]
                   },
                   {
                     "type": "string"
@@ -9858,7 +10138,17 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "enum": ["step", "text", "citation", "proposal", "done", "error", "usage"]
+                    "enum": [
+                      "step",
+                      "text",
+                      "citation",
+                      "proposal",
+                      "done",
+                      "error",
+                      "usage",
+                      "wrote",
+                      "request"
+                    ]
                   },
                   {
                     "type": "string"
@@ -9908,6 +10198,113 @@
               },
               "proposal": {
                 "$ref": "#/components/schemas/Proposal"
+              },
+              "wrote": {
+                "type": "object",
+                "properties": {
+                  "line": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "undoId": {
+                    "$ref": "#/components/schemas/Id"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "change": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["create", "update", "delete"]
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "required": ["line", "kind", "name", "change"]
+              },
+              "request": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "const": "send"
+                          },
+                          "draftId": {
+                            "$ref": "#/components/schemas/Id"
+                          }
+                        },
+                        "required": ["op", "draftId"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "const": "forward"
+                          },
+                          "conversationId": {
+                            "$ref": "#/components/schemas/Id"
+                          },
+                          "to": {
+                            "minItems": 1,
+                            "maxItems": 50,
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/Address"
+                            }
+                          }
+                        },
+                        "required": ["op", "conversationId", "to"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "const": "deleteForever"
+                          },
+                          "conversationId": {
+                            "$ref": "#/components/schemas/Id"
+                          }
+                        },
+                        "required": ["op", "conversationId"]
+                      }
+                    ]
+                  },
+                  "target": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "detail": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "pattern": "^[^\\r\\n]*$"
+                  }
+                },
+                "required": ["action", "target", "detail"]
               },
               "problem": {
                 "$ref": "#/components/schemas/Problem"
@@ -12966,6 +13363,10 @@
                     }
                   }
                 }
+              },
+              "agent": {
+                "type": "string",
+                "enum": ["aplos", "claudeCode", "codex"]
               },
               "background": {
                 "type": "boolean"

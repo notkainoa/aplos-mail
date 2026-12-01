@@ -15,3 +15,12 @@ export {
   type AgentToolbox,
   type ToolboxDeps,
 } from './toolbox';
+export {
+  agentRun,
+  agentStop,
+  agentUndo,
+  agentWrite,
+  NO_BLOCKS,
+  useBlockTool,
+  type AgentCliHost,
+} from './run';
