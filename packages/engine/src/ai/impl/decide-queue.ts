@@ -17,7 +17,7 @@ import type {
   DeciderItem,
   DeciderUsage,
 } from '../decider/types';
-import { plain } from './execute';
+import { plain, rateLimitWait } from './execute';
 import { aiSettings, backgroundGate } from './gate';
 import { enqueue, type JobRow } from './jobs';
 import { meteredChat } from './runtime';
@@ -42,7 +42,7 @@ interface DecidePayload {
 export type DecideOutcome =
   | { state: 'done' | 'skipped' | 'dead'; lastError?: string }
   | { state: 'failed'; lastError: string; nextAt: number }
-  | { state: 'release'; code: string; nextAt: number };
+  | { state: 'release'; code: string; nextAt?: number };
 
 /** The decider's models from Settings → AI: the Summaries provider; on Groq, the DECISIONS.md pair. */
 function models(model: ModelRef): { decisions: ModelRef; thinking: ModelRef } {
@@ -63,11 +63,13 @@ export function deciderConfig(services: EngineServices): DeciderConfig | undefin
   const gate = backgroundGate(services, 'summaries');
   if (!gate.ok || !keyed(services, gate.model)) return undefined;
   const ai = aiSettings(services);
+  const paid = Object.entries(ai.providers).flatMap(([id, p]) => (p?.paid ? [id] : []));
   return {
     ...DEFAULT_DECIDER_CONFIG,
     ...models(gate.model),
     enabled: ai.background,
     dailyCap: ai.dailyCap,
+    paid,
   };
 }
 
@@ -91,6 +93,31 @@ function storedRecord(q: StoreReader, accountId: string, remoteThreadId: string)
 /** A plain-facts record from a new email gets one `decide` job; the key makes a replay a no-op. */
 export function queueDecide(services: EngineServices, accountId: string, remoteThreadId: string) {
   if (!deciderConfig(services) || !backgroundGate(services, 'summaries', accountId).ok) return;
+  enqueueDecide(services, accountId, remoteThreadId);
+}
+
+const CATCH_UP_LIMIT = 100;
+
+/**
+ * The `ai:backfill` half: mail stored before the runner loaded, or before AI was switched on, gets the same job.
+ * Bounded to the newest plain-facts records on AI-allowed accounts; the singleton key makes a re-run a no-op.
+ */
+export function catchUpDecides(services: EngineServices) {
+  if (!deciderConfig(services)) return;
+  const rows = services.store.read(q =>
+    q.all<{ account_id: string; remote_id: string }>(
+      `SELECT t.account_id, t.remote_id FROM thread_record r JOIN threads t ON t.id = r.thread_id
+      JOIN accounts a ON a.id = t.account_id AND a.ai_allowed = 1
+      WHERE r.decided_by = 'facts' ORDER BY t.last_date DESC LIMIT ?`,
+      CATCH_UP_LIMIT,
+    ),
+  );
+  for (const r of rows)
+    if (backgroundGate(services, 'summaries', r.account_id).ok)
+      enqueueDecide(services, r.account_id, r.remote_id);
+}
+
+function enqueueDecide(services: EngineServices, accountId: string, remoteThreadId: string) {
   const stored = services.store.read(q => storedRecord(q, accountId, remoteThreadId));
   if (stored?.decided_by !== 'facts') return;
   const key = `decide:${accountId}:${remoteThreadId}:${stored.decided_from}`;
@@ -171,14 +198,43 @@ function storeUsage(services: EngineServices): DeciderUsage {
   };
 }
 
-/** Deps over the metered call; `failure` keeps the last call's error class. */
-function depsOf(services: EngineServices) {
-  const state: { failure?: string } = {};
+/** After one of these, the rest of the run's batches are not sent. */
+const STOPS = new Set(['rateLimited', 'dailyLimit', 'gatePaused']);
+
+interface CallState {
+  failure?: string;
+  retryAfterMs?: number;
+}
+
+/** Consent, background AI and every account in the run are re-checked before each batch leaves. */
+function stillAllowed(services: EngineServices, accounts: ReadonlySet<string>) {
+  if (!deciderConfig(services)) return false;
+  return [...accounts].every(a => backgroundGate(services, 'summaries', a).ok);
+}
+
+function refuse(state: CallState, services: EngineServices, accounts: ReadonlySet<string>) {
+  if (state.failure && STOPS.has(state.failure))
+    return new AiCallError(
+      state.failure as AiCallError['code'],
+      'The decider stopped for this run.',
+    );
+  if (!stillAllowed(services, accounts)) {
+    state.failure = 'gatePaused';
+    return new AiCallError('gatePaused', 'Background AI is paused.');
+  }
+  return undefined;
+}
+
+/** Deps over the metered call; `state` keeps the last call's error class. */
+function depsOf(services: EngineServices, accounts: ReadonlySet<string>) {
+  const state: CallState = {};
   const transport = services.ai.transport();
   const deps: DeciderDeps = {
     transport: {
       keySource: provider => transport.keySource(provider as never),
       chat: async ({ model, ...req }) => {
+        const refused = refuse(state, services, accounts);
+        if (refused) throw refused;
         try {
           return await meteredChat(
             services,
@@ -187,6 +243,7 @@ function depsOf(services: EngineServices) {
           );
         } catch (error) {
           state.failure = error instanceof AiCallError ? error.code : 'invalid';
+          state.retryAfterMs = error instanceof AiCallError ? error.retryAfterMs : undefined;
           throw error;
         }
       },
@@ -207,13 +264,21 @@ function undecided(
   services: EngineServices,
   row: JobRow,
   config: DeciderConfig,
-  failure: string | undefined,
+  call: CallState,
 ): DecideOutcome {
   const now = services.clock.now();
+  const failure = call.failure;
   const capped =
     config.dailyCap.enabled && storeUsage(services).spent(localDay(now)) >= config.dailyCap.tokens;
   if (capped || failure === 'dailyLimit')
     return { state: 'release', code: 'dailyLimit', nextAt: tomorrow(now) };
+  if (failure === 'rateLimited')
+    return {
+      state: 'release',
+      code: 'rateLimited',
+      nextAt: now + rateLimitWait(call.retryAfterMs),
+    };
+  if (failure === 'gatePaused') return { state: 'release', code: 'gatePaused' };
   if (!failure) return { state: 'done' };
   const lastError = JSON.stringify({ reasonCode: `ai.${failure}` });
   if (row.attempts + 1 >= MAX_ATTEMPTS) return { state: 'dead', lastError };
@@ -247,7 +312,8 @@ export async function runDecides(
     }),
   );
   const live = items.flatMap((item, i) => (item ? [{ item, i }] : []));
-  const { deps, state } = depsOf(services);
+  const accounts = new Set(live.map(l => l.item.accountId));
+  const { deps, state } = depsOf(services, accounts);
   const results = await decideMany(
     live.map(l => l.item),
     config,
@@ -260,7 +326,7 @@ export async function runDecides(
     if (write && byModel(write)) {
       writes.push({ ...write, whileFactsFrom: item.newest.remoteId });
       outcomes[i] = { state: 'done' };
-    } else outcomes[i] = undecided(services, rows[i], config, state.failure);
+    } else outcomes[i] = undecided(services, rows[i], config, state);
   });
   commitRecords(services, writes);
   return outcomes;

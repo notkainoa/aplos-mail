@@ -36,9 +36,10 @@ interface Pending {
 type Results = (RecordWrite | undefined)[];
 
 /** Mail text goes only to a provider with a usable key that does not train on it (ARCH 8.3). */
-function usable(model: ModelRef, deps: DeciderDeps) {
+function usable(model: ModelRef, config: DeciderConfig, deps: DeciderDeps) {
   const row = providerRow(model.provider);
-  if (!row || !deps.transport || trainsOnInputs(model.provider)) return false;
+  const paid = config.paid?.includes(model.provider);
+  if (!row || !deps.transport || trainsOnInputs(model.provider, paid)) return false;
   return row.keyOptional || deps.transport.keySource(model.provider) !== 'none';
 }
 
@@ -148,7 +149,7 @@ async function secondPass(
   config: DeciderConfig,
   deps: DeciderDeps,
 ) {
-  const thinkingOn = usable(config.thinking, deps);
+  const thinkingOn = usable(config.thinking, config, deps);
   for (const batch of chunks(escalate, config.batchSize)) {
     const answers = thinkingOn ? await ask(config.thinking, batch, config, deps) : undefined;
     batch.forEach((p, i) => {
@@ -173,7 +174,7 @@ export async function decideMany(
   deps: DeciderDeps,
 ): Promise<Results> {
   const results: Results = items.map(() => undefined);
-  const aiOn = config.enabled && usable(config.decisions, deps);
+  const aiOn = config.enabled && usable(config.decisions, config, deps);
   const pending: Pending[] = [];
   items.forEach((item, index) => {
     if (item.current?.decidedBy === 'you') return;

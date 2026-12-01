@@ -4,7 +4,7 @@ import type { EngineMethodName, Input, Output } from '@aplos/contract';
 import { createLogger } from '../../src/diag/log';
 import { createEngine, laneExtensions } from '../../src/index';
 import { openStore } from '../../src/store';
-import type { AiChatRequest, AiTransport } from '../../src/ai/host';
+import { AiCallError, type AiChatRequest, type AiTransport } from '../../src/ai/host';
 import { DECIDER_SYSTEM } from '../../src/ai/decider';
 import { localDay } from '../../src/ai/providers';
 import type { RecordWrite } from '../../src/ai/record';
@@ -33,12 +33,15 @@ const ANSWER = {
 
 const isDecider = (req: AiChatRequest) => req.messages[0]?.content === DECIDER_SYSTEM;
 
-function fakeTransport(opts: { keys?: 'env' | 'none'; onDecide?: () => void } = {}) {
+function fakeTransport(
+  opts: { keys?: 'env' | 'none'; onDecide?: () => void; fail?: AiCallError } = {},
+) {
   const calls: AiChatRequest[] = [];
   const transport: AiTransport = {
     async chat(req) {
       calls.push(req);
       if (isDecider(req)) opts.onDecide?.();
+      if (isDecider(req) && opts.fail) throw opts.fail;
       const content = isDecider(req)
         ? JSON.stringify({ results: [ANSWER] })
         : '{"summary":"A parcel is on its way.","action":null}';
@@ -80,8 +83,8 @@ async function world(transport: AiTransport) {
 
 type World = Awaited<ReturnType<typeof world>>;
 
-const shipping = (remoteId: string, minutes: number) =>
-  msg(remoteId, 'T-thread', minutes, {
+const shipping = (remoteId: string, minutes: number, thread = 'T-thread') =>
+  msg(remoteId, thread, minutes, {
     from: { address: 'pelican@shop.example', name: 'Pelican Shop' },
     subject: 'Your order',
     snippet: 'Your parcel ships with Pelican Post and arrives soon.',
@@ -265,4 +268,64 @@ test('replay is idempotent: one job per email, and a replayed sync commit keeps 
   assert.equal(decideJobs(w).length, 1);
   assert.equal(fake.deciderCalls().length, 1);
   assert.equal(record(w)?.decided_by, 'decisions');
+});
+
+const manyThreads = (w: World, step?: 'baseline') =>
+  w.services.store.commit({
+    opId: 'many',
+    origin: 'sync',
+    ...(step ? { step } : {}),
+    writes: [
+      { ...accountWrite, aiAllowed: true },
+      ...folderWrites,
+      ...Array.from({ length: 12 }, (_, i) => shipping(`n${i}`, i, `T-${i}`)),
+    ],
+  });
+
+const decidedByModel = (w: World) =>
+  w.services.store.read(q =>
+    q.all("SELECT 1 AS one FROM thread_record WHERE decided_by IN ('decisions', 'thinking')"),
+  ).length;
+
+test('background AI switched off mid-run: the later batches are never sent', async () => {
+  const ref: { w?: World } = {};
+  const fake = fakeTransport({
+    onDecide: () =>
+      void ref.w!.call('Settings/set', { opId: 'off', patch: { ai: { background: false } } }),
+  });
+  const w = (ref.w = await world(fake.transport));
+  await consentNow(w);
+  manyThreads(w);
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 1);
+});
+
+test('a rate limit stops the run and keeps the attempt budget', async () => {
+  const fake = fakeTransport({ fail: new AiCallError('rateLimited', 'slow down', 30_000) });
+  const w = await world(fake.transport);
+  await consentNow(w);
+  manyThreads(w);
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 1);
+  const rows = w.services.store.read(q =>
+    q.all<{ state: string; attempts: number; next_at: number }>(
+      "SELECT state, attempts, next_at FROM jobs WHERE kind = 'decide'",
+    ),
+  );
+  assert.equal(rows.length, 12);
+  for (const r of rows) {
+    assert.equal(r.state, 'queued');
+    assert.equal(r.attempts, 0);
+    assert.ok(r.next_at > w.clock.now());
+  }
+});
+
+test('mail stored before the runner woke is caught up by the backfill wake', async () => {
+  const fake = fakeTransport();
+  const w = await world(fake.transport);
+  await consentNow(w);
+  manyThreads(w, 'baseline');
+  await runJobs(w.services, w.clock.now());
+  assert.equal(decideJobs(w).length, 12);
+  assert.equal(decidedByModel(w) > 0, true);
 });

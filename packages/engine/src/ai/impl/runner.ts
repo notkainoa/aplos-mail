@@ -3,7 +3,7 @@ import { setupSessionOpen } from '../../methods/setup';
 import { StoreError } from '../../store/port';
 import { splitId } from '../../views/compile';
 import { catchUpSummaries, sweepFollowups } from './backfill';
-import { queueDecide, runDecides } from './decide-queue';
+import { catchUpDecides, queueDecide, runDecides } from './decide-queue';
 import { hexId } from '../../sync/connect-sessions';
 import type { ModelRef } from '@aplos/contract';
 import { aiSettings, backgroundGate } from './gate';
@@ -462,7 +462,10 @@ export async function runJobs(services: EngineServices, now: number): Promise<vo
               queueDecide(services, ref.accountId, ref.remoteId);
               queueSummary(services, ref.accountId, ref.remoteId);
             }
-          } else if (row.key === 'ai:backfill') catchUpSummaries(services);
+          } else if (row.key === 'ai:backfill') {
+            catchUpSummaries(services);
+            catchUpDecides(services);
+          }
         } catch (error) {
           try {
             services.log.event('ai.backfill_failed', {
