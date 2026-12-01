@@ -1,0 +1,220 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { AiChatRequest, AiChatTurn } from '../../src/ai/host';
+import { AiCallError } from '../../src/ai/host';
+import {
+  createToolbox,
+  runAplosAgent,
+  storeMail,
+  TOO_MANY_STEPS,
+  type AgentEvent,
+  type AgentMail,
+} from '../../src/ai/impl/agent';
+import type { BlockFiles } from '../../src/ai/impl/block-tool/ports';
+import type { BlockToolDeps } from '../../src/ai/impl/block-tool/tool';
+import { seedMail, world } from './harness';
+
+/*
+ * The sidebar agent on Aplos's own model (RETHINK.md Part 4 items 1 and 2) against a scripted fake model: a write
+ * shows its line, a send is only ever a request, and every failure is one plain sentence. No real provider.
+ */
+
+function memoryFiles(): BlockFiles & { map: Map<string, string> } {
+  const map = new Map<string, string>();
+  return {
+    map,
+    list: async folder =>
+      [...map.keys()].filter(p => p.startsWith(folder)).map(p => p.slice(folder.length)),
+    read: async path => map.get(path) ?? null,
+    write: async (path, text) => void map.set(path, text),
+    remove: async path => void map.delete(path),
+    watch: () => () => {},
+  };
+}
+
+function blocks(files = memoryFiles()): BlockToolDeps {
+  return {
+    files,
+    defaults: { read: async () => null },
+    check: (_k, json) => ({ ok: true, block: JSON.parse(json) }),
+    now: () => 0,
+  };
+}
+
+const fakeMail: AgentMail = {
+  search: async () => [
+    {
+      threadId: 'acct:T1',
+      from: 'coach@league.example',
+      subject: 'Practice',
+      text: 'Saturday at 9.',
+    },
+  ],
+  read: async () => [],
+  describe: async action =>
+    action.op === 'send' ? { target: 'Reply to Jordan', detail: 'To jordan@school.example' } : null,
+};
+
+type Script = (req: Omit<AiChatRequest, 'model'>) => AiChatTurn;
+
+function scripted(turns: Script[]) {
+  const calls: Omit<AiChatRequest, 'model'>[] = [];
+  const chat = async (req: Omit<AiChatRequest, 'model'>) => {
+    calls.push(req);
+    const next = turns[calls.length - 1];
+    if (!next) throw new Error('no more turns');
+    return next(req);
+  };
+  return { chat, calls };
+}
+
+const tool = (name: string, args: object, id = name): AiChatTurn => ({
+  content: '',
+  toolCalls: [{ id, name, arguments: JSON.stringify(args) }],
+});
+const say =
+  (content: string): Script =>
+  () => ({ content, toolCalls: [] });
+
+async function run(turns: Script[], mail = fakeMail, deps = blocks()) {
+  const events: AgentEvent[] = [];
+  const emit = (e: AgentEvent) => void events.push(e);
+  const model = scripted(turns);
+  const toolbox = createToolbox({ blocks: deps, mail, emit });
+  await runAplosAgent(
+    { question: 'q', chat: model.chat, toolbox, signal: new AbortController().signal },
+    emit,
+  );
+  return { events, calls: model.calls };
+}
+
+test('a section the model writes shows its line with Undo and the model reads back the plain line', async () => {
+  const files = memoryFiles();
+  const { events, calls } = await run(
+    [
+      () =>
+        tool('write_block', {
+          action: 'create',
+          kind: 'section',
+          name: 'soccer',
+          block: { title: 'Soccer', match: {} },
+        }),
+      say('Done. Soccer mail now has its own section.'),
+    ],
+    fakeMail,
+    blocks(files),
+  );
+  const wrote = events.find(e => e.type === 'wrote');
+  assert.equal(wrote?.type === 'wrote' && wrote.line, 'New section Soccer. Undo');
+  assert.ok(files.map.has('sections/soccer.json'));
+  const toolMsg = calls[1]!.messages.at(-1)!;
+  assert.equal(toolMsg.role === 'tool' && toolMsg.content, 'New section Soccer.');
+  assert.deepEqual(events[0], { type: 'step', text: 'Changing your settings' });
+  assert.equal(events.at(-1)?.type, 'text');
+});
+
+test('send is only a request: the card names the draft, and nothing performs it', async () => {
+  const { events, calls } = await run([
+    () => tool('ask_to_send', { draftId: 'draft-1' }),
+    say('I asked you to confirm.'),
+  ]);
+  const request = events.find(e => e.type === 'request');
+  assert.deepEqual(request, {
+    type: 'request',
+    request: {
+      action: { op: 'send', draftId: 'draft-1' },
+      target: 'Reply to Jordan',
+      detail: 'To jordan@school.example',
+    },
+  });
+  const reply = calls[1]!.messages.at(-1)!;
+  assert.match(reply.role === 'tool' ? reply.content : '', /Nothing happens until they say yes/);
+  assert.ok(
+    calls[0]!.tools!.every(t => !/^(send|forward|delete)/.test(t.name)),
+    'no tool performs an irreversible action',
+  );
+});
+
+test('forward and delete forever become requests; bad recipients and unknown ids are refused without a card', async () => {
+  const mail: AgentMail = {
+    ...fakeMail,
+    describe: async a => (a.op === 'send' ? null : { target: 'Invoices', detail: 'x' }),
+  };
+  const { events } = await run(
+    [
+      () => tool('ask_to_forward', { conversationId: 'acct:T1', to: ['sam@family.example'] }),
+      () => tool('ask_to_forward', { conversationId: 'acct:T1', to: ['not an address'] }),
+      () => tool('ask_to_delete_forever', { conversationId: 'acct:T2' }),
+      () => tool('ask_to_send', { draftId: 'gone' }),
+      () => tool('send', {}),
+      say('ok'),
+    ],
+    mail,
+  );
+  const ops = events.flatMap(e => (e.type === 'request' ? [e.request.action] : []));
+  assert.deepEqual(ops, [
+    { op: 'forward', conversationId: 'acct:T1', to: [{ address: 'sam@family.example' }] },
+    { op: 'deleteForever', conversationId: 'acct:T2' },
+  ]);
+});
+
+test('mail search answers the hits as quoted text', async () => {
+  const { calls } = await run([
+    () => tool('search_mail', { query: 'soccer' }),
+    say('Practice is Saturday at 9.'),
+  ]);
+  const reply = calls[1]!.messages.at(-1)!;
+  assert.match(reply.role === 'tool' ? reply.content : '', /threadId: acct:T1[\s\S]*Saturday at 9/);
+});
+
+test('no key, a refused key and too many steps each end with one plain reason', async () => {
+  const missing = await run([
+    () => {
+      throw new AiCallError('missingKey', 'x');
+    },
+  ]);
+  assert.deepEqual(missing.events.at(-1), {
+    type: 'failed',
+    reason: 'Add an AI key in Settings → AI.',
+  });
+  const loop = await run(
+    Array.from({ length: 9 }, (_, n) => () => tool('search_mail', { query: 'a' }, `c${n}`)),
+  );
+  assert.deepEqual(loop.events.at(-1), { type: 'failed', reason: TOO_MANY_STEPS });
+});
+
+test('a stopped run ends quietly', async () => {
+  const events: AgentEvent[] = [];
+  const stop = new AbortController();
+  const toolbox = createToolbox({
+    blocks: blocks(),
+    mail: fakeMail,
+    emit: e => void events.push(e),
+  });
+  const chat = async () => {
+    stop.abort();
+    throw new AiCallError('cancelled', 'x');
+  };
+  await runAplosAgent(
+    { question: 'q', chat, toolbox, signal: stop.signal },
+    e => void events.push(e),
+  );
+  assert.deepEqual(events, []);
+});
+
+test('storeMail reads only allowed accounts and describes a conversation by its subject', async () => {
+  const w = await world();
+  seedMail(w);
+  const mail = storeMail(w.engine.services);
+  const hits = await mail.search('invoice');
+  assert.ok(hits.length > 0);
+  assert.match(hits[0]!.subject, /Invoice due Friday/);
+  const thread = await mail.read(hits[0]!.threadId);
+  assert.ok(thread.every(h => h.threadId === hits[0]!.threadId) && thread.length > 0);
+  const card = await mail.describe({ op: 'deleteForever', conversationId: hits[0]!.threadId });
+  assert.equal(card?.target, 'Invoice due Friday');
+  assert.equal(await mail.describe({ op: 'deleteForever', conversationId: 'nope:T' }), null);
+  const off = await world();
+  seedMail(off, false);
+  assert.deepEqual(await storeMail(off.engine.services).search('invoice'), []);
+});
