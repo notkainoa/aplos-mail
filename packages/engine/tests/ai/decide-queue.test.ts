@@ -1,0 +1,268 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { EngineMethodName, Input, Output } from '@aplos/contract';
+import { createLogger } from '../../src/diag/log';
+import { createEngine, laneExtensions } from '../../src/index';
+import { openStore } from '../../src/store';
+import type { AiChatRequest, AiTransport } from '../../src/ai/host';
+import { DECIDER_SYSTEM } from '../../src/ai/decider';
+import { localDay } from '../../src/ai/providers';
+import type { RecordWrite } from '../../src/ai/record';
+import { queueDecide } from '../../src/ai/impl/decide-queue';
+import { runJobs } from '../../src/ai/impl/runner';
+import { ACCOUNT, accountWrite, folderWrites, msg, tempDb } from '../store/helpers';
+import { manualClock, silentDeadlines } from '../runtime.helpers';
+
+/*
+ * The decider on new mail (B6b): a sync commit's ingest sentinel queues a `decide` job, the runner batches them
+ * through the fake model below, and the answer lands as a record write unless a newer email or a correction got
+ * there first. No network.
+ */
+
+const ANSWER = {
+  id: '1',
+  job: 'update',
+  confidence: 0.95,
+  sure: true,
+  kind: 'shipping notices',
+  why: 'A shop says the parcel is on its way.',
+  short: 'Your parcel is on its way.',
+  facts: [],
+  topics: [],
+};
+
+const isDecider = (req: AiChatRequest) => req.messages[0]?.content === DECIDER_SYSTEM;
+
+function fakeTransport(opts: { keys?: 'env' | 'none'; onDecide?: () => void } = {}) {
+  const calls: AiChatRequest[] = [];
+  const transport: AiTransport = {
+    async chat(req) {
+      calls.push(req);
+      if (isDecider(req)) opts.onDecide?.();
+      const content = isDecider(req)
+        ? JSON.stringify({ results: [ANSWER] })
+        : '{"summary":"A parcel is on its way.","action":null}';
+      return { content, toolCalls: [], usage: { prompt: 40, completion: 20 } };
+    },
+    transcribe: () => Promise.resolve({ text: 'words' }),
+    models: provider => Promise.resolve({ list: [`${provider}-live`], live: true }),
+    check: () => Promise.resolve(),
+    setKey: () => Promise.resolve('keychain' as const),
+    removeKey: () => Promise.resolve('none' as const),
+    keySource: () => opts.keys ?? 'env',
+  };
+  return { transport, calls, deciderCalls: () => calls.filter(isDecider) };
+}
+
+async function world(transport: AiTransport) {
+  const file = tempDb();
+  const clock = manualClock();
+  const store = openStore(file.open(), { now: () => clock.now(), extensions: laneExtensions() });
+  const log = createLogger({ sink: { write: () => undefined }, salt: 's', clock });
+  const engine = await createEngine({
+    store,
+    clock,
+    log,
+    host: {
+      appVersion: '9.9.9',
+      device: { id: 'd', name: 'd' },
+      resident: true,
+      capabilities: { desktop: true },
+    },
+    ports: { deadlines: silentDeadlines() },
+  });
+  engine.services.ai.useTransport(transport);
+  const window = engine.connect();
+  const call = <M extends EngineMethodName>(method: M, args: Input<M>) =>
+    window.call(method, args) as Promise<Output<M>>;
+  return { engine, call, clock, services: engine.services };
+}
+
+type World = Awaited<ReturnType<typeof world>>;
+
+const shipping = (remoteId: string, minutes: number) =>
+  msg(remoteId, 'T-thread', minutes, {
+    from: { address: 'pelican@shop.example', name: 'Pelican Shop' },
+    subject: 'Your order',
+    snippet: 'Your parcel ships with Pelican Post and arrives soon.',
+    listUnsubscribe: { urls: ['https://shop.example/unsubscribe'], oneClick: true },
+    listAuthenticated: true,
+  });
+
+const seedMail = (w: World, opId = 'seed') =>
+  w.services.store.commit({
+    opId,
+    origin: 'sync',
+    writes: [{ ...accountWrite, aiAllowed: true }, ...folderWrites, shipping('m1', 5)],
+  });
+
+async function consentNow(w: World) {
+  await w.call('Settings/set', { opId: 'bg', patch: { ai: { background: true } } });
+  const got = await w.call('Consent/get', {});
+  await w.call('Consent/grant', {
+    scope: 'background',
+    version: got.currentVersion ?? got.version,
+    provider: 'groq',
+    model: 'openai/gpt-oss-120b',
+  });
+}
+
+const record = (w: World) =>
+  w.services.store.read(q =>
+    q.get<{ decided_from: string; decided_by: string; model: string | null; job: string }>(
+      `SELECT r.decided_from, r.decided_by, r.model, r.job FROM thread_record r
+      JOIN threads t ON t.id = r.thread_id WHERE t.remote_id = 'T-thread'`,
+    ),
+  );
+
+const decideJobs = (w: World) =>
+  w.services.store.read(q =>
+    q.all<{ key: string; state: string; next_at: number }>(
+      "SELECT key, state, next_at FROM jobs WHERE kind = 'decide' ORDER BY id",
+    ),
+  );
+
+const correction: RecordWrite = {
+  kind: 'record',
+  accountId: ACCOUNT,
+  remoteThreadId: 'T-thread',
+  decidedFrom: 'm1',
+  job: 'read',
+  section: 'newsletters',
+  treatment: 'full',
+  why: 'You moved it.',
+  sure: true,
+  decidedBy: 'you',
+};
+
+test('new mail gets a model record from the decisions model', async () => {
+  const fake = fakeTransport();
+  const w = await world(fake.transport);
+  await consentNow(w);
+  seedMail(w);
+  assert.equal(record(w)?.decided_by, 'facts');
+  await runJobs(w.services, w.clock.now());
+  assert.deepEqual(
+    { ...record(w) },
+    {
+      decided_from: 'm1',
+      decided_by: 'decisions',
+      model: 'openai/gpt-oss-20b',
+      job: 'update',
+    },
+  );
+  assert.equal(fake.deciderCalls().length, 1);
+  assert.equal(fake.deciderCalls()[0].toolChoice, 'none');
+  assert.deepEqual(
+    decideJobs(w).map(j => j.state),
+    ['done'],
+  );
+});
+
+test('a correction made while queued survives the model answer', async () => {
+  const ref: { w?: World } = {};
+  const fake = fakeTransport({
+    onDecide: () =>
+      void ref.w!.services.store.commit({ opId: 'fix', origin: 'local', writes: [correction] }),
+  });
+  const w = (ref.w = await world(fake.transport));
+  await consentNow(w);
+  seedMail(w);
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 1);
+  assert.equal(record(w)?.decided_by, 'you');
+  assert.equal(record(w)?.job, 'read');
+});
+
+test('a newer email while queued wins: the older answer is dropped and the new email is decided', async () => {
+  const ref: { w?: World } = {};
+  let first = true;
+  const fake = fakeTransport({
+    onDecide: () => {
+      if (!first) return;
+      first = false;
+      ref.w!.services.store.commit({ opId: 'm2', origin: 'sync', writes: [shipping('m2', 9)] });
+    },
+  });
+  const w = (ref.w = await world(fake.transport));
+  await consentNow(w);
+  seedMail(w);
+  await runJobs(w.services, w.clock.now());
+  assert.equal(record(w)?.decided_from, 'm2');
+  assert.equal(record(w)?.decided_by, 'decisions');
+  const oldModel = w.services.store.read(q =>
+    q.all(
+      "SELECT 1 AS one FROM thread_record_history WHERE decided_from = 'm1' AND decided_by = 'decisions'",
+    ),
+  );
+  assert.equal(oldModel.length, 0);
+  assert.equal(fake.deciderCalls().length, 2);
+});
+
+test('AI off or no key queues nothing and the plain-facts record stands', async () => {
+  const off = fakeTransport();
+  const w = await world(off.transport);
+  seedMail(w);
+  await runJobs(w.services, w.clock.now());
+  assert.deepEqual(decideJobs(w), []);
+  assert.equal(record(w)?.decided_by, 'facts');
+
+  const keyless = fakeTransport({ keys: 'none' });
+  const k = await world(keyless.transport);
+  await consentNow(k);
+  seedMail(k);
+  await runJobs(k.services, k.clock.now());
+  assert.deepEqual(decideJobs(k), []);
+  assert.equal(keyless.deciderCalls().length, 0);
+  assert.equal(record(k)?.decided_by, 'facts');
+});
+
+test('a spent daily cap stops the queue and leaves the facts record', async () => {
+  const fake = fakeTransport();
+  const w = await world(fake.transport);
+  await w.call('Settings/set', {
+    opId: 'cap',
+    patch: { ai: { dailyCap: { enabled: true, tokens: 50 } } },
+  });
+  await consentNow(w);
+  seedMail(w);
+  queueDecide(w.services, ACCOUNT, 'T-thread');
+  w.services.store.commit({
+    opId: 'spent',
+    origin: 'system',
+    writes: [
+      {
+        kind: 'aiUsage',
+        day: localDay(w.clock.now()),
+        provider: 'groq',
+        model: 'openai/gpt-oss-20b',
+        lane: 'background',
+        requests: 1,
+        tokensIn: 60,
+      },
+    ],
+  });
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 0);
+  assert.equal(record(w)?.decided_by, 'facts');
+  const [job] = decideJobs(w);
+  assert.equal(job.state, 'queued');
+  assert.ok(job.next_at > w.clock.now());
+});
+
+test('replay is idempotent: one job per email, and a replayed sync commit keeps the model record', async () => {
+  const fake = fakeTransport();
+  const w = await world(fake.transport);
+  await consentNow(w);
+  seedMail(w);
+  queueDecide(w.services, ACCOUNT, 'T-thread');
+  queueDecide(w.services, ACCOUNT, 'T-thread');
+  assert.equal(decideJobs(w).length, 1);
+  await runJobs(w.services, w.clock.now());
+  queueDecide(w.services, ACCOUNT, 'T-thread');
+  seedMail(w);
+  await runJobs(w.services, w.clock.now());
+  assert.equal(decideJobs(w).length, 1);
+  assert.equal(fake.deciderCalls().length, 1);
+  assert.equal(record(w)?.decided_by, 'decisions');
+});

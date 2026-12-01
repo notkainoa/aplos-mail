@@ -3,6 +3,7 @@ import { setupSessionOpen } from '../../methods/setup';
 import { StoreError } from '../../store/port';
 import { splitId } from '../../views/compile';
 import { catchUpSummaries, sweepFollowups } from './backfill';
+import { queueDecide, runDecides } from './decide-queue';
 import { hexId } from '../../sync/connect-sessions';
 import type { ModelRef } from '@aplos/contract';
 import { aiSettings, backgroundGate } from './gate';
@@ -361,6 +362,22 @@ export const holdsPlaceholder = (outcome: JobOutcome): boolean =>
   outcome.state === 'done' || (outcome.state === 'release' && outcome.code === 'gatePaused');
 
 const resetDone = new WeakSet<object>();
+
+/** Claims and runs the due `decide` rows in one batch; how many ran. */
+async function decideRows(
+  services: EngineServices,
+  rows: readonly JobRow[],
+  now: number,
+  ran: Set<FeatureName>,
+) {
+  const decides = rows.filter(r => r.kind === 'decide' && claim(services, r, now));
+  if (!decides.length) return 0;
+  ran.add('summaries');
+  const outcomes = await runDecides(services, decides);
+  decides.forEach((row, i) => settle(services, row, outcomes[i]));
+  return decides.length;
+}
+
 /** The day a `budget_exhausted` event was last logged, per engine — a spent cap warns once, then sleeps till tomorrow. */
 const budgetWarned = new WeakMap<object, string>();
 
@@ -441,7 +458,10 @@ export async function runJobs(services: EngineServices, now: number): Promise<vo
           if (row.key.startsWith('ingest:')) {
             // `splitId`, not a delimiter cut: account ids may carry a ':' of their own.
             const ref = services.store.read(q => splitId(q, row.key.slice(7)));
-            if (ref) queueSummary(services, ref.accountId, ref.remoteId);
+            if (ref) {
+              queueDecide(services, ref.accountId, ref.remoteId);
+              queueSummary(services, ref.accountId, ref.remoteId);
+            }
           } else if (row.key === 'ai:backfill') catchUpSummaries(services);
         } catch (error) {
           try {
@@ -466,9 +486,11 @@ export async function runJobs(services: EngineServices, now: number): Promise<vo
         // also means a store that persistently refuses the commit ends the run instead of spinning.
       }
     }
+    // The decider's rows run together, so its requests are batched (RETHINK.md Part 4 item 4).
+    const decided = decideRows(services, rows, now, ran);
     await Promise.all(
       rows
-        .filter(row => row.kind !== 'wake')
+        .filter(row => row.kind !== 'wake' && row.kind !== 'decide')
         .slice(0, CONCURRENCY)
         .map(async row => {
           if (!claim(services, row, now)) return;
@@ -486,6 +508,7 @@ export async function runJobs(services: EngineServices, now: number): Promise<vo
             failSummary(services, row);
         }),
     );
+    handled += await decided;
     // The provider said "slow down": every other due row of that feature waits out the same window instead of
     // each spending an attempt on its own 429 — the feature then drains at the provider's pace, Home's priority-0
     // cards first. Other features keep running; a waiting Summaries settles its held cards now. The streak
