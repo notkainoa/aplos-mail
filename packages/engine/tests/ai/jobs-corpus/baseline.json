@@ -9,12 +9,12 @@
     "other": { "correct": 7, "total": 40 }
   },
   "full": {
-    "overall": { "correct": 393, "total": 840 },
-    "ask": { "correct": 100, "total": 100 },
-    "update": { "correct": 79, "total": 100 },
+    "overall": { "correct": 392, "total": 840 },
+    "ask": { "correct": 99, "total": 100 },
+    "update": { "correct": 74, "total": 100 },
     "read": { "correct": 17, "total": 40 },
     "newPerson": { "correct": 33, "total": 100 },
     "record": { "correct": 19, "total": 40 },
-    "other": { "correct": 145, "total": 460 }
+    "other": { "correct": 150, "total": 460 }
   }
 }

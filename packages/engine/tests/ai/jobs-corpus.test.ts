@@ -210,6 +210,10 @@ test('jobs corpus: growth files have valid cases matching their file and namespa
 
 function growthCoverage(cases: JobCase[]) {
   assert.ok(cases.length >= 600, 'At least 600 new cases');
+  assert.ok(
+    new Set(cases.map(c => c.why.trim())).size >= cases.length * 0.98,
+    'Growth reasons must be nearly all distinct and specific to their emails',
+  );
   assert.ok(cases.filter(c => c.hard).length >= cases.length / 3, 'At least one third hard');
   const other = cases.filter(c => c.job === 'other');
   assert.ok(other.length >= 420 && other.length > cases.length / 2, 'Mostly Everything else');
@@ -250,6 +254,9 @@ test('jobs corpus: original and growth partitions preserve their own coverage', 
 test('growth coverage rejects missing, imbalanced or easy look-alikes', () => {
   assert.throws(() => growthCoverage([]));
   const cases = loadGrowthCases();
+  const genericReasons = structuredClone(cases);
+  for (const c of genericReasons) c.why = 'This email belongs in its assigned job.';
+  assert.throws(() => growthCoverage(genericReasons));
   const easy = structuredClone(cases);
   for (const c of easy) c.hard = false;
   assert.throws(() => growthCoverage(easy));
