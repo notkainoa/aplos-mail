@@ -7,7 +7,7 @@ import type { BlockFile } from '../types';
 import { contentHash } from './hash';
 import { blockAt, type BlockRef } from './paths';
 import type { Scan } from './scan';
-import { checkBlock } from './schema-check';
+import { checkBlockContent } from './content-check';
 import { BAD_NAME } from './lines';
 
 export type BlockSource = 'default' | 'user';
@@ -45,7 +45,7 @@ interface Side {
 }
 
 async function load(ref: BlockRef, side: Side): Promise<LoadedBlock | SkippedBlock> {
-  const check = checkBlock(ref.kind, side.text);
+  const check = checkBlockContent(ref.kind, side.text);
   if (!check.ok) return { ref, path: side.path, source: side.source, reason: check.reason };
   const file = { kind: ref.kind, name: ref.name, block: check.block } as BlockFile;
   const hash = await contentHash(side.text);

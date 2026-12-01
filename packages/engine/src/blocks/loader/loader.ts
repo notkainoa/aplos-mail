@@ -11,7 +11,7 @@ import { keepVersion, historyEntry, listHistory, readVersion, type HistoryEntry 
 import { badNameLine, changeLine, editLine, type ChangeLine } from './lines';
 import { blockAt, blockPath, EDITED_FROM_FILE, type BlockRef } from './paths';
 import { scanRoot, type Scan } from './scan';
-import { checkBlock } from './schema-check';
+import { checkBlockContent } from './content-check';
 import { buildSet, type BlockSet } from './set';
 
 export interface BlockLoaderOptions {
@@ -87,7 +87,7 @@ async function syncEditedFrom(state: State, files: BlockFiles): Promise<void> {
 
 function problemOf(ref: BlockRef, text: string | undefined): string | undefined {
   if (text === undefined) return undefined;
-  const check = checkBlock(ref.kind, text);
+  const check = checkBlockContent(ref.kind, text);
   return check.ok ? undefined : check.reason;
 }
 

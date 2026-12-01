@@ -389,3 +389,33 @@ test('a copy of yours that stops being readable gives way to our default', async
     ['user'],
   );
 });
+
+test('a theme below the contrast minimums or a keys file that breaks the key rules is skipped with its reason', async t => {
+  const r = await rig(t);
+  await put(
+    r.user,
+    'themes/pale.json',
+    '{ "light": { "--ink": "#cccccc", "--canvas": "#ffffff" }, "night": {} }',
+  );
+  await put(
+    r.user,
+    'keys/odd.json',
+    '{ "bindings": { "list": { "e": "mail.done", "q": "mail.teleport" } } }',
+  );
+  await put(r.user, 'keys/steal.json', '{ "bindings": { "global": { "meta+k": "mail.done" } } }');
+  await put(r.user, 'keys/mine.json', '{ "bindings": { "list": { "e": "mail.done" } } }');
+  const loader = await r.open('unwatched');
+  assert.deepEqual(names(loader), ['user:keys/mine']);
+  const reasons = new Map(loader.current().skipped.map(s => [s.path, s.reason]));
+  assert.match(
+    reasons.get('themes/pale.json') ?? '',
+    /^Light: --ink on --canvas has 1\.61:1 contrast .*\(and 10 more problems\)\.$/,
+  );
+  assert.match(reasons.get('keys/odd.json') ?? '', /unknown command "mail\.teleport"/);
+  assert.match(reasons.get('keys/steal.json') ?? '', /⌘K can never be unbound or rebound/);
+  const line = await loader.save(
+    { kind: 'theme', name: 'pale2' },
+    '{ "light": { "--ink": "#cccccc" }, "night": {} }',
+  );
+  assert.match(line?.line ?? '', /^Theme pale2 has a problem, so it is skipped: /);
+});
