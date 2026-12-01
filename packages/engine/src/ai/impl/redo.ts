@@ -6,6 +6,7 @@ import {
   type ConversationFacts,
   type RematchChange,
   type SlowItem,
+  type TreatmentChoice,
 } from '../../blocks/resolve';
 import { decideMany } from '../decider';
 import { capOpen } from '../decider/budget';
@@ -59,6 +60,8 @@ export interface Queued {
   topics: readonly TopicSection[];
   treatment?: MatchedTreatment;
   decidedBy: DecidedBy;
+  /** The topic matches the record already holds; the model is asked only about the others. */
+  checked: RecordWrite['topics'];
   facts: ConversationFacts;
 }
 
@@ -96,18 +99,15 @@ function moveOf(s: StoredRecord, change: RematchChange): RecordWrite {
 const unchanged = (a: RecordWrite, b: RecordWrite) =>
   a.section === b.section && a.treatment === b.treatment;
 
-/** A stable id per batch, so a crashed run that commits the same moves again is a replay. */
-function opIdOf(writes: readonly RecordWrite[]) {
-  let hash = 0x811c9dc5;
-  const text = JSON.stringify(writes);
-  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
-  return `blocks-redo:${(hash >>> 0).toString(36)}:${writes.length}`;
-}
-
+/** Each pass names its commits after the store's newest commit, so moving mail back after a change is never a replay. */
 function commitAll(store: StorePort, writes: readonly RecordWrite[]) {
+  if (writes.length === 0) return;
+  const last = store.read(q =>
+    q.get<{ seq: number | null }>('SELECT max(seq) AS seq FROM commits'),
+  );
   for (let i = 0; i < writes.length; i += WRITES_PER_COMMIT) {
     const batch = writes.slice(i, i + WRITES_PER_COMMIT);
-    store.commit({ opId: opIdOf(batch), origin: 'system', writes: batch });
+    store.commit({ opId: `blocks-redo:${last?.seq ?? 0}:${i}`, origin: 'system', writes: batch });
   }
 }
 
@@ -129,13 +129,17 @@ function queuedOf(
   topics: readonly string[],
   now: number,
 ) {
-  const matched = treatmentFor(compiled, s.conversation, { ai: true, now });
+  // Ask for the shape the blocks give if the topics asked about match, so a topic treatment gets its short version.
+  const asked = topics.map(topic => ({ topic, sure: true }));
+  const record = { ...s.conversation.record, topics: [...(s.write.topics ?? []), ...asked] };
+  const matched = treatmentFor(compiled, { ...s.conversation, record }, { ai: true, now });
   return {
     accountId: s.write.accountId,
     remoteThreadId: s.write.remoteThreadId,
     topics: topicSections(compiled, topics),
     treatment: matched ? { shape: matched.shape, facts: matched.facts } : undefined,
     decidedBy: s.write.decidedBy,
+    checked: s.write.topics,
     facts: s.conversation.facts,
   };
 }
@@ -191,12 +195,32 @@ function itemOf(q: Queued, source: SlowSource): DeciderItem[] {
   ];
 }
 
-/** A model's record goes to the section the blocks give it, now that its topics are checked. */
-function placed(compiled: CompiledBlocks, w: RecordWrite, facts: ConversationFacts, now: number) {
-  const { job, mailKind, topics, section, treatment, decidedBy } = w;
+/** The model answers only the topics it was asked; the matches the record held stay. */
+function mergedTopics(checked: RecordWrite['topics'], answered: RecordWrite['topics']) {
+  const byTopic = new Map((checked ?? []).map(t => [t.topic, t]));
+  for (const t of answered ?? []) byTopic.set(t.topic, t);
+  return byTopic.size > 0 ? [...byTopic.values()] : null;
+}
+
+/** A line needs its short version and a brief its facts; without them the email is shown in full. */
+function shownAs(w: RecordWrite, choice: TreatmentChoice | null): Treatment {
+  const shape = choice?.shape ?? 'full';
+  if ((shape === 'line' || shape === 'brief') && !w.short) return 'full';
+  const held = new Set((w.facts ?? []).map(f => f.name.toLowerCase()));
+  const wanted = shape === 'brief' ? (choice?.facts ?? []) : [];
+  return wanted.every(f => held.has(f.toLowerCase())) ? shape : 'full';
+}
+
+/** A model's record goes to the section and shape the blocks give it, now that its topics are checked. */
+function placed(compiled: CompiledBlocks, q: Queued, w: RecordWrite, now: number): RecordWrite {
+  const topics = mergedTopics(q.checked, w.topics);
+  const { job, mailKind, section, treatment, decidedBy } = w;
   const record = { job, mailKind, topics, section, treatment, facts: w.facts, decidedBy };
-  const choice = sectionFor(compiled, { record, facts }, { ai: true, now });
-  return choice ? { ...w, section: choice.name } : w;
+  const conversation = { record, facts: q.facts };
+  const options = { ai: true, now };
+  const choice = sectionFor(compiled, conversation, options);
+  const shape = shownAs(w, treatmentFor(compiled, conversation, options));
+  return { ...w, topics, section: choice?.name ?? w.section, treatment: shape };
 }
 
 async function drainOnce(
@@ -214,7 +238,7 @@ async function drainOnce(
     const q = batch.find(
       b => b.remoteThreadId === items[i].remoteThreadId && b.accountId === items[i].accountId,
     );
-    if (q) writes.push(placed(compiled, w, q.facts, deps.now()));
+    if (q) writes.push(placed(compiled, q, w, deps.now()));
   });
   commitAll(deps.store, writes);
   return writes.length;

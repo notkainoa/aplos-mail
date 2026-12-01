@@ -16,6 +16,7 @@ const DAY = 86_400_000;
 const NOW = T0 + 20 * DAY;
 const SHOP = 'news@shop.example';
 const TOPIC = 'soccer team';
+const CHESS = 'chess club';
 
 function withStore(fn: (store: StorePort) => Promise<void>) {
   const file = tempDb();
@@ -39,11 +40,13 @@ function seed(store: StorePort, threads: Record<string, number>) {
   store.commit({ opId: `seed-${Object.keys(threads).join()}`, origin: 'sync', writes });
 }
 
-const compile = (extra: Parameters<typeof blocks>[0]['sections'] = []) =>
+type Parts = Parameters<typeof blocks>[0];
+const compile = (extra: Parts['sections'] = [], treatments: Parts['treatments'] = []) =>
   compileBlocks(
     blocks({
       home: [...extra.map(s => s.name), ...DEFAULT_SECTIONS.map(s => s.name)],
       sections: [...extra, ...DEFAULT_SECTIONS],
+      treatments,
     }),
   );
 const SENDER_SECTION = compile([loaded('shop', { match: { sender: 'shop.example' } }, 'yours')]);
@@ -51,8 +54,8 @@ const TOPIC_SECTION = compile([loaded('soccer', { match: { topic: TOPIC } }, 'yo
 
 const sectionOf = (store: StorePort, thread: string) =>
   store.read(q =>
-    q.get<{ section: string; decided_by: string }>(
-      'SELECT r.section, r.decided_by FROM thread_record r JOIN threads t ON t.id = r.thread_id WHERE t.remote_id = ?',
+    q.get<{ section: string; decided_by: string; treatment: string; topics_json: string | null }>(
+      'SELECT r.section, r.decided_by, r.treatment, r.topics_json FROM thread_record r JOIN threads t ON t.id = r.thread_id WHERE t.remote_id = ?',
       thread,
     ),
   );
@@ -73,7 +76,11 @@ function fakeTransport() {
         sure: true,
         kind: 'club newsletter',
         why: 'It is the club newsletter.',
-        topics: [{ topic: TOPIC, sure: true }],
+        short: 'Practice moves to Saturday.',
+        topics: [
+          { topic: TOPIC, sure: true },
+          { topic: CHESS, sure: true },
+        ],
       };
       return {
         content: JSON.stringify({ results: [answer] }),
@@ -202,10 +209,8 @@ test('corrections stay: not moved and not queued', () =>
     const redo = blocksRedo(deps);
     await redo.onBlocksChanged(SENDER_SECTION);
     await redo.onBlocksChanged(TOPIC_SECTION);
-    assert.deepEqual(
-      { ...sectionOf(store, 't1') },
-      { section: 'everythingElse', decided_by: 'you' },
-    );
+    const { section, decided_by } = sectionOf(store, 't1') ?? {};
+    assert.deepEqual({ section, decided_by }, { section: 'everythingElse', decided_by: 'you' });
     assert.deepEqual(asked, ['t2']);
   }));
 
@@ -279,3 +284,45 @@ test('50,000 conversations: the fast speed and the slow queue', async () => {
     file.cleanup();
   }
 });
+
+test('blocks changed and changed back move the mail back', () =>
+  withStore(async store => {
+    seed(store, { t1: 1 });
+    const redo = blocksRedo({ store, now: () => NOW });
+    const other = compile([loaded('offers', { match: { sender: 'shop.example' } }, 'yours')]);
+    await redo.onBlocksChanged(SENDER_SECTION);
+    await redo.onBlocksChanged(other);
+    assert.equal(sectionOf(store, 't1')?.section, 'offers');
+    assert.equal((await redo.onBlocksChanged(SENDER_SECTION)).moved, 1);
+    assert.equal(sectionOf(store, 't1')?.section, 'shop');
+  }));
+
+test('a second topic keeps the first topic match', () =>
+  withStore(async store => {
+    seed(store, { t1: 1 });
+    const { deps } = aiDeps(store);
+    const redo = blocksRedo(deps);
+    await redo.onBlocksChanged(TOPIC_SECTION);
+    const both = compile([
+      loaded('soccer', { match: { topic: TOPIC } }, 'yours'),
+      loaded('chess', { match: { topic: CHESS } }, 'yours'),
+    ]);
+    assert.equal((await redo.onBlocksChanged(both)).decided, 1);
+    const row = sectionOf(store, 't1');
+    assert.equal(row?.section, 'soccer');
+    assert.deepEqual(
+      JSON.parse(row?.topics_json ?? '[]')
+        .map((t: { topic: string }) => t.topic)
+        .sort(),
+      [CHESS, TOPIC],
+    );
+  }));
+
+test('a topic treatment is applied once the model checks the topic', () =>
+  withStore(async store => {
+    seed(store, { t1: 1 });
+    const { deps } = aiDeps(store);
+    const line = compile([], [loaded('soccerLine', { match: { topic: TOPIC }, shape: 'line' })]);
+    assert.equal((await blocksRedo(deps).onBlocksChanged(line)).decided, 1);
+    assert.equal(sectionOf(store, 't1')?.treatment, 'line');
+  }));
