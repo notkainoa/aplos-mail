@@ -1,7 +1,8 @@
 import type { ModelRef } from '@aplos/contract';
 import type { AiChatRequest, AiChatTurn, AiKeySource } from '../../ports/ai';
 import type { LaneInput } from '../../ports/content';
-import type { DecidedBy, Treatment } from '../record';
+import type { Job } from '../jobs';
+import type { DecidedBy, TopicMatch, Treatment } from '../record';
 
 /** A section block with a topic in plain words ("my kid's soccer team"). */
 export interface TopicSection {
@@ -13,6 +14,21 @@ export interface TopicSection {
 export interface MatchedTreatment {
   shape: Treatment;
   facts?: readonly string[];
+  /** The facts a brief cannot do without; absent means every named fact. */
+  required?: readonly string[];
+}
+
+/** What the model decided, for placing the conversation with the blocks. */
+export interface Placeable {
+  job: Job;
+  mailKind: string | null;
+  topics: readonly TopicMatch[] | null;
+}
+
+/** The section and the treatment the blocks give a decided conversation; `null` treatment means shown in full. */
+export interface Placement {
+  section: string | null;
+  treatment: MatchedTreatment | null;
 }
 
 /** One email of the conversation, by remote id. */
@@ -33,7 +49,12 @@ export interface DeciderItem {
   /** The last email the owner saw. */
   seenUpTo?: string | null;
   topics?: readonly TopicSection[];
+  /** What to ask for; with `place`, the facts of every brief that could match, the final one is chosen after. */
   treatment?: MatchedTreatment;
+  /** The blocks' section and treatment once the job, kind and topics are known; absent means the default shapes. */
+  place?: (decided: Placeable) => Placement;
+  /** The kinds of machine mail the blocks name, so the model's kind can match them. */
+  kinds?: readonly string[];
   /** The stored record's decider; a correction (`you`) is never replaced. */
   current?: { decidedBy: DecidedBy } | null;
 }

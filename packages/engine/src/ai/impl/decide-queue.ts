@@ -8,8 +8,8 @@ import { decisionInput } from '../../store/ingest';
 import { hexId } from '../../sync/connect-sessions';
 import { AiCallError } from '../host';
 import { localDay, providerRow } from '../providers';
-import type { RecordWrite } from '../record';
-import { decideMany, DEFAULT_DECIDER_CONFIG } from '../decider';
+import { fromPerson, type RecordWrite } from '../record';
+import { decideMany, DEFAULT_DECIDER_CONFIG, sureJobOf } from '../decider';
 import type {
   DeciderConfig,
   DeciderDeps,
@@ -18,6 +18,7 @@ import type {
   DeciderUsage,
 } from '../decider/types';
 import { plain, rateLimitWait } from './execute';
+import { blocksPart, conversationFacts, decideBlocks, type DecideBlocks } from './decide-blocks';
 import { aiSettings, backgroundGate } from './gate';
 import { enqueue, type JobRow } from './jobs';
 import { meteredChat } from './runtime';
@@ -25,8 +26,8 @@ import { meteredChat } from './runtime';
 /**
  * The decider on new mail (RETHINK.md Part 1 item 10): a sync commit's ingest sentinel queues one `decide` job per
  * conversation whose plain-facts record is from a new email; the runner runs every due one in a single
- * `decideMany` and writes the model's records over the plain facts. Until the block loader lands no treatment and
- * no topics are passed, so each job gets its default shape.
+ * `decideMany` and writes the model's records over the plain facts. The blocks (`decide-blocks.ts`) give each one its
+ * topics, the facts to copy, and its section and treatment once the model has answered.
  */
 
 const DECIDE_PRIORITY = 1;
@@ -155,7 +156,12 @@ function emailsOf(q: StoreReader, accountId: string, threadId: number): DeciderE
 }
 
 /** The conversation as queued; undefined when a newer email or a correction landed since. */
-function itemOf(q: StoreReader, p: DecidePayload): DeciderItem | undefined {
+function itemOf(
+  q: StoreReader,
+  p: DecidePayload,
+  blocks: DecideBlocks,
+  now: number,
+): DeciderItem | undefined {
   const stored = storedRecord(q, p.accountId, p.remoteThreadId);
   if (stored?.decided_by !== 'facts' || stored.decided_from !== p.decidedFrom) return undefined;
   const decision = decisionInput(readerRun(q), stored.thread_id, p.accountId, true);
@@ -163,7 +169,13 @@ function itemOf(q: StoreReader, p: DecidePayload): DeciderItem | undefined {
   const emails = emailsOf(q, p.accountId, stored.thread_id);
   const at = emails.findIndex(e => e.remoteId === p.decidedFrom);
   if (at < 0) return undefined;
+  const facts = conversationFacts(q, stored.thread_id, p.decidedFrom);
+  const known = {
+    pinned: sureJobOf(decision.input, emails[at].text),
+    person: fromPerson(decision.input),
+  };
   return {
+    ...blocksPart(blocks, facts, known, now),
     accountId: p.accountId,
     remoteThreadId: p.remoteThreadId,
     newest: emails[at],
@@ -316,11 +328,13 @@ export async function runDecides(
 ): Promise<DecideOutcome[]> {
   const config = deciderConfig(services);
   if (!config) return rows.map(() => ({ state: 'skipped' }));
+  const blocks = await decideBlocks(services);
+  const now = services.clock.now();
   const items = services.store.read(q =>
     rows.map(row => {
       const p = payloadOf(row);
       if (!p || !backgroundGate(services, 'summaries', p.accountId).ok) return undefined;
-      return itemOf(q, p);
+      return itemOf(q, p, blocks, now);
     }),
   );
   const live = items.flatMap((item, i) => (item ? [{ item, i }] : []));
