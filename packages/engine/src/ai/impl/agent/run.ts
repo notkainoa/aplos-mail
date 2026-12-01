@@ -13,8 +13,9 @@ import { createToolbox, type AgentToolbox } from './toolbox';
 
 /*
  * `Agent/run`, `Agent/stop`, `Agent/write` and `Agent/undo`: the sidebar agent behind the contract. The CLI runners
- * are the host's (`host/ai/agent`), reached through the AI transport the host bound; the block files are whatever
- * the host gave `useBlockTool`. Undo ids live in memory for this engine's life.
+ * are the host's (`host/ai/agent`), reached through the AI transport the host bound; the block tool writes through
+ * what `useBlockTool` was given, else the running block loader (`services.blocks`). Undo ids live in memory for this
+ * engine's life.
  */
 
 export const NO_BLOCKS = "Settings changes aren't available yet.";
@@ -60,8 +61,12 @@ const refusedBlocks: BlockToolDeps = {
   user: { read: async () => undefined },
 };
 
-function blocksOf(services: EngineServices): BlockToolDeps | undefined {
-  return stateOf(services).blocks;
+async function blocksOf(services: EngineServices): Promise<BlockToolDeps | undefined> {
+  const given = stateOf(services).blocks;
+  if (given) return given;
+  const user = services.blockFiles?.user;
+  const service = user ? await services.blocks?.open().catch(() => undefined) : undefined;
+  return service && user ? { loader: service.loader, user } : undefined;
 }
 
 function keepUndo(services: EngineServices, undo: string): string {
@@ -141,9 +146,9 @@ function progress(ctx: MethodContext, runId: string, frame: Record<string, unkno
 /** The run's toolbox: write_block refused plainly with no block files, and each write's args kept for its frame. */
 function runToolbox(
   services: EngineServices,
+  blocks: BlockToolDeps | undefined,
   emit: (event: AgentEvent, lastWrite: string) => void,
 ): AgentToolbox {
-  const blocks = blocksOf(services);
   let lastWrite = '{}';
   const toolbox = createToolbox({
     blocks: blocks ?? refusedBlocks,
@@ -169,8 +174,8 @@ async function drive(
   const { services } = ctx;
   const emit = (event: AgentEvent, lastWrite = '{}') =>
     progress(ctx, runId, frameOf(services, event, lastWrite));
-  const toolbox = runToolbox(services, emit);
   try {
+    const toolbox = runToolbox(services, await blocksOf(services), emit);
     const question = await maskQuestion(services, args.question);
     if (args.power === 'aplos') {
       const model = interactiveModel(services, 'ask', { withMail: true });
@@ -211,7 +216,7 @@ export async function agentWrite(
   args: Input<'Agent/write'>,
   ctx: MethodContext,
 ): Promise<Output<'Agent/write'>> {
-  const blocks = blocksOf(ctx.services);
+  const blocks = await blocksOf(ctx.services);
   if (!blocks) return { ok: false, reason: NO_BLOCKS };
   const result = await runBlockTool(JSON.stringify(args), blocks);
   if (!result.ok) return { ok: false, reason: result.reason };
@@ -225,8 +230,9 @@ export async function agentUndo(
 ): Promise<Output<'Agent/undo'>> {
   const state = stateOf(ctx.services);
   const undo = state.undos.get(args.undoId);
-  if (!undo || !state.blocks) return { ok: false, reason: 'There is nothing to undo.' };
-  const result = await undoBlockWrite(undo, state.blocks);
+  const blocks = undo ? await blocksOf(ctx.services) : undefined;
+  if (!undo || !blocks) return { ok: false, reason: 'There is nothing to undo.' };
+  const result = await undoBlockWrite(undo, blocks);
   if (result.ok) state.undos.delete(args.undoId);
   return result.ok ? { ok: true, line: result.line } : { ok: false, reason: result.reason };
 }

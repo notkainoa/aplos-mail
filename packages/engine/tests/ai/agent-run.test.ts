@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { Frame } from '@aplos/contract';
 import type { AiChatTurn, AiTransport } from '../../src/ai/host';
 import { NO_BLOCKS, useBlockTool, type AgentCliHost } from '../../src/ai/impl/agent';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { nodeBlockFiles } from '../blocks/node-files';
 import { blockRig } from './block-rig';
 import { seedMail, stubTransport, world, type World } from './harness';
 
@@ -167,4 +171,22 @@ test("Agent/run masks the owner's own address before the question reaches the mo
   assert.ok(sent.length > 0);
   assert.ok(sent.every(text => !text.includes('owner@mail.example')));
   await w.engine.close();
+});
+
+test("Agent/write and Agent/undo reach the engine's running block loader with no useBlockTool", async () => {
+  const mine = mkdtempSync(join(tmpdir(), 'agent-live-mine-'));
+  const ours = mkdtempSync(join(tmpdir(), 'agent-live-ours-'));
+  writeFileSync(join(ours, 'home.json'), '{ "sections": [] }\n');
+  const w = await world(stubTransport({}), {
+    user: nodeBlockFiles(mine),
+    defaults: nodeBlockFiles(ours, { readOnly: true }),
+  });
+  const out = await w.call('Agent/write', SOCCER as never);
+  assert.equal(out.ok, true);
+  assert.ok(out.undoId);
+  const undone = await w.call('Agent/undo', { undoId: out.undoId! });
+  assert.equal(undone.ok, true);
+  await w.engine.close();
+  rmSync(mine, { recursive: true, force: true });
+  rmSync(ours, { recursive: true, force: true });
 });
