@@ -68,7 +68,7 @@ test('rematch: only conversations that move are changes; a correction never move
     [
       ['moves', 'shop', 'line'],
       ['old', 'updates', 'line'],
-      ['brief', 'updates', 'brief'],
+      ['brief', 'updates', 'full'],
       ['soccer', 'soccer', 'line'],
       ['nothing', 'everythingElse', null],
     ],
@@ -119,4 +119,27 @@ test('rematch: 50,000 conversations in one pass', () => {
   const { changes } = rematchFixed(compiled, many, AI_ON);
   assert.equal(changes.length, 50_000);
   assert.ok(performance.now() - started < 5_000);
+});
+
+test('rematch: a brief is shown in full until its facts are copied, and once they are it is a brief', () => {
+  const shipping = (facts: { name: string; value: string }[]) =>
+    conv(
+      { mailKind: 'shipping', section: 'updates', treatment: 'line', facts },
+      { sender: 'a@other.test' },
+    );
+  const held = BRIEF_FACTS.map(name => ({ name, value: 'made-up' }));
+  const items: RematchItem[] = [
+    { id: 'missing', conversation: shipping([{ name: 'carrier', value: 'Post' }]) },
+    { id: 'held', conversation: shipping(held) },
+  ];
+  for (const options of [AI_ON, AI_OFF]) {
+    const { changes } = rematchFixed(compiled, items, options);
+    assert.deepEqual(
+      changes.map(c => [c.id, c.treatment]),
+      [
+        ['missing', { name: 'shipping', origin: 'ours', shape: 'full' }],
+        ['held', { name: 'shipping', origin: 'ours', shape: 'brief', facts: BRIEF_FACTS }],
+      ],
+    );
+  }
 });

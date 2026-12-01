@@ -10,7 +10,10 @@ export interface RematchItem {
   conversation: Conversation;
 }
 
-/** A conversation whose section or treatment moves. A `null` side has no block that matches: keep the stored one. */
+/**
+ * A conversation whose section or treatment moves. A `null` side has no block that matches: keep the stored one. A
+ * brief whose facts the record does not hold yet is shown in full until they are copied (Part 1 item 6).
+ */
 export interface RematchChange {
   id: string;
   section: SectionChoice | null;
@@ -53,6 +56,11 @@ function factsMissing(c: Conversation, treatment: TreatmentChoice | null) {
   return treatment.facts.some(name => !held.has(fold(name)));
 }
 
+/** A short version must be complete, or the email is not shortened (Part 1 item 6). */
+function shownInFull({ name, origin }: TreatmentChoice): TreatmentChoice {
+  return { name, origin, shape: 'full' };
+}
+
 /**
  * The fast speed of item 33: after a block file changes, every conversation is matched again on its fixed fields and
  * the topic matches its record already holds, with no model. Returns the conversations that move and those the slow
@@ -66,9 +74,11 @@ export function rematchFixed(
   const changes: RematchChange[] = [];
   const slow: SlowItem[] = [];
   for (const { id, conversation: c } of items) {
-    const treatment = treatmentFor(compiled, c, options);
+    const matched = treatmentFor(compiled, c, options);
+    const missing = factsMissing(c, matched);
+    const treatment = matched && missing ? shownInFull(matched) : matched;
     const topics = options.ai ? uncheckedTopics(compiled, c, options.now) : [];
-    const facts = options.ai && factsMissing(c, treatment);
+    const facts = options.ai && missing;
     if (topics.length > 0 || facts) slow.push({ id, topics, facts });
     if (c.record.decidedBy === 'you') continue;
     const section = sectionFor(compiled, c, options);
