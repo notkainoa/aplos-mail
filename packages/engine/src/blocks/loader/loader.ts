@@ -10,6 +10,7 @@ import type { BlockFiles } from './files';
 import { contentHash } from './hash';
 import { keepVersion, historyEntry, listHistory, readVersion, type HistoryEntry } from './history';
 import {
+  badNameGoneLine,
   badNameLine,
   changeLine,
   editLine,
@@ -232,6 +233,8 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
       const slash = path.indexOf('/');
       lines.push({ path, line: badNameLine(path.slice(0, slash + 1), path.slice(slash + 1)) });
     }
+    for (const path of [...state.user.badNames].sort())
+      if (!next.badNames.has(path)) lines.push({ path, line: badNameGoneLine(path) });
     lines.push(...readabilityLines(next));
     for (const path of next.unreadable) {
       const known = state.user.texts.get(path);

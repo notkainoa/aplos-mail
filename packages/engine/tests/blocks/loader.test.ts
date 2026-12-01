@@ -283,6 +283,13 @@ test('notices a file someone else added, changed or removed, as one plain line w
     ],
   );
   assert.deepEqual(await loader.refresh(), [], 'nothing new');
+  await rm(join(r.user, 'sections/Kid Soccer.json'));
+  assert.deepEqual(
+    (await loader.refresh()).map(l => l.line),
+    ['Removed sections/Kid Soccer.json.'],
+    'a deleted badly named file leaves the skipped list',
+  );
+  assert.ok(!JSON.stringify(loader.current().skipped).includes('Kid Soccer'));
 
   const undoAdd = await loader.undo(added.undo ?? '');
   assert.equal(undoAdd?.line, 'Removed section Soccer.');
