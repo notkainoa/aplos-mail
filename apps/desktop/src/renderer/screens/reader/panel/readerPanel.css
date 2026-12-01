@@ -1,0 +1,98 @@
+/* The default reader panel (DESIGN 7.5): one column of --reader-w, the short version in the serif at the summary size,
+   its facts as quiet label/value lines, then the actions. The email is the core's frame under this column. Tokens only;
+   the kit's buttons own their looks. */
+.aplos-reader-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: min(var(--reader-w), calc(100% - 2 * var(--gutter)));
+  margin: 0 auto;
+  padding: var(--space-7) 0 var(--space-5);
+  color: var(--ink);
+  font: var(--type-ui);
+  letter-spacing: var(--track-ui);
+}
+.aplos-reader-panel__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.aplos-reader-panel__from {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  font-weight: 500;
+}
+.aplos-reader-panel__from[data-unread='true'] {
+  font-weight: 600;
+}
+.aplos-reader-panel__from time,
+.aplos-reader-panel__subject,
+.aplos-reader-panel__by,
+.aplos-reader-panel__choices > span {
+  color: var(--dim);
+  font: var(--type-small);
+  font-weight: 400;
+  letter-spacing: var(--track-small);
+}
+.aplos-reader-panel__subject,
+.aplos-reader-panel__by {
+  margin: 0;
+}
+.aplos-reader-panel__summary {
+  margin: 0;
+  max-width: var(--measure-read);
+  font: var(--type-summary);
+  letter-spacing: var(--track-summary);
+  font-variation-settings: 'opsz' var(--opsz-summary);
+}
+.aplos-reader-panel__short {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.aplos-reader-panel__facts {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+.aplos-reader-panel__facts > div {
+  display: flex;
+  gap: var(--space-3);
+}
+.aplos-reader-panel__facts dt {
+  min-width: var(--sender-w);
+  color: var(--dim);
+}
+.aplos-reader-panel__facts dd {
+  margin: 0;
+  color: var(--ink-2);
+}
+.aplos-reader-panel__actions,
+.aplos-reader-panel__choices,
+.aplos-reader-panel__refusal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.aplos-reader-panel__refusal {
+  color: var(--stamp-ink);
+}
+.aplos-reader-panel__why {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: var(--hairline) solid var(--line);
+}
+.aplos-reader-panel__reason {
+  margin: 0;
+  color: var(--ink-2);
+}
+.aplos-reader-panel__part {
+  display: contents;
+}

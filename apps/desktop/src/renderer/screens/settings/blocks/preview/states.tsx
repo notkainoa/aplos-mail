@@ -9,7 +9,7 @@ import { BlocksPage, type BlocksPageActions } from '../BlocksPage';
 import { createBlocksController, type BlocksController } from '../controller';
 import { createFakeBlocksSource, type FakeBlocksSource } from '../fake';
 import type { BlocksSnapshot } from '../source';
-import { DEFAULTS, HISTORY, NOW, SNAPSHOT, WITH_BROKEN } from './fixtures';
+import { COMPARISONS, DEFAULTS, HISTORY, NOW, SNAPSHOT, WITH_BROKEN } from './fixtures';
 
 export interface BlocksStateSpec {
   readonly title: string;
@@ -18,6 +18,7 @@ export interface BlocksStateSpec {
 }
 
 const PEOPLE = { kind: 'section', name: 'people' } as const;
+const STANDARD = { kind: 'keys', name: 'standard' } as const;
 
 export const STATES: Readonly<Record<string, BlocksStateSpec>> = {
   'in-use': {
@@ -45,6 +46,17 @@ export const STATES: Readonly<Record<string, BlocksStateSpec>> = {
       await controller.reset(PEOPLE);
     },
   },
+  compare: {
+    title:
+      'An edited default beside the original Aplos updated, with Keep mine and Use the new one',
+    snapshot: SNAPSHOT,
+    run: controller => controller.openCompare(STANDARD),
+  },
+  'used-new': {
+    title: 'Use the new one confirmed, with the Undo line',
+    snapshot: SNAPSHOT,
+    run: controller => controller.useNew(STANDARD),
+  },
   'read-failed': {
     title: 'The blocks could not be read',
     snapshot: SNAPSHOT,
@@ -63,6 +75,7 @@ export function PreviewBlocks({ spec }: { spec: BlocksStateSpec }) {
       snapshot: spec.snapshot,
       history: HISTORY,
       defaults: DEFAULTS,
+      comparisons: COMPARISONS,
       now: NOW,
     });
     const made = createBlocksController(fake, {
@@ -84,7 +97,11 @@ export function PreviewBlocks({ spec }: { spec: BlocksStateSpec }) {
     });
     return { controller: made, source: fake };
   });
-  const state = useSyncExternalStore(controller.subscribe, controller.getState);
+  const state = useSyncExternalStore(
+    controller.subscribe,
+    controller.getState,
+    controller.getState,
+  );
   // Strict mode runs the effect twice; the state's script runs once.
   const ran = useRef(false);
 
@@ -104,6 +121,10 @@ export function PreviewBlocks({ spec }: { spec: BlocksStateSpec }) {
       openHistory: ref => void controller.openHistory(ref),
       closeHistory: controller.closeHistory,
       restore: (ref, version) => void controller.restore(ref, version),
+      openCompare: ref => void controller.openCompare(ref),
+      closeCompare: controller.closeCompare,
+      keepMine: ref => void controller.keepMine(ref),
+      useNew: ref => void controller.useNew(ref),
     }),
     [controller],
   );

@@ -391,7 +391,7 @@ describe('write failure and destructive steps', () => {
 });
 
 describe('states, copy and design rules', () => {
-  test('nav: eight sections in order with aria-current on the active one; no page title', () => {
+  test('nav: nine sections in order with aria-current on the active one; no page title', () => {
     for (const name of names) {
       const markup = render(name);
       assert.equal((markup.match(/aria-current="page"/g) ?? []).length, 1, name);
@@ -407,6 +407,7 @@ describe('states, copy and design rules', () => {
       'Notifications',
       'Accounts',
       'Keyboard',
+      'Blocks',
       'Help &amp; about',
     ];
     let at = 0;

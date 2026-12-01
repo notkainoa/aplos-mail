@@ -12,6 +12,7 @@ import { FailureLine, MissingAnchor } from './parts';
 import { navItems } from './settings.model';
 import { focusRowId, focusRowTarget } from './rowFocus';
 import type { WriteFailure } from './ports';
+import { BlocksSection } from './blocks/BlocksSection';
 import { Accounts } from './sections/accounts';
 import { Ai } from './sections/ai';
 import { Calendar } from './sections/calendar';
@@ -39,6 +40,7 @@ const SECTION_VIEWS: Record<SettingSection, (props: SectionProps) => ReactNode> 
   notifications: Notifications,
   accounts: Accounts,
   keyboard: Keyboard,
+  blocks: BlocksSection,
   help: Help,
 };
 

@@ -168,6 +168,8 @@ export const CONTROLS: readonly ControlSpec[] = [
   },
   // DESIGN §7.12 [F8]: the first-sync screen owns Esc in every state, drill included.
   { id: 'onboarding.openAplos', label: 'Open Aplos', keys: ['Escape'], contexts: ['firstSync'] },
+  // RETHINK Part 2: in the kinds review, C changes how the kind on screen is shown.
+  { id: 'onboarding.change', label: 'Change it', keys: ['c'], contexts: ['firstSync'] },
 
   // "Try the keys while you wait" (DESIGN §7.12): practice letters only, nothing real changes.
   {

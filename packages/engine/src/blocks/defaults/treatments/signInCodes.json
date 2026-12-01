@@ -1,0 +1,7 @@
+{
+  "$schema": "../../schemas/treatment.schema.json",
+  "match": {
+    "kind": "sign-in codes"
+  },
+  "shape": "line"
+}

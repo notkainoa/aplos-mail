@@ -1,0 +1,7 @@
+{
+  "$schema": "../../schemas/treatment.schema.json",
+  "match": {
+    "job": "update"
+  },
+  "shape": "line"
+}
