@@ -30,6 +30,8 @@ import {
   ModelRef,
 } from '../schemas/ai';
 import { SetupStatus } from '../schemas/session';
+import { SectionName } from '../panels/manifest';
+import { PanelRecord } from '../panels/protocol';
 
 const provider = choice([
   'groq',
@@ -46,6 +48,18 @@ const requestId = Id;
 /** Where the provider's key now comes from; never any of its characters. */
 const keySource = z.object({
   keySource: z.union([z.enum(['env', 'keychain', 'none']), z.string()]),
+});
+
+const RecordJob = choice(['ask', 'update', 'read', 'newPerson', 'record', 'other']);
+const RecordTreatment = choice(['line', 'brief', 'full', 'hidden']);
+/** What `Record/undo` needs: the record the correction replaced (`historyId` null: the plain facts decide again). */
+const RecordUndo = z.object({ conversationId: Id, historyId: z.nullable(Count) });
+/** "Do this for all from this sender / of this kind": the block file a yes would write, as JSON text. */
+const BlockOffer = z.object({
+  scope: choice(['sender', 'kind']),
+  kind: choice(['section', 'treatment']),
+  name: SectionName,
+  block: text(10_000),
 });
 
 export const ai = area('ai', {
@@ -199,6 +213,57 @@ export const ai = area('ai', {
     scope: 'admin',
     input: z.object({ model: ModelRef }),
     output: z.object({ ms: DurationMs, tools: z.boolean() }),
+  },
+  'Record/get': {
+    summary:
+      "One conversation's record (RETHINK.md Part 3 item 31): its job, section, treatment, short version, facts and reason. A change arrives as a `Record` state change.",
+    kind: 'query',
+    scope: 'read',
+    input: z.object({ conversationId: Id }),
+    output: z.object({ record: PanelRecord }),
+  },
+  'Record/home': {
+    summary:
+      "Home's records, in the `home` file's section order and newest first within a section, one page at a time. Pass `next` back as `after`; a `Record` state change means re-read.",
+    kind: 'query',
+    scope: 'read',
+    input: z.object({
+      after: z.optional(line(500)),
+      limit: z.optional(z.int().check(z.minimum(1), z.maximum(1_000))),
+    }),
+    output: z.object({
+      /** Every section, in the order Home shows them. */
+      order: z.array(SectionName),
+      records: z.array(PanelRecord),
+      /** Absent on the last page. */
+      next: z.optional(line(500)),
+    }),
+  },
+  'Record/correct': {
+    summary:
+      'Fix one conversation (item 32): its section and treatment, decided by you, in one commit. Returns the undo and the "do this for all" offers as block files; nothing is written to your blocks.',
+    kind: 'command',
+    scope: 'triage',
+    input: z.object({
+      opId: OpId,
+      conversationId: Id,
+      job: z.optional(RecordJob),
+      section: SectionName,
+      treatment: RecordTreatment,
+    }),
+    output: z.object({
+      receipt: Receipt,
+      /** Null when nothing changed (a replayed `opId`, or the record already said so). */
+      undo: z.nullable(RecordUndo),
+      offers: z.array(BlockOffer),
+    }),
+  },
+  'Record/undo': {
+    summary: 'Undo a correction: puts back exactly the record it replaced, in one write.',
+    kind: 'command',
+    scope: 'triage',
+    input: z.object({ opId: OpId, undo: RecordUndo }),
+    output: z.object({ receipt: Receipt }),
   },
 });
 
