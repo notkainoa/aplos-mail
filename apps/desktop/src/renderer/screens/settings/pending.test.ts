@@ -108,7 +108,7 @@ const asReady = (p: AiProvider): AiProvider =>
   p.id === 'gemini' ? { ...p, status: 'ready', keySource: 'keychain' } : p;
 
 describe('ui-settings: behaviour and DOM (dom)', () => {
-  // covered: screens.test.tsx: nav: eight sections in order with aria-current on the active one; no page title
+  // covered: screens.test.tsx: nav: nine sections in order with aria-current on the active one; no page title
 
   test.todo(
     `settings.rows.height – 40 px rows, 48 px with a hint, at every density [waits: Playwright base]`,
@@ -879,7 +879,7 @@ describe('ui-settings: design checks (dom / visual)', () => {
 
   // covered: screens.test.tsx: a canary planted in provider, account, settings and client data appears nowhere in any state
 
-  // covered: screens.test.tsx: nav: eight sections in order with aria-current on the active one; no page title
+  // covered: screens.test.tsx: nav: nine sections in order with aria-current on the active one; no page title
 
   // covered: screens.test.tsx: no banned phrase, exclamation mark, glyph or round-2 provider appears in any state
 });

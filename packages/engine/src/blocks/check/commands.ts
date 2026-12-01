@@ -165,6 +165,7 @@ export const CORE_COMMANDS: readonly CommandEntry[] = [
   { id: 'onboarding.back', label: 'Go back a step', contexts: ['onboarding'] },
   { id: 'onboarding.skipSetup', label: 'Skip setup', contexts: ['onboarding'] },
   { id: 'onboarding.openAplos', label: 'Open Aplos', contexts: ['firstSync'] },
+  { id: 'onboarding.change', label: 'Change it', contexts: ['firstSync'] },
   { id: 'drill.next', label: 'Next practice letter', contexts: ['drill'] },
   { id: 'drill.previous', label: 'Previous practice letter', contexts: ['drill'] },
   { id: 'drill.suggested', label: 'Run the suggestion', contexts: ['drill'] },
