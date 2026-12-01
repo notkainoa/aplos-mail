@@ -145,6 +145,14 @@ export function CheckPanel({
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
       const target = event.target as HTMLElement | null;
+      if (
+        (event.key === 'Enter' || event.key === ' ') &&
+        target !== null &&
+        target.closest('button, a[href]') !== null
+      ) {
+        return;
+      }
+
       const inTextInput =
         target !== null &&
         (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);

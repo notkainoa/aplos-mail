@@ -105,6 +105,15 @@ export function BlockPreviewCard({ preview, port, initialState, onDone }: BlockP
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLElement>) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        (event.key === 'Enter' || event.key === ' ') &&
+        target !== null &&
+        target.closest('button, a[href]') !== null
+      ) {
+        return;
+      }
+
       const intent = interpretPreviewKey({
         key: event.key,
         metaKey: event.metaKey,
