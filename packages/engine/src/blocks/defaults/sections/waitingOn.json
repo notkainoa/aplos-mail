@@ -1,0 +1,7 @@
+{
+  "$schema": "../../schemas/section.schema.json",
+  "title": "Waiting on",
+  "match": {
+    "awaitingReply": true
+  }
+}
