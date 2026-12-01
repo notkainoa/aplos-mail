@@ -1,6 +1,5 @@
 import type { IrreversibleAction } from '@aplos/contract/panels/manifest';
 import type { PanelAction } from '@aplos/contract/panels/protocol';
-import type { BlockUndo } from '../block-tool/tool';
 
 /*
  * What one sidebar-agent run tells the sidebar (RETHINK.md Part 4 items 1 and 2). A write already happened and
@@ -20,7 +19,8 @@ export interface AgentRequest {
 export type AgentEvent =
   | { type: 'step'; text: string }
   | { type: 'text'; text: string }
-  | { type: 'wrote'; line: string; undo: BlockUndo }
+  /** `undo` is the block loader's history entry for the line's Undo; absent when it cannot be undone. */
+  | { type: 'wrote'; line: string; undo?: string }
   | { type: 'request'; request: AgentRequest }
   | { type: 'failed'; reason: string };
 

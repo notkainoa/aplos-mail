@@ -11,8 +11,8 @@ import {
   type AgentEvent,
   type AgentMail,
 } from '../../src/ai/impl/agent';
-import type { BlockFiles } from '../../src/ai/impl/block-tool/ports';
 import type { BlockToolDeps } from '../../src/ai/impl/block-tool/tool';
+import { openBlockLoader, type BlockFiles } from '../../src/blocks/loader';
 import { seedMail, world } from './harness';
 
 /*
@@ -25,21 +25,20 @@ function memoryFiles(): BlockFiles & { map: Map<string, string> } {
   return {
     map,
     list: async folder =>
-      [...map.keys()].filter(p => p.startsWith(folder)).map(p => p.slice(folder.length)),
-    read: async path => map.get(path) ?? null,
+      [...map.keys()]
+        .filter(p => p.startsWith(folder) && !p.slice(folder.length).includes('/'))
+        .map(p => p.slice(folder.length)),
+    read: async path => map.get(path),
     write: async (path, text) => void map.set(path, text),
     remove: async path => void map.delete(path),
     watch: () => () => {},
   };
 }
 
-function blocks(files = memoryFiles()): BlockToolDeps {
-  return {
-    files,
-    defaults: { read: async () => null },
-    check: (_k, json) => ({ ok: true, block: JSON.parse(json) }),
-    now: () => 0,
-  };
+/** The real block loader and schema check over an in-memory data folder, with no defaults. */
+async function blocks(user = memoryFiles()): Promise<BlockToolDeps> {
+  const loader = await openBlockLoader({ user, defaults: memoryFiles(), clock: { now: () => 0 } });
+  return { loader, user };
 }
 
 const fakeMail: AgentMail = {
@@ -77,7 +76,8 @@ const say =
   (content: string): Script =>
   () => ({ content, toolCalls: [] });
 
-async function run(turns: Script[], mail = fakeMail, deps = blocks()) {
+async function run(turns: Script[], mail = fakeMail, given?: BlockToolDeps) {
+  const deps = given ?? (await blocks());
   const events: AgentEvent[] = [];
   const emit = (e: AgentEvent) => void events.push(e);
   const model = scripted(turns);
@@ -97,17 +97,17 @@ test('a section the model writes shows its line with Undo and the model reads ba
         tool('write_block', {
           action: 'create',
           kind: 'section',
-          name: 'soccer',
-          block: { title: 'Soccer', match: {} },
+          name: 'Soccer',
+          block: { title: 'Soccer', match: { topic: 'soccer' } },
         }),
       say('Done. Soccer mail now has its own section.'),
     ],
     fakeMail,
-    blocks(files),
+    await blocks(files),
   );
   const wrote = events.find(e => e.type === 'wrote');
   assert.equal(wrote?.type === 'wrote' && wrote.line, 'New section Soccer. Undo');
-  assert.ok(files.map.has('sections/soccer.json'));
+  assert.ok(files.map.has('sections/Soccer.json'));
   const toolMsg = calls[1]!.messages.at(-1)!;
   assert.equal(toolMsg.role === 'tool' && toolMsg.content, 'New section Soccer.');
   assert.deepEqual(events[0], { type: 'step', text: 'Changing your settings' });
@@ -188,7 +188,7 @@ test('a stopped run ends quietly', async () => {
   const events: AgentEvent[] = [];
   const stop = new AbortController();
   const toolbox = createToolbox({
-    blocks: blocks(),
+    blocks: await blocks(),
     mail: fakeMail,
     emit: e => void events.push(e),
   });
@@ -246,12 +246,12 @@ test('Stop during one tool call starts none of the calls still queued after it',
       return [];
     },
   };
-  const toolbox = createToolbox({ blocks: blocks(files), mail, emit });
+  const toolbox = createToolbox({ blocks: await blocks(files), mail, emit });
   const write = {
     action: 'create',
     kind: 'section',
-    name: 'soccer',
-    block: { title: 'Soccer', match: {} },
+    name: 'Soccer',
+    block: { title: 'Soccer', match: { topic: 'soccer' } },
   };
   const chat = async (): Promise<AiChatTurn> => ({
     content: '',
@@ -261,6 +261,6 @@ test('Stop during one tool call starts none of the calls still queued after it',
     ],
   });
   await runAplosAgent({ question: 'q', chat, toolbox, signal: stop.signal }, emit);
-  assert.equal(files.map.size, 0);
+  assert.ok(!files.map.has('sections/Soccer.json'));
   assert.ok(!events.some(e => e.type === 'wrote' || e.type === 'failed'));
 });
