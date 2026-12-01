@@ -763,8 +763,8 @@ export interface CommitExtensionTx {
   touchThread(accountId: string, remoteThreadId: string): void;
   touchMessage(accountId: string, remoteId: string): void;
   /**
-   * `LaneInput` for a thread from its newest inbound message, as the store gives `laneFor`, plus that message's remote
-   * id; undefined when the thread is unknown or the owner wrote every message.
+   * `LaneInput` for a thread from its newest inbound message not in Trash or Spam, built as the store builds it for
+   * `laneFor`, plus that message's remote id; undefined when the thread is unknown or no such message is left.
    */
   laneInput(
     accountId: string,
@@ -791,6 +791,17 @@ export interface CommitExtension {
    * rows for mail stored before it existed (eng-ai's record), so an existing mailbox does not wait for new mail.
    */
   catchUp?(tx: CommitExtensionTx): void;
+  /**
+   * Runs once per commit, after `ingest` and before `catchUp`, in the same transaction, with every thread still in the
+   * store whose messages changed: a message written or deleted, a placement (label, folder, Gmail tab, Trash) or a flag
+   * changed, a thread merged. eng-ai's record decides those conversations again.
+   */
+  threads?(threads: readonly ChangedThread[], tx: CommitExtensionTx): void;
+}
+
+export interface ChangedThread {
+  accountId: string;
+  remoteThreadId: string;
 }
 
 // ---------------------------------------------------------------- ingest (seam 2)
