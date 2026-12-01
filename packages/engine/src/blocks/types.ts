@@ -32,7 +32,7 @@ export interface Match {
   date?: DateMatch;
   /** Whether you have written to the sender. */
   writtenTo?: boolean;
-  /** You sent the last email and nobody has answered (`reply_status = 'awaitingReply'`). */
+  /** You sent the last email and nobody has answered. */
   awaitingReply?: boolean;
   /** A few plain words, such as "my kid's soccer team". */
   topic?: string;

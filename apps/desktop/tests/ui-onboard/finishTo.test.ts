@@ -31,15 +31,21 @@ function atFirstSync(): FlowState {
     { type: 'next' },
     { type: 'next' },
     { type: 'next' },
+    { type: 'next' },
   ]);
   assert.equal(state.step, 'firstSync');
   return state;
 }
 
-/** A window on the named step, no accounts: welcome → accounts → ai → permissions. */
-function atPermissions(): FlowState {
-  const { state } = runFlow([{ type: 'next' }, { type: 'next' }, { type: 'next' }]);
-  assert.equal(state.step, 'permissions');
+/** A window on the last setup step, no accounts: welcome → accounts → ai → firstLook → keys. */
+function atKeys(): FlowState {
+  const { state } = runFlow([
+    { type: 'next' },
+    { type: 'next' },
+    { type: 'next' },
+    { type: 'next' },
+  ]);
+  assert.equal(state.step, 'keys');
   return state;
 }
 
@@ -131,7 +137,7 @@ describe('finishOnboarding to: settings.ai', () => {
       ['Skip setup on Welcome', initialFlow(), { type: 'skip' }],
       ['Esc on Welcome (Skip setup)', initialFlow(), { type: 'esc' }],
       ['Try demo mail on Accounts', runFlow([{ type: 'next' }]).state, { type: 'demoLoaded' }],
-      ['Finish setup with nothing to sync', atPermissions(), { type: 'next' }],
+      ['Finish setup with nothing to sync', atKeys(), { type: 'next' }],
       ['Open Aplos on first sync', atFirstSync(), { type: 'open' }],
       ['Esc on first sync (Open Aplos)', atFirstSync(), { type: 'esc' }],
       ['Continue on first sync', atFirstSync(), { type: 'next' }],

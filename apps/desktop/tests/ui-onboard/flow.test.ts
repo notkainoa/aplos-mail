@@ -29,7 +29,7 @@ function at(step: StepId, connected = false): FlowState {
       accountId: 'a1',
     });
   }
-  const order: StepId[] = ['welcome', 'accounts', 'ai', 'permissions', 'firstSync'];
+  const order: StepId[] = ['welcome', 'accounts', 'ai', 'firstLook', 'keys', 'firstSync'];
   for (let i = 0; i < order.indexOf(step); i += 1) events.push({ type: 'next' });
   const out = runFlow(events);
   assert.equal(out.state.step, step);
@@ -38,27 +38,33 @@ function at(step: StepId, connected = false): FlowState {
 }
 
 describe('steps and keys', () => {
-  test('next walks Welcome → Accounts → AI → permissions', () => {
-    const { state } = runFlow([{ type: 'next' }, { type: 'next' }, { type: 'next' }]);
-    assert.equal(state.step, 'permissions');
+  test('next walks Welcome → Accounts → AI → first look → keys, with no telemetry step', () => {
+    const walked: StepId[] = [];
+    let state = initialFlow();
+    for (let i = 0; i < 4; i += 1) {
+      state = reduceFlow(state, { type: 'next' }).state;
+      walked.push(state.step);
+    }
+    assert.deepEqual(walked, ['accounts', 'ai', 'firstLook', 'keys']);
   });
 
   test('Finish setup with a real account connected goes to first sync', () => {
-    const out = reduceFlow(at('permissions', true), { type: 'next' });
+    const out = reduceFlow(at('keys', true), { type: 'next' });
     assert.equal(out.state.step, 'firstSync');
     assert.deepEqual(out.effects, []);
   });
 
   test('Finish setup with no real account ends setup as finished and hands over (no first sync)', () => {
-    const out = reduceFlow(at('permissions'), { type: 'next' });
-    assert.equal(out.state.step, 'permissions');
+    const out = reduceFlow(at('keys'), { type: 'next' });
+    assert.equal(out.state.step, 'keys');
     assert.deepEqual(out.effects, [{ type: 'setupEnd', reason: 'finished' }, { type: 'handoff' }]);
   });
 
-  test('Esc goes back a step on Accounts, AI and permissions', () => {
+  test('Esc goes back a step on Accounts, AI, the first look and the keys', () => {
     assert.equal(reduceFlow(at('accounts'), { type: 'esc' }).state.step, 'welcome');
     assert.equal(reduceFlow(at('ai'), { type: 'esc' }).state.step, 'accounts');
-    assert.equal(reduceFlow(at('permissions'), { type: 'esc' }).state.step, 'ai');
+    assert.equal(reduceFlow(at('firstLook'), { type: 'esc' }).state.step, 'ai');
+    assert.equal(reduceFlow(at('keys'), { type: 'esc' }).state.step, 'firstLook');
   });
 
   test('keys-onb-esc-ladder: Esc on Welcome is Skip setup', () => {
@@ -100,13 +106,15 @@ describe('steps and keys', () => {
       { type: 'next' },
       { type: 'next' },
       { type: 'next' },
+      { type: 'next' },
     ]);
     assert.notEqual(state.step, 'firstSync');
   });
 
-  test('dashes: Welcome 1 of 4 … permissions 4 of 4; none on first sync', () => {
-    assert.deepEqual(dashesFor('welcome'), { step: 1, of: 4 });
-    assert.deepEqual(dashesFor('permissions'), { step: 4, of: 4 });
+  test('dashes: Welcome 1 of 5 … the keys 5 of 5; none on first sync', () => {
+    assert.deepEqual(dashesFor('welcome'), { step: 1, of: 5 });
+    assert.deepEqual(dashesFor('firstLook'), { step: 4, of: 5 });
+    assert.deepEqual(dashesFor('keys'), { step: 5, of: 5 });
     assert.equal(dashesFor('firstSync'), undefined);
   });
 
@@ -117,15 +125,20 @@ describe('steps and keys', () => {
     assert.equal(flowView(initialFlow({ hasDemo: true })).tryDemo, false);
   });
 
-  test('keys-onb-return-each-step: Welcome and permissions name their filled main action (F12)', () => {
+  test('keys-onb-return-each-step: Welcome and the first look name their filled main action (F12)', () => {
     assert.deepEqual(flowView(initialFlow()).focus, { kind: 'button', label: 'Add account' });
-    assert.deepEqual(flowView(at('permissions')).focus, { kind: 'button', label: 'Finish setup' });
+    assert.deepEqual(flowView(at('firstLook')).focus, { kind: 'button', label: 'Continue' });
+  });
+
+  test('the keys step resolves the drill context above the window', () => {
+    assert.deepEqual(flowView(at('keys')).contexts, ['onboarding', 'drill']);
+    assert.deepEqual(flowView(at('firstLook')).contexts, ['onboarding']);
   });
 });
 
 describe('F9: a connect that resolves never navigates', () => {
   const outcomes = ['connected', 'failed', 'cancelled'] as const;
-  for (const step of ['welcome', 'accounts', 'ai', 'permissions'] as const) {
+  for (const step of ['welcome', 'accounts', 'ai', 'firstLook', 'keys'] as const) {
     for (const outcome of outcomes) {
       test(`resolve ${outcome} while on ${step}: step unchanged, no effects`, () => {
         const start = { ...at(step), pendingConnectId: 'late' };
@@ -153,13 +166,13 @@ describe('F9: a connect that resolves never navigates', () => {
       { type: 'connectResolved', connectId: 'c1', outcome: 'connected', accountId: 'a1' },
     ]);
     assert.equal(state.step, 'ai', 'the late answer did not move the window');
-    const out = runFlow([{ type: 'next' }, { type: 'next' }], state);
+    const out = runFlow([{ type: 'next' }, { type: 'next' }, { type: 'next' }], state);
     assert.equal(out.state.step, 'firstSync');
   });
 });
 
 describe('close-at-any-moment matrix (plan 30 U8 acceptance 2; F1, F2)', () => {
-  const steps: StepId[] = ['welcome', 'accounts', 'ai', 'permissions', 'firstSync'];
+  const steps: StepId[] = ['welcome', 'accounts', 'ai', 'firstLook', 'keys', 'firstSync'];
   // Connect states at the flow level: idle (none), pending (started, unanswered), connected (answered),
   // syncing and synced (first sync running or done; the flow holds the same facts, the screen differs).
   const connectStates = ['idle', 'pending', 'connected', 'syncing', 'synced'] as const;
@@ -175,7 +188,7 @@ describe('close-at-any-moment matrix (plan 30 U8 acceptance 2; F1, F2)', () => {
         accountId: 'a1',
       });
     }
-    const order: StepId[] = ['welcome', 'accounts', 'ai', 'permissions', 'firstSync'];
+    const order: StepId[] = ['welcome', 'accounts', 'ai', 'firstLook', 'keys', 'firstSync'];
     for (let i = 0; i < order.indexOf(step); i += 1) events.push({ type: 'next' });
     return events;
   }
@@ -219,7 +232,7 @@ describe('close-at-any-moment matrix (plan 30 U8 acceptance 2; F1, F2)', () => {
     ['demo', { type: 'demoLoaded' }, 'demo'],
   ] as const) {
     test(`F1: ${label} then the window closes: still exactly one Setup/end (${reason})`, () => {
-      const start = label === 'finished' ? at('permissions') : initialFlow();
+      const start = label === 'finished' ? at('keys') : initialFlow();
       const out = runFlow([event, { type: 'close' }], start);
       assert.deepEqual(ends(out.effects), [{ type: 'setupEnd', reason }]);
     });

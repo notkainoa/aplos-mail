@@ -3,13 +3,18 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { jobFor } from '../../src/ai/jobs';
-import { JOB_SECTION, type Treatment } from '../../src/ai/record';
+import { JOB_SECTION } from '../../src/ai/record';
 import { canonicalChord, checkKeys, checkThemeContrast } from '../../src/blocks/check';
 import { BLOCK_EXTENSION, BLOCK_FOLDERS, BLOCK_NAME, HOME_FILE } from '../../src/blocks/folders';
+import {
+  compileBlocks,
+  resolveConversation,
+  type Conversation,
+  type ConversationFacts,
+} from '../../src/blocks/resolve';
 import type {
   HomeOrder,
   KeysBlock,
-  Match,
   SectionBlock,
   SettingsBlockKind,
   ThemeBlock,
@@ -215,68 +220,43 @@ test("the default keys file is DESIGN 8's keymap as the command catalog declares
   assert.equal(bindings.global?.Escape, 'nav.back');
 });
 
-/** Facts about one email for the fixed fields; the corpus has no kinds and no topics (AI off). */
-interface Facts {
-  job: Job;
-  kind?: string;
-  sender: string;
-  accounts: readonly string[];
-  labels: readonly string[];
-  date: number;
-  writtenTo: boolean;
-  awaitingReply: boolean;
-}
-
-const anyOf = <T>(want: T | readonly T[] | undefined, has: (one: T) => boolean) =>
-  want === undefined || (Array.isArray(want) ? want : [want as T]).some(has);
 const DAY = 86_400_000;
+const ours = <B>(blocks: Map<string, B>) =>
+  [...blocks].map(([name, block]) => ({ name, origin: 'ours' as const, block }));
+const compiled = compileBlocks({
+  home,
+  sections: ours(sections),
+  treatments: ours(treatments),
+  rules: [],
+});
 
-function senderIs(want: string, address: string) {
-  const at = address.toLowerCase();
-  const w = want.toLowerCase();
-  return w.includes('@') ? at === w : at.endsWith(`@${w}`);
-}
-
-/** Every fixed field given must hold (Part 3 item 12); a topic is ignored, as with AI off. */
-function matches(match: Match, facts: Facts, now: number) {
-  const age = now - facts.date;
-  return (
-    anyOf(match.job, job => job === facts.job) &&
-    anyOf(match.kind, kind => kind === facts.kind) &&
-    anyOf(match.sender, sender => senderIs(sender, facts.sender)) &&
-    anyOf(match.account, account => facts.accounts.includes(account)) &&
-    anyOf(match.label, label => facts.labels.includes(label)) &&
-    (match.date?.newerThanDays === undefined || age < match.date.newerThanDays * DAY) &&
-    (match.date?.olderThanDays === undefined || age > match.date.olderThanDays * DAY) &&
-    (match.writtenTo === undefined || match.writtenTo === facts.writtenTo) &&
-    (match.awaitingReply === undefined || match.awaitingReply === facts.awaitingReply)
-  );
-}
-
-/**
- * A minimal first-match placement until the resolver lands: Home's order first (item 23), then the other sections by
- * name. Needs you and New people leave out mail awaiting a reply, so it reaches Waiting on after them.
- */
-function place(facts: Facts, now: number) {
-  const rest = [...sections.keys()].filter(name => !home.sections.includes(name)).sort();
-  return [...home.sections, ...rest].find(name => {
-    const section = sections.get(name);
-    return section !== undefined && matches(section.match, facts, now);
-  });
-}
+const conversation = (
+  job: Job,
+  more: Partial<ConversationFacts> = {},
+  mailKind?: string,
+): Conversation => ({
+  record: { job, mailKind },
+  facts: {
+    sender: 'friend@home.example',
+    account: 'me@home.example',
+    labels: [],
+    date: 0,
+    writtenTo: false,
+    awaitingReply: false,
+    ...more,
+  },
+});
 
 /** A corpus case is a thread's newest inbound message with no workflow, so it is never awaiting a reply. */
-function factsOf(input: LaneInput): Facts {
+function conversationOf(input: LaneInput): Conversation {
   const { message } = input;
-  return {
-    job: jobFor(input).job,
+  return conversation(jobFor(input).job, {
     sender: message.from?.address ?? '',
-    accounts: input.self,
+    account: input.self[0] ?? '',
     labels: message.roles,
     date: message.date,
     writtenTo: input.userReplied,
-    awaitingReply: false,
-  };
+  });
 }
 
 interface Score {
@@ -288,14 +268,19 @@ const baseline = JSON.parse(
   readFileSync(join(import.meta.dirname, '../ai/jobs-corpus/baseline.json'), 'utf8'),
 ) as Baseline;
 
+/** Each case through the real resolver with AI off, beside the section `jobFor`'s job gives today. */
 function placed(cases: readonly JobCase[]) {
   const now = Math.max(...cases.map(c => c.input.message.date)) + DAY;
   return cases.map(c => ({
     c,
     today: JOB_SECTION[jobFor(c.input).job],
-    ours: place(factsOf(c.input), now),
+    ours: resolveConversation(compiled, conversationOf(c.input), { ai: false, now }).section?.name,
   }));
 }
+
+test('the resolver finds every section home.json lists', () => {
+  assert.deepEqual(compiled.missingFromHome, []);
+});
 
 test("on Job 2's corpus our sections place every case where jobFor's job puts it today, and no worse", () => {
   for (const [partition, cases] of [
@@ -316,62 +301,32 @@ test("on Job 2's corpus our sections place every case where jobFor's job puts it
   }
 });
 
+const resolve = (c: Conversation) => resolveConversation(compiled, c, { ai: false, now: DAY });
+
+test('a conversation awaiting a reply lands in Waiting on, not in Needs you or New people', () => {
+  const sectionOf = (job: Job, awaitingReply: boolean) =>
+    resolve(conversation(job, { writtenTo: true, awaitingReply })).section?.name;
+  assert.deepEqual(sections.get('waitingOn')?.match, { awaitingReply: true });
+  assert.equal(sectionOf('ask', true), 'waitingOn');
+  assert.equal(sectionOf('ask', false), 'needsYou');
+  assert.equal(sectionOf('newPerson', true), 'waitingOn');
+  assert.equal(sectionOf('newPerson', false), 'newPeople');
+  assert.equal(sectionOf('update', true), 'updates');
+});
+
 test('the treatment that shows more wins between ours, so a clash lands on the visible side (item 24)', () => {
-  const order: readonly Treatment[] = ['hidden', 'line', 'brief', 'full'];
-  const shapeFor = (facts: Facts) =>
-    [...treatments.values()]
-      .filter(t => matches(t.match, facts, facts.date))
-      .map(t => t.shape)
-      .sort((a, b) => order.indexOf(b) - order.indexOf(a))[0];
-  const facts = (job: Job, kind?: string): Facts => ({
-    job,
-    kind,
-    sender: 'notices@shop.example',
-    accounts: ['me@home.example'],
-    labels: [],
-    date: 0,
-    writtenTo: false,
-    awaitingReply: false,
-  });
-  assert.equal(shapeFor(facts('update', 'shipping')), 'brief');
-  assert.equal(shapeFor(facts('other', 'sign-in codes')), 'line');
-  assert.equal(shapeFor(facts('record', 'bills')), 'brief');
-  assert.equal(shapeFor(facts('read')), 'full');
-});
-
-test('Waiting on takes the mail you sent that nobody has answered, whatever its job', () => {
-  const waitingOn = sections.get('waitingOn');
-  assert.deepEqual(waitingOn?.match, { awaitingReply: true });
-  for (const job of JOBS) {
-    const facts: Facts = {
-      job,
-      sender: 'friend@home.example',
-      accounts: ['me@home.example'],
-      labels: [],
-      date: 0,
-      writtenTo: true,
-      awaitingReply: true,
-    };
-    assert.ok(waitingOn && matches(waitingOn.match, facts, 0), job);
-    assert.ok(!matches(waitingOn?.match ?? {}, { ...facts, awaitingReply: false }, 0), job);
-  }
-});
-
-test('a conversation awaiting your reply lands in Waiting on, not in Needs you or New people', () => {
-  const facts = (job: Job, awaitingReply: boolean): Facts => ({
-    job,
-    sender: 'friend@home.example',
-    accounts: ['me@home.example'],
-    labels: [],
-    date: 0,
-    writtenTo: true,
-    awaitingReply,
-  });
-  assert.equal(place(facts('ask', true), 0), 'waitingOn');
-  assert.equal(place(facts('ask', false), 0), 'needsYou');
-  assert.equal(place(facts('newPerson', true), 0), 'waitingOn');
-  assert.equal(place(facts('newPerson', false), 0), 'newPeople');
-  assert.equal(place(facts('update', true), 0), 'updates');
+  const shapeOf = (job: Job, kind?: string) =>
+    resolve(conversation(job, {}, kind)).treatment?.shape;
+  assert.equal(shapeOf('update', 'shipping'), 'brief');
+  assert.equal(shapeOf('other', 'sign-in codes'), 'line');
+  assert.equal(shapeOf('record', 'bills'), 'brief');
+  assert.equal(shapeOf('read'), 'full');
+  assert.deepEqual(resolve(conversation('record', {}, 'travel')).treatment?.facts, [
+    'date',
+    'time',
+    'flight or booking number',
+    'place',
+  ]);
 });
 
 test('Paper passes the theme contrast check in light and night', () => {

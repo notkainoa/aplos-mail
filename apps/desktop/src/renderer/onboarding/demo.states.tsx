@@ -33,7 +33,7 @@ export const demoStates: Record<
     render: () => (
       <Welcome
         chrome={{
-          dashes: { step: 1, of: 4 },
+          dashes: { step: 1, of: 5 },
           onTryDemo: noop,
           onBack: noop,
           status: DEMO_LOADING_STATUS,
