@@ -36,7 +36,9 @@ import { GmailClient, type GmailDeps } from './client';
  * TODO(live): whether Gmail's `from:@example.com` also matches subdomains (`a.example.com`) needs a check
  * against a real mailbox; the emulator cannot answer it. The mirror writes the `@domain` form regardless.
  *
- * Capability is the grant, not a flag (D5): only `gmail.settings.basic` (the manifest's `filters` feature)
+ * The account's `Capabilities.filters` comes first: when it is false every call refuses with a `permanent`
+ * `capabilityOff` error before any request (the area is off, not ungranted, so no re-grant is asked for).
+ * Otherwise capability is the grant (D5): only `gmail.settings.basic` (the manifest's `filters` feature)
  * can write filters. Without it the account holds no provider rules: `list` answers [] and `create`
  * answers undefined, nothing sent (the engine keeps the rule local). `delete` cannot answer undefined
  * (the engine reads that as "deleted"), so it THROWS a `permission` error: the engine keeps the row and
@@ -245,6 +247,16 @@ const noFiltersScope = (): ProviderError =>
     missingScopes: googleScopeManifest.filter(e => e.feature === 'filters').map(e => e.scope),
   });
 
+/** The refusal of every call while the account's `Capabilities.filters` is off: not a missing grant. */
+const filtersOff = (method: string): ProviderError =>
+  new ProviderError({
+    class: 'permanent',
+    provider: 'gmail',
+    method,
+    reason: 'capabilityOff',
+    providerMessage: 'Filters are off for this account',
+  });
+
 const isPermission = (error: unknown): boolean =>
   error instanceof ProviderError && error.error.class === 'permission';
 
@@ -262,8 +274,19 @@ export function gmailRules(deps: GmailDeps): RulesAdapter {
   const capable = (ctx: AdapterContext): boolean =>
     deniedUnder !== scopesKey(ctx) && grantedFeatures(ctx.account.grantedScopes).has('filters');
 
-  /** Answers `none` when the account cannot hold provider rules; a `permission` refusal is remembered. */
-  async function guarded<T>(ctx: AdapterContext, none: T, run: () => Promise<T>): Promise<T> {
+  const flagOff = (ctx: AdapterContext): boolean => ctx.account.capabilities.filters === false;
+
+  /**
+   * Refuses when the account's flag is off; answers `none` when it cannot hold provider rules. A `permission`
+   * refusal is remembered.
+   */
+  async function guarded<T>(
+    ctx: AdapterContext,
+    method: string,
+    none: T,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    if (flagOff(ctx)) throw filtersOff(method);
     if (!capable(ctx)) return none;
     try {
       return await run();
@@ -276,6 +299,7 @@ export function gmailRules(deps: GmailDeps): RulesAdapter {
 
   /** A delete cannot answer `none` (the engine reads that as done): it throws when it cannot be performed. */
   async function deleteGuarded(remoteId: string, ctx: AdapterContext): Promise<void> {
+    if (flagOff(ctx)) throw filtersOff(METHOD.delete);
     if (!capable(ctx)) throw noFiltersScope();
     try {
       await deleteRemote(new GmailClient(deps, ctx), remoteId);
@@ -287,7 +311,7 @@ export function gmailRules(deps: GmailDeps): RulesAdapter {
 
   return {
     list: ctx =>
-      guarded(ctx, [] as RemoteRule[], async () =>
+      guarded(ctx, METHOD.list, [] as RemoteRule[], async () =>
         (await listAll(new GmailClient(deps, ctx))).flatMap(f => ruleOfFilter(f) ?? []),
       ),
     create: async (rule, ctx) => {
@@ -295,6 +319,7 @@ export function gmailRules(deps: GmailDeps): RulesAdapter {
       const body = bodyOf(rule);
       return guarded(
         ctx,
+        METHOD.create,
         // The engine's RulesPort answers `undefined` when the account cannot hold provider rules.
         undefined as unknown as string,
         async () => {
