@@ -12,7 +12,14 @@ import {
   sameRef,
   type Optimistic,
 } from './model';
-import type { BlockRef, BlockVersion, BlocksSnapshot, BlocksSource, BlockWrite } from './source';
+import type {
+  BlockComparison,
+  BlockRef,
+  BlockVersion,
+  BlocksSnapshot,
+  BlocksSource,
+  BlockWrite,
+} from './source';
 
 /** The core's Undo line, drawn above Settings (and above any panel frame). */
 export interface BlocksHost {
@@ -32,12 +39,21 @@ export interface HistoryView {
   readonly error?: string;
 }
 
+export interface CompareView {
+  readonly ref: BlockRef;
+  readonly label: string;
+  /** Undefined while it loads. */
+  readonly files?: BlockComparison;
+  readonly error?: string;
+}
+
 export interface BlocksState {
   /** Undefined until the first read answers. */
   readonly snapshot?: BlocksSnapshot;
   readonly readError?: string;
   readonly failures: Readonly<Record<string, BlockFailure>>;
   readonly history: HistoryView | null;
+  readonly compare: CompareView | null;
 }
 
 export interface BlocksController {
@@ -48,17 +64,24 @@ export interface BlocksController {
   restore(ref: BlockRef, version: BlockVersion): Promise<void>;
   openHistory(ref: BlockRef): Promise<void>;
   closeHistory(): void;
+  openCompare(ref: BlockRef): Promise<void>;
+  closeCompare(): void;
+  /** Keeps your copy; the update notice goes. */
+  keepMine(ref: BlockRef): Promise<void>;
+  /** Takes our updated original: Reset, with Undo. */
+  useNew(ref: BlockRef): Promise<void>;
   /** Stops listening to the source; `load` starts again (React's strict mode mounts twice). */
   dispose(): void;
 }
 
 const READ_FAILED = 'Couldn’t read your blocks. Home keeps working with the last ones it loaded.';
 const HISTORY_FAILED = 'Couldn’t read this file’s history. Nothing changed.';
+const COMPARE_FAILED = 'Couldn’t read the two files to compare. Nothing changed.';
 
 export function createBlocksController(source: BlocksSource, host: BlocksHost): BlocksController {
-  let base: BlocksSnapshot | undefined;
+  let base: BlocksSnapshot | undefined = source.peek?.();
   let pending: readonly Optimistic[] = [];
-  let state: BlocksState = { failures: {}, history: null };
+  let state: BlocksState = { failures: {}, history: null, compare: null, snapshot: base };
   const listeners = new Set<() => void>();
   let unsubscribe: (() => void) | undefined;
 
@@ -139,6 +162,19 @@ export function createBlocksController(source: BlocksSource, host: BlocksHost): 
     }
   };
 
+  const openCompare = async (ref: BlockRef): Promise<void> => {
+    const view: CompareView = { ref, label: labelOf(ref) };
+    set({ compare: view });
+    try {
+      const files = await source.compare(ref);
+      if (state.compare === null || !sameRef(state.compare.ref, ref)) return;
+      set({ compare: { ...view, files } });
+    } catch {
+      if (state.compare === null || !sameRef(state.compare.ref, ref)) return;
+      set({ compare: { ...view, error: COMPARE_FAILED } });
+    }
+  };
+
   return {
     getState: () => state,
     subscribe(listener) {
@@ -153,6 +189,16 @@ export function createBlocksController(source: BlocksSource, host: BlocksHost): 
     },
     openHistory,
     closeHistory: () => set({ history: null }),
+    openCompare,
+    closeCompare: () => set({ compare: null }),
+    keepMine(ref) {
+      set({ compare: null });
+      return write({ op: 'keep', ref }, () => source.keepMine(ref));
+    },
+    useNew(ref) {
+      set({ compare: null });
+      return write({ op: 'reset', ref }, () => source.reset(ref));
+    },
     dispose() {
       unsubscribe?.();
       unsubscribe = undefined;

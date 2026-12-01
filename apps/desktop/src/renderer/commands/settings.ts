@@ -5,9 +5,17 @@
 // the Settings screen scrolls to the row and focuses its control.
 import { copyProblem } from './copy';
 
-/** The eight Settings sections, in nav order (DESIGN §7.10). */
+/** The Settings sections, in nav order (DESIGN §7.10; Blocks from RETHINK.md Part 3 items 15 to 22). */
 export type SettingSection =
-  'general' | 'mail' | 'calendar' | 'ai' | 'notifications' | 'accounts' | 'keyboard' | 'help';
+  | 'general'
+  | 'mail'
+  | 'calendar'
+  | 'ai'
+  | 'notifications'
+  | 'accounts'
+  | 'keyboard'
+  | 'blocks'
+  | 'help';
 
 /** Each section's nav label, in order. */
 export const SETTING_SECTIONS: readonly { readonly id: SettingSection; readonly label: string }[] =
@@ -19,6 +27,7 @@ export const SETTING_SECTIONS: readonly { readonly id: SettingSection; readonly 
     { id: 'notifications', label: 'Notifications' },
     { id: 'accounts', label: 'Accounts' },
     { id: 'keyboard', label: 'Keyboard' },
+    { id: 'blocks', label: 'Blocks' },
     { id: 'help', label: 'Help & about' },
   ];
 

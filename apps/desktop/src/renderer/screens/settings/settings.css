@@ -223,3 +223,36 @@
   font: var(--type-title);
   letter-spacing: var(--track-title);
 }
+
+/* Settings → Blocks' compare: your copy against the updated original, line by line. The − and + marks say which
+   side a line is on; the wash only repeats them. */
+.settings-diff {
+  margin: 0;
+  padding: var(--space-3) 0;
+  max-height: 60vh;
+  overflow: auto;
+  font: var(--type-small);
+  font-family: var(--font-mono);
+  color: var(--ink-2);
+}
+.settings-diff__line {
+  display: block;
+  padding: 0 var(--space-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.settings-diff__line[data-side='mine'],
+.settings-diff__line[data-side='ours'] {
+  background: var(--stamp-tint);
+  color: var(--ink);
+}
+.settings-diff__mark {
+  display: inline-block;
+  width: var(--space-4);
+  color: var(--dim);
+}
+
+/* A block row's buttons, grouped only so focus can find them after a Compare choice. */
+.settings-blocks-controls {
+  display: contents;
+}
