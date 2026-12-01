@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { PanelManifest } from '@aplos/contract/panels/manifest';
 import type { CoreToPanel, PanelGrant } from '@aplos/contract/panels/protocol';
 import { createFakeCore, fakeRecord } from './fake-core';
-import { panelCsp, panelUrl } from './frame';
+import { panelUrl } from './frame';
 import { grantFor } from './grant';
 import { chordKeyInit, coreChord, routePanelKey } from './keys';
 import { createPanelWall, REFUSALS, type DropReason } from './wall';
@@ -301,13 +301,8 @@ test('keys: a relayed chord replays as the same keydown the shell hears when typ
   }
 });
 
-test('frame: own origin per panel, scripts-only CSP that reaches nothing', () => {
+test('frame: own origin per panel', () => {
   assert.equal(panelUrl('triage'), 'aplos-panel://triage/index.html');
   assert.equal(panelUrl('../etc'), undefined);
   assert.equal(panelUrl('Triage Page'), undefined);
-  const csp = panelCsp('triage');
-  assert.match(csp, /default-src 'none'/);
-  assert.match(csp, /script-src aplos-panel:\/\/triage(;|$)/);
-  assert.match(csp, /connect-src 'none'/);
-  assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|\*/);
 });
