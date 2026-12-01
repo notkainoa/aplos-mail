@@ -51,6 +51,7 @@ import {
 } from './readerUi';
 import { useCardStyle, type CardStyle } from '../cardStyle';
 import { ReaderLetter, type LetterControls, type PopOut } from './ReaderLetter';
+import { ReaderPanelHost } from './ReaderPanelHost';
 import { useLetterBuffer, useLetterController, usePrefetchAround } from './useLetterBuffer';
 import { useHomeOrder, useReaderList } from './useReaderList';
 
@@ -309,6 +310,7 @@ function OpenReader(props: OpenProps & { readonly source: readonly string[] }) {
   return (
     <div className="aplos-reader" data-keyctx="reader" data-cards={cards} tabIndex={-1} ref={root}>
       {buffer.loadingLine ? <LoadingLine label={loadingLabel(wantedRow) ?? LOADING_COPY} /> : null}
+      {shown !== null ? <ReaderPanelHost threadId={shown} actions={actions} root={root} /> : null}
       {letters.map(id => (
         <ReaderLetter
           key={id}

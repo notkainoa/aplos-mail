@@ -1,4 +1,6 @@
-import { defineConfig, type Plugin } from 'vite';
+import { build, defineConfig, type InlineConfig, type Plugin } from 'vite';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 // Development ports can move (APLOS_VITE_PORT / APLOS_API_PORT) so several checkouts preview side by side; the CSP follows them.
@@ -6,6 +8,9 @@ const vitePort = Number(process.env.APLOS_VITE_PORT) || 5173,
   apiPort = Number(process.env.VITE_APLOS_API_PORT || process.env.APLOS_API_PORT) || 4317;
 // The workspace packages are TypeScript source; the alias matches the tsconfig paths.
 const packages = fileURLToPath(new URL('../../packages/', import.meta.url));
+const alias = [{ find: /^@aplos\/(engine|contract)\//, replacement: `${packages}$1/src/` }];
+const screens = fileURLToPath(new URL('./src/renderer/screens/', import.meta.url));
+const panelsOut = fileURLToPath(new URL('./dist/panels/', import.meta.url));
 
 /**
  * What Help & about says about this build: the short git commit ("dev" when git is unavailable) and the channel suffix
@@ -116,6 +121,60 @@ export function productionHtml(html: string): string {
     );
   return setCsp(html, rendererCsp('production'));
 }
+/** Our default code panels: every `src/renderer/screens/<name>/panel/index.html`, built to `dist/panels/<name>/`. */
+export function panelNames(root: string = screens): string[] {
+  return readdirSync(root, { withFileTypes: true })
+    .filter(
+      entry => entry.isDirectory() && existsSync(join(root, entry.name, 'panel', 'index.html')),
+    )
+    .map(entry => entry.name)
+    .sort();
+}
+
+/**
+ * A panel page as its sandboxed frame can load it. The frame's origin is opaque (no allow-same-origin), so a module
+ * script or a `crossorigin` file would be a CORS request main never answers: the bundle is one classic script.
+ */
+export function classicPanelHtml(html: string): string {
+  return html
+    .replace(/<script type="module" crossorigin/g, '<script defer')
+    .replace(/ crossorigin(?=[\s>])/g, '');
+}
+
+function panelConfig(name: string): InlineConfig {
+  return {
+    configFile: false,
+    root: join(screens, name, 'panel'),
+    base: './',
+    logLevel: 'warn',
+    resolve: { alias },
+    plugins: [
+      {
+        name: 'aplos-panel-html',
+        transformIndexHtml: { order: 'post', handler: classicPanelHtml },
+      },
+    ],
+    build: {
+      outDir: join(panelsOut, name),
+      emptyOutDir: true,
+      modulePreload: false,
+      cssCodeSplit: false,
+      rollupOptions: { output: { format: 'iife', inlineDynamicImports: true } },
+    },
+  };
+}
+
+/** After the renderer build, each default panel is built on its own: a panel's origin reaches only its own folder. */
+function panels(): Plugin {
+  return {
+    name: 'aplos-panels',
+    apply: 'build',
+    async closeBundle() {
+      for (const name of panelNames()) await build(panelConfig(name));
+    },
+  };
+}
+
 function csp(): Plugin[] {
   return [
     {
@@ -142,7 +201,7 @@ function csp(): Plugin[] {
 export default defineConfig({
   base: './',
   define: { __APLOS_BUILD__: JSON.stringify(buildInfo(process.env)) },
-  resolve: { alias: [{ find: /^@aplos\/(engine|contract)\//, replacement: `${packages}$1/src/` }] },
+  resolve: { alias },
   server: {
     host: '127.0.0.1',
     port: vitePort,
@@ -150,5 +209,5 @@ export default defineConfig({
     watch: { ignored: ['**/release/**', '**/dist/**', '**/artifacts/**'] },
   },
   build: { outDir: 'dist/renderer', modulePreload: { polyfill: false } },
-  plugins: [csp()],
+  plugins: [csp(), panels()],
 });

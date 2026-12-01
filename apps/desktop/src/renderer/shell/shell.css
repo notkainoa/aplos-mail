@@ -1,3 +1,5 @@
+@import url('./panels/panels.css');
+
 /* The shell's layout (DESIGN 7.1): a gray window, the sidebar on it, one white pane. Every control is a ui component;
    this file only places them, and uses tokens for every value. */
 

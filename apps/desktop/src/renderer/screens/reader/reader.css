@@ -48,6 +48,14 @@
   flex-direction: column;
 }
 
+/* The reader panel (aplos-panel://reader/) above the letter: the short version, facts and corrections, in its own
+   sandboxed frame. The letter itself stays below in the core's safe mail frame. */
+.aplos-reader__panel {
+  display: flex;
+  flex: 0 0 auto;
+  block-size: calc(var(--space-7) * 8);
+}
+
 /* A letter laying itself out off paper: out of flow and invisible, but measured. Never display:none, which would
    give the frame no width to measure at. */
 .aplos-reader__letter[data-paper='false'] {

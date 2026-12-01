@@ -40,3 +40,43 @@ export function chordTextOf(event: KeyInput): string | null {
   const chord = chordFromEvent(event);
   return chord ? chordId(chord) : null;
 }
+
+const LIST_KEYS: readonly (readonly [string, string])[] = [
+  ['j', 'list.down'],
+  ['ArrowDown', 'list.down'],
+  ['k', 'list.up'],
+  ['ArrowUp', 'list.up'],
+  ['Space', 'mail.suggested'],
+  ['e', 'mail.done'],
+  ['l', 'mail.later'],
+  ['d', 'mail.setDate'],
+  ['b', 'mail.bookmark'],
+  ['u', 'mail.toggleRead'],
+  ['#', 'mail.trash'],
+  ['r', 'mail.reply'],
+  ['shift+r', 'mail.replyAll'],
+  ['f', 'mail.forward'],
+  ['.', 'list.more'],
+  ['i', 'mail.why'],
+  ['alt+ArrowUp', 'mail.laneUp'],
+  ['alt+ArrowDown', 'mail.laneDown'],
+];
+
+const READER_KEYS: readonly (readonly [string, string])[] = [
+  ['ArrowRight', 'mail.done'],
+  ['ArrowLeft', 'mail.later'],
+  ['j', 'reader.nextThread'],
+  ['k', 'reader.previousThread'],
+  ['ArrowDown', 'reader.nextMessage'],
+  ['ArrowUp', 'reader.previousMessage'],
+  ['o', 'reader.expand'],
+  ['meta+f', 'reader.find'],
+];
+
+/** The reader's bindings from DESIGN.md §8, as the core would resolve them from the keys file. */
+export const READER_DEFAULT_KEYS: PanelKeys = {
+  bindings: [
+    ...READER_KEYS.map(([chord, command]) => ({ context: 'reader', chord, command })),
+    ...LIST_KEYS.map(([chord, command]) => ({ context: 'list', chord, command })),
+  ],
+};

@@ -9,7 +9,6 @@ import type { PanelGrant } from '@aplos/contract/panels/protocol';
 import { PANEL_PORT_MESSAGE, PANEL_SANDBOX, panelUrl } from './frame';
 import { replayCoreChord, type PanelChordSubscribe, bridgeChords } from './keys';
 import { createPanelWall, type DropReason, type PanelCore, type PanelWall } from './wall';
-import './panels.css';
 
 export interface PanelFrameProps {
   readonly manifest: PanelManifest;
