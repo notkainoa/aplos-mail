@@ -1,6 +1,12 @@
 export { runAplosAgent, TOO_MANY_STEPS, type AgentChat, type AplosAgentInput } from './aplos';
 export type { AgentEmit, AgentEvent, AgentRequest, IrreversibleOp } from './events';
-export { storeMail, type ActionSummary, type AgentMail, type MailHit } from './mail';
+export {
+  draftRecipients,
+  storeMail,
+  type ActionSummary,
+  type AgentMail,
+  type MailHit,
+} from './mail';
 export { AGENT_SYSTEM, cliPrompt } from './prompt';
 export {
   AGENT_TOOLS,

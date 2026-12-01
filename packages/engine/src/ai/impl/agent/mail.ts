@@ -67,12 +67,31 @@ function subjectOf(q: StoreReader, wire: string, allowed: string[]): string | nu
   return row ? row.subject || '(no subject)' : null;
 }
 
+type Recipients = {
+  to?: { address: string }[];
+  cc?: { address: string }[];
+  bcc?: { address: string }[];
+};
+
+/** Every recipient the send would reach, To, Cc and Bcc. */
+export function draftRecipients(draft: Recipients): string {
+  const parts = [
+    ['To', draft.to],
+    ['Cc', draft.cc],
+    ['Bcc', draft.bcc],
+  ] as const;
+  const named = parts
+    .filter(([, list]) => list && list.length > 0)
+    .map(([label, list]) => `${label} ${addresses(list!)}`);
+  return named.length > 0 ? named.join('. ') : 'No recipients yet';
+}
+
 function draftSummary(q: StoreReader, draftId: string): ActionSummary | null {
   const row = q.get<{ data: string }>('SELECT data FROM drafts WHERE id = ?', draftId);
   if (!row) return null;
   try {
-    const draft = JSON.parse(row.data) as { subject?: string; to?: { address: string }[] };
-    return { target: draft.subject || '(no subject)', detail: `To ${addresses(draft.to ?? [])}` };
+    const draft = JSON.parse(row.data) as Recipients & { subject?: string };
+    return { target: draft.subject || '(no subject)', detail: draftRecipients(draft) };
   } catch {
     return null;
   }

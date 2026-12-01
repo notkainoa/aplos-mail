@@ -4,6 +4,7 @@ import type { AiChatRequest, AiChatTurn } from '../../src/ai/host';
 import { AiCallError } from '../../src/ai/host';
 import {
   createToolbox,
+  draftRecipients,
   runAplosAgent,
   storeMail,
   TOO_MANY_STEPS,
@@ -217,4 +218,18 @@ test('storeMail reads only allowed accounts and describes a conversation by its 
   const off = await world();
   seedMail(off, false);
   assert.deepEqual(await storeMail(off.engine.services).search('invoice'), []);
+});
+
+test('a send card lists every recipient, Cc and Bcc included', () => {
+  const a = (address: string) => ({ address });
+  assert.equal(
+    draftRecipients({
+      to: [a('jo@school.example')],
+      cc: [a('sam@family.example')],
+      bcc: [a('me@home.example')],
+    }),
+    'To jo@school.example. Cc sam@family.example. Bcc me@home.example',
+  );
+  assert.equal(draftRecipients({ to: [], bcc: [a('list@club.example')] }), 'Bcc list@club.example');
+  assert.equal(draftRecipients({ to: [] }), 'No recipients yet');
 });
