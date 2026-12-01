@@ -1,0 +1,20 @@
+{
+  "original": {
+    "overall": { "correct": 135, "total": 240 },
+    "ask": { "correct": 40, "total": 40 },
+    "update": { "correct": 29, "total": 40 },
+    "read": { "correct": 17, "total": 40 },
+    "newPerson": { "correct": 23, "total": 40 },
+    "record": { "correct": 19, "total": 40 },
+    "other": { "correct": 7, "total": 40 }
+  },
+  "full": {
+    "overall": { "correct": 393, "total": 840 },
+    "ask": { "correct": 100, "total": 100 },
+    "update": { "correct": 79, "total": 100 },
+    "read": { "correct": 17, "total": 40 },
+    "newPerson": { "correct": 33, "total": 100 },
+    "record": { "correct": 19, "total": 40 },
+    "other": { "correct": 145, "total": 460 }
+  }
+}

@@ -1,0 +1,2290 @@
+[
+  {
+    "id": "growth-ask-001",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "iona.fern@reedharbor.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Approval for the shared ramp: north",
+        "date": 1796428800000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "I revised the north ramp drawing after your accessibility notes. Could you approve the attached version so I can send it to the fabricator?"
+    }
+  },
+  {
+    "id": "growth-ask-002",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "tavi.reed@ashlantern.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Approval for the shared ramp: east",
+        "date": 1796428860000,
+        "list": {
+          "listUnsubscribe": "<https://claymeadow.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "I revised the east ramp drawing after your accessibility notes. Could you approve the attached version so I can send it to the fabricator?"
+    }
+  },
+  {
+    "id": "growth-ask-003",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "sela.brook@tansyroom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Approval for the shared ramp: west",
+        "date": 1796428920000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "I revised the west ramp drawing after your accessibility notes. Could you approve the attached version so I can send it to the fabricator?"
+    }
+  },
+  {
+    "id": "growth-ask-004",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "tavi.reed@claymeadow.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "One measurement still missing: window width",
+        "date": 1796428980000,
+        "list": {
+          "listUnsubscribe": "<https://claymeadow.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your sketch leaves out the window width. Please send that measurement; this note went through our group mailing tool."
+    }
+  },
+  {
+    "id": "growth-ask-005",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "sela.brook@pebbleloom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "One measurement still missing: door clearance",
+        "date": 1796429040000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Your sketch leaves out the door clearance. Please send that measurement; this note went through our group mailing tool."
+    }
+  },
+  {
+    "id": "growth-ask-006",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "maren.clay@elmparcel.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "One measurement still missing: ceiling height",
+        "date": 1796429100000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your sketch leaves out the ceiling height. Please send that measurement; this note went through our group mailing tool."
+    }
+  },
+  {
+    "id": "growth-ask-007",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "sela.brook@mossquay.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Permission for the field visit: pond",
+        "date": 1796429160000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your child's group will visit the pond. Please return the signed permission form by 2026-12-08; enrollment alone does not count as consent."
+    }
+  },
+  {
+    "id": "growth-ask-008",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "maren.clay@rillworkshop.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Permission for the field visit: orchard",
+        "date": 1796429220000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Your child's group will visit the orchard. Please return the signed permission form by 2026-12-08; enrollment alone does not count as consent."
+    }
+  },
+  {
+    "id": "growth-ask-009",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "orin.ash@dunepaper.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Permission for the field visit: mill",
+        "date": 1796429280000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://copperthicket.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your child's group will visit the mill. Please return the signed permission form by 2026-12-08; enrollment alone does not count as consent."
+    }
+  },
+  {
+    "id": "growth-ask-010",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "billing@willowspindle.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The term fee needs payment: pottery",
+        "date": 1796429340000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The pottery class fee has not been paid. Pay the attached bill by 2026-12-09 to keep your registered place.",
+      "structured": [
+        {
+          "kind": "bill",
+          "due": "2026-12-15"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-ask-011",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "accounts@sedgecourtyard.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The term fee needs payment: weaving",
+        "date": 1796429400000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://copperthicket.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "The weaving class fee has not been paid. Pay the attached bill by 2026-12-09 to keep your registered place.",
+      "structured": [
+        {
+          "kind": "bill",
+          "due": "2026-12-15"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-ask-012",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "invoices@brookkiln.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The term fee needs payment: drawing",
+        "date": 1796429460000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@fernattic.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The drawing class fee has not been paid. Pay the attached bill by 2026-12-09 to keep your registered place.",
+      "structured": [
+        {
+          "kind": "bill",
+          "due": "2026-12-15"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-ask-013",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "orin.ash@copperthicket.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Choose the handover time: chair",
+        "date": 1796429520000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://copperthicket.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "I can bring your repaired chair at noon or four. Which time works for you? I sent this through the workshop's customer tool."
+    }
+  },
+  {
+    "id": "growth-ask-014",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "leni.moss@aldercup.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Choose the handover time: lamp",
+        "date": 1796429580000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@fernattic.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "I can bring your repaired lamp at noon or four. Which time works for you? I sent this through the workshop's customer tool."
+    }
+  },
+  {
+    "id": "growth-ask-015",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "p.alder@rushcabinet.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Choose the handover time: radio",
+        "date": 1796429640000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "I can bring your repaired radio at noon or four. Which time works for you? I sent this through the workshop's customer tool."
+    }
+  },
+  {
+    "id": "growth-ask-016",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "leni.moss@fernattic.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Signature for the hall booking: rehearsal",
+        "date": 1796429700000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@fernattic.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your rehearsal booking needs the attached agreement signed. Please return it before the hall can confirm the booking."
+    }
+  },
+  {
+    "id": "growth-ask-017",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "p.alder@thistledesk.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Signature for the hall booking: exhibition",
+        "date": 1796429760000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Your exhibition booking needs the attached agreement signed. Please return it before the hall can confirm the booking."
+    }
+  },
+  {
+    "id": "growth-ask-018",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "r.sedge@flintgarden.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Signature for the hall booking: reading",
+        "date": 1796429820000,
+        "list": {
+          "listUnsubscribe": "<https://ashlantern.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your reading booking needs the attached agreement signed. Please return it before the hall can confirm the booking."
+    }
+  },
+  {
+    "id": "growth-ask-019",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "p.alder@birchcove.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Confirm your meal selection: lentil stew",
+        "date": 1796429880000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The kitchen needs your choice of lentil stew for your booked gathering. Please confirm or send an alternative by Friday."
+    }
+  },
+  {
+    "id": "growth-ask-020",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "r.sedge@hazeljetty.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Confirm your meal selection: mushroom pie",
+        "date": 1796429940000,
+        "list": {
+          "listUnsubscribe": "<https://ashlantern.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "The kitchen needs your choice of mushroom pie for your booked gathering. Please confirm or send an alternative by Friday."
+    }
+  },
+  {
+    "id": "growth-ask-021",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "iona.fern@ochreporch.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Confirm your meal selection: squash bake",
+        "date": 1796430000000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The kitchen needs your choice of squash bake for your booked gathering. Please confirm or send an alternative by Friday."
+    }
+  },
+  {
+    "id": "growth-ask-022",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "billing@ashlantern.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "An invoice still outstanding: roof survey",
+        "date": 1796430060000,
+        "list": {
+          "listUnsubscribe": "<https://ashlantern.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The bill for your roof survey remains unpaid. Please arrange payment by 2026-12-12; this is not a receipt.",
+      "structured": [
+        {
+          "kind": "bill",
+          "due": "2026-12-15"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-ask-023",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "accounts@tansyroom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "An invoice still outstanding: drain inspection",
+        "date": 1796430120000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "The bill for your drain inspection remains unpaid. Please arrange payment by 2026-12-12; this is not a receipt.",
+      "structured": [
+        {
+          "kind": "bill",
+          "due": "2026-12-15"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-ask-024",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "invoices@mallowpress.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "An invoice still outstanding: window repair",
+        "date": 1796430180000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The bill for your window repair remains unpaid. Please arrange payment by 2026-12-12; this is not a receipt.",
+      "structured": [
+        {
+          "kind": "bill",
+          "due": "2026-12-15"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-ask-025",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "iona.fern@pebbleloom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your review blocks the next step: site map",
+        "date": 1796430240000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "I incorporated your comments on the site map. Can you review the marked section and tell me whether to proceed?"
+    }
+  },
+  {
+    "id": "growth-ask-026",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "tavi.reed@elmparcel.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your review blocks the next step: floor plan",
+        "date": 1796430300000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "I incorporated your comments on the floor plan. Can you review the marked section and tell me whether to proceed?"
+    }
+  },
+  {
+    "id": "growth-ask-027",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "sela.brook@corkstudio.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your review blocks the next step: access guide",
+        "date": 1796430360000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://sedgecourtyard.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "I incorporated your comments on the access guide. Can you review the marked section and tell me whether to proceed?"
+    }
+  },
+  {
+    "id": "growth-ask-028",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "tavi.reed@rillworkshop.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Which proof should we print: invitation",
+        "date": 1796430420000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your invitation proof has two versions attached. Please choose one so I can start your print run."
+    }
+  },
+  {
+    "id": "growth-ask-029",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "sela.brook@dunepaper.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Which proof should we print: program",
+        "date": 1796430480000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://sedgecourtyard.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Your program proof has two versions attached. Please choose one so I can start your print run."
+    }
+  },
+  {
+    "id": "growth-ask-030",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "maren.clay@brackentable.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Which proof should we print: poster",
+        "date": 1796430540000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@aldercup.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your poster proof has two versions attached. Please choose one so I can start your print run."
+    }
+  },
+  {
+    "id": "growth-ask-031",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "sela.brook@sedgecourtyard.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Authorize the substituted part: hinge",
+        "date": 1796430600000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://sedgecourtyard.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your repair needs a replacement hinge different from the original quote. Please approve the revised cost before we order it."
+    }
+  },
+  {
+    "id": "growth-ask-032",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "maren.clay@brookkiln.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Authorize the substituted part: switch",
+        "date": 1796430660000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@aldercup.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Your repair needs a replacement switch different from the original quote. Please approve the revised cost before we order it."
+    }
+  },
+  {
+    "id": "growth-ask-033",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "orin.ash@reedharbor.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Authorize the substituted part: valve",
+        "date": 1796430720000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your repair needs a replacement valve different from the original quote. Please approve the revised cost before we order it."
+    }
+  },
+  {
+    "id": "growth-ask-034",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "maren.clay@aldercup.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Please send the missing page: studio",
+        "date": 1796430780000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@aldercup.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your application for the studio space lacks its final page. Reply with that page so we can assess your application."
+    }
+  },
+  {
+    "id": "growth-ask-035",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "orin.ash@rushcabinet.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Please send the missing page: allotment",
+        "date": 1796430840000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Your application for the allotment space lacks its final page. Reply with that page so we can assess your application."
+    }
+  },
+  {
+    "id": "growth-ask-036",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "leni.moss@claymeadow.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Please send the missing page: workbench",
+        "date": 1796430900000,
+        "list": {
+          "listUnsubscribe": "<https://hazeljetty.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your application for the workbench space lacks its final page. Reply with that page so we can assess your application."
+    }
+  },
+  {
+    "id": "growth-ask-037",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "orin.ash@thistledesk.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Confirm the pickup contact: ceramics",
+        "date": 1796430960000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your ceramics collection is packed. Who is authorized to collect it? Please send their name before the carrier arrives."
+    }
+  },
+  {
+    "id": "growth-ask-038",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "leni.moss@flintgarden.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Confirm the pickup contact: textiles",
+        "date": 1796431020000,
+        "list": {
+          "listUnsubscribe": "<https://hazeljetty.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Your textiles collection is packed. Who is authorized to collect it? Please send their name before the carrier arrives."
+    }
+  },
+  {
+    "id": "growth-ask-039",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "p.alder@mossquay.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Confirm the pickup contact: prints",
+        "date": 1796431080000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your prints collection is packed. Who is authorized to collect it? Please send their name before the carrier arrives."
+    }
+  },
+  {
+    "id": "growth-ask-040",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "leni.moss@hazeljetty.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "One decision about the event: courtyard",
+        "date": 1796431140000,
+        "list": {
+          "listUnsubscribe": "<https://hazeljetty.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "I need you to choose between the courtyard for our agreed event. Can you reply with your preference today?"
+    }
+  },
+  {
+    "id": "growth-ask-041",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "p.alder@ochreporch.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "One decision about the event: gallery",
+        "date": 1796431200000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "I need you to choose between the gallery for our agreed event. Can you reply with your preference today?"
+    }
+  },
+  {
+    "id": "growth-ask-042",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "r.sedge@willowspindle.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "One decision about the event: loft",
+        "date": 1796431260000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "I need you to choose between the loft for our agreed event. Can you reply with your preference today?"
+    }
+  },
+  {
+    "id": "growth-ask-043",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "billing@tansyroom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Payment to restore the booking: rowing",
+        "date": 1796431320000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your payment for the rowing session was declined. Please use the payment link to settle the amount due and keep your booking.",
+      "structured": [
+        {
+          "kind": "bill",
+          "due": "2026-12-15"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-ask-044",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "accounts@mallowpress.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Payment to restore the booking: climbing",
+        "date": 1796431380000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Your payment for the climbing session was declined. Please use the payment link to settle the amount due and keep your booking.",
+      "structured": [
+        {
+          "kind": "bill",
+          "due": "2026-12-15"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-ask-045",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "invoices@copperthicket.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Payment to restore the booking: sketching",
+        "date": 1796431440000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://dunepaper.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your payment for the sketching session was declined. Please use the payment link to settle the amount due and keep your booking.",
+      "structured": [
+        {
+          "kind": "bill",
+          "due": "2026-12-15"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-ask-046",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "r.sedge@elmparcel.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Consent for the recording: talk",
+        "date": 1796431500000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "We need your consent to include your talk in the event recording. Please review and accept the attached release if you agree."
+    }
+  },
+  {
+    "id": "growth-ask-047",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "iona.fern@corkstudio.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Consent for the recording: reading",
+        "date": 1796431560000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://dunepaper.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "We need your consent to include your reading in the event recording. Please review and accept the attached release if you agree."
+    }
+  },
+  {
+    "id": "growth-ask-048",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "tavi.reed@fernattic.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Consent for the recording: demonstration",
+        "date": 1796431620000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@brookkiln.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "We need your consent to include your demonstration in the event recording. Please review and accept the attached release if you agree."
+    }
+  },
+  {
+    "id": "growth-ask-049",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "iona.fern@dunepaper.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The access roster needs your reply: morning",
+        "date": 1796431680000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://dunepaper.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Please confirm the names coming to your morning room booking. The building team cannot issue passes until you reply."
+    }
+  },
+  {
+    "id": "growth-ask-050",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "tavi.reed@brackentable.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The access roster needs your reply: afternoon",
+        "date": 1796431740000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@brookkiln.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Please confirm the names coming to your afternoon room booking. The building team cannot issue passes until you reply."
+    }
+  },
+  {
+    "id": "growth-ask-051",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "sela.brook@birchcove.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The access roster needs your reply: evening",
+        "date": 1796431800000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Please confirm the names coming to your evening room booking. The building team cannot issue passes until you reply."
+    }
+  },
+  {
+    "id": "growth-ask-052",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "tavi.reed@brookkiln.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Choose a replacement lesson: oboe",
+        "date": 1796431860000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@brookkiln.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your cancelled oboe lesson can be replaced on Tuesday or Thursday. Which slot should I hold for you?"
+    }
+  },
+  {
+    "id": "growth-ask-053",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "sela.brook@reedharbor.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Choose a replacement lesson: cello",
+        "date": 1796431920000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Your cancelled cello lesson can be replaced on Tuesday or Thursday. Which slot should I hold for you?"
+    }
+  },
+  {
+    "id": "growth-ask-054",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "maren.clay@ashlantern.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Choose a replacement lesson: viola",
+        "date": 1796431980000,
+        "list": {
+          "listUnsubscribe": "<https://flintgarden.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your cancelled viola lesson can be replaced on Tuesday or Thursday. Which slot should I hold for you?"
+    }
+  },
+  {
+    "id": "growth-ask-055",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "sela.brook@rushcabinet.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Sign off on the final total: framing",
+        "date": 1796432040000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The agreed framing work has one extra material cost listed below. Please approve the total before I finish the job."
+    }
+  },
+  {
+    "id": "growth-ask-056",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "maren.clay@claymeadow.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Sign off on the final total: binding",
+        "date": 1796432100000,
+        "list": {
+          "listUnsubscribe": "<https://flintgarden.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "The agreed binding work has one extra material cost listed below. Please approve the total before I finish the job."
+    }
+  },
+  {
+    "id": "growth-ask-057",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "orin.ash@pebbleloom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Sign off on the final total: engraving",
+        "date": 1796432160000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The agreed engraving work has one extra material cost listed below. Please approve the total before I finish the job."
+    }
+  },
+  {
+    "id": "growth-ask-058",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "billing@flintgarden.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your bill has a due date: storage locker",
+        "date": 1796432220000,
+        "list": {
+          "listUnsubscribe": "<https://flintgarden.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The annual storage locker bill is due on 2026-12-15. Please pay the amount shown; this bulk billing notice is not a payment acknowledgment.",
+      "structured": [
+        {
+          "kind": "bill",
+          "due": "2026-12-15"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-ask-059",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "accounts@mossquay.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your bill has a due date: garden plot",
+        "date": 1796432280000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "The annual garden plot bill is due on 2026-12-15. Please pay the amount shown; this bulk billing notice is not a payment acknowledgment.",
+      "structured": [
+        {
+          "kind": "bill",
+          "due": "2026-12-15"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-ask-060",
+    "job": "ask",
+    "hard": true,
+    "why": "The recipient must respond or act on a specific existing matter despite the bulk-looking delivery.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "invoices@rillworkshop.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your bill has a due date: studio desk",
+        "date": 1796432340000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The annual studio desk bill is due on 2026-12-15. Please pay the amount shown; this bulk billing notice is not a payment acknowledgment.",
+      "structured": [
+        {
+          "kind": "bill",
+          "due": "2026-12-15"
+        }
+      ]
+    }
+  }
+]

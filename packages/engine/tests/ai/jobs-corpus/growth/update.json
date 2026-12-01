@@ -1,0 +1,2293 @@
+[
+  {
+    "id": "growth-update-001",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@reedharbor.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "School entrance for the concert: choir",
+        "date": 1796428800000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "For your child's choir concert on December 6, families must use the side gate. This list notice changes your arrival route; no reply is needed."
+    }
+  },
+  {
+    "id": "growth-update-002",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@ashlantern.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "School entrance for the concert: string",
+        "date": 1796428860000,
+        "list": {
+          "listUnsubscribe": "<https://claymeadow.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "For your child's string concert on December 6, families must use the side gate. This list notice changes your arrival route; no reply is needed."
+    }
+  },
+  {
+    "id": "growth-update-003",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "sela.brook@tansyroom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "School entrance for the concert: percussion",
+        "date": 1796428920000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "For your child's percussion concert on December 6, families must use the side gate. This list notice changes your arrival route; no reply is needed."
+    }
+  },
+  {
+    "id": "growth-update-004",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@claymeadow.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your lesson has moved rooms: drawing",
+        "date": 1796428980000,
+        "list": {
+          "listUnsubscribe": "<https://claymeadow.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your drawing lesson on December 9 is now in Room Willow. The booking time is unchanged and there is nothing to choose."
+    }
+  },
+  {
+    "id": "growth-update-005",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@pebbleloom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your lesson has moved rooms: weaving",
+        "date": 1796429040000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your weaving lesson on December 9 is now in Room Willow. The booking time is unchanged and there is nothing to choose."
+    }
+  },
+  {
+    "id": "growth-update-006",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "maren.clay@elmparcel.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your lesson has moved rooms: pottery",
+        "date": 1796429100000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your pottery lesson on December 9 is now in Room Willow. The booking time is unchanged and there is nothing to choose."
+    }
+  },
+  {
+    "id": "growth-update-007",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@mossquay.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The carrier has your parcel: lamp shade",
+        "date": 1796429160000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The parcel containing your lamp shade has left the workshop. Tracking shows arrival on December 10 and no action is needed.",
+      "structured": [
+        {
+          "kind": "delivery"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-008",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@rillworkshop.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The carrier has your parcel: wooden tray",
+        "date": 1796429220000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The parcel containing your wooden tray has left the workshop. Tracking shows arrival on December 10 and no action is needed.",
+      "structured": [
+        {
+          "kind": "delivery"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-009",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "orin.ash@dunepaper.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The carrier has your parcel: tea set",
+        "date": 1796429280000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://copperthicket.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The parcel containing your tea set has left the workshop. Tracking shows arrival on December 10 and no action is needed.",
+      "structured": [
+        {
+          "kind": "delivery"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-010",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@willowspindle.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A refund for the missing item: canvas bag",
+        "date": 1796429340000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "We returned the cost of the unavailable canvas bag to your original payment method. This is a change to your purchase, not another offer."
+    }
+  },
+  {
+    "id": "growth-update-011",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@sedgecourtyard.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A refund for the missing item: linen scarf",
+        "date": 1796429400000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://copperthicket.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "We returned the cost of the unavailable linen scarf to your original payment method. This is a change to your purchase, not another offer."
+    }
+  },
+  {
+    "id": "growth-update-012",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "leni.moss@brookkiln.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A refund for the missing item: wool cap",
+        "date": 1796429460000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@fernattic.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "We returned the cost of the unavailable wool cap to your original payment method. This is a change to your purchase, not another offer."
+    }
+  },
+  {
+    "id": "growth-update-013",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@copperthicket.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your payment did not go through: locker",
+        "date": 1796429520000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://copperthicket.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The renewal payment for your locker failed. Access remains available while we retry automatically; you do not need to pay or reply now."
+    }
+  },
+  {
+    "id": "growth-update-014",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@aldercup.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your payment did not go through: studio",
+        "date": 1796429580000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@fernattic.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The renewal payment for your studio failed. Access remains available while we retry automatically; you do not need to pay or reply now."
+    }
+  },
+  {
+    "id": "growth-update-015",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "p.alder@rushcabinet.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your payment did not go through: allotment",
+        "date": 1796429640000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The renewal payment for your allotment failed. Access remains available while we retry automatically; you do not need to pay or reply now."
+    }
+  },
+  {
+    "id": "growth-update-016",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@fernattic.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "An unusual charge on the account: furniture",
+        "date": 1796429700000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@fernattic.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "A purchase at a furniture shop was flagged as unusually large. We paused that transaction automatically and are investigating; no reply is requested."
+    }
+  },
+  {
+    "id": "growth-update-017",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@thistledesk.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "An unusual charge on the account: garden",
+        "date": 1796429760000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "A purchase at a garden shop was flagged as unusually large. We paused that transaction automatically and are investigating; no reply is requested."
+    }
+  },
+  {
+    "id": "growth-update-018",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "r.sedge@flintgarden.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "An unusual charge on the account: craft",
+        "date": 1796429820000,
+        "list": {
+          "listUnsubscribe": "<https://ashlantern.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "A purchase at a craft shop was flagged as unusually large. We paused that transaction automatically and are investigating; no reply is requested."
+    }
+  },
+  {
+    "id": "growth-update-019",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@birchcove.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Check-in for your booked visit: museum",
+        "date": 1796429880000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Online check-in for your museum visit opens on December 11. Your confirmed reservation remains valid and this notice is specific to it.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-020",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@hazeljetty.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Check-in for your booked visit: observatory",
+        "date": 1796429940000,
+        "list": {
+          "listUnsubscribe": "<https://ashlantern.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Online check-in for your observatory visit opens on December 11. Your confirmed reservation remains valid and this notice is specific to it.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-021",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "iona.fern@ochreporch.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Check-in for your booked visit: garden",
+        "date": 1796430000000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Online check-in for your garden visit opens on December 11. Your confirmed reservation remains valid and this notice is specific to it.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-022",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@ashlantern.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your repaired item is ready: clock",
+        "date": 1796430060000,
+        "list": {
+          "listUnsubscribe": "<https://ashlantern.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The clock repair you booked is complete. Collection is available from December 7 under your existing arrangement."
+    }
+  },
+  {
+    "id": "growth-update-023",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@tansyroom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your repaired item is ready: radio",
+        "date": 1796430120000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The radio repair you booked is complete. Collection is available from December 7 under your existing arrangement."
+    }
+  },
+  {
+    "id": "growth-update-024",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "tavi.reed@mallowpress.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your repaired item is ready: lamp",
+        "date": 1796430180000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The lamp repair you booked is complete. Collection is available from December 7 under your existing arrangement."
+    }
+  },
+  {
+    "id": "growth-update-025",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@pebbleloom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The pool session is cancelled: morning",
+        "date": 1796430240000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your registered morning swim on December 8 cannot run because of maintenance. A refund has already been issued automatically."
+    }
+  },
+  {
+    "id": "growth-update-026",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@elmparcel.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The pool session is cancelled: lunchtime",
+        "date": 1796430300000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your registered lunchtime swim on December 8 cannot run because of maintenance. A refund has already been issued automatically."
+    }
+  },
+  {
+    "id": "growth-update-027",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "sela.brook@corkstudio.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The pool session is cancelled: evening",
+        "date": 1796430360000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://sedgecourtyard.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your registered evening swim on December 8 cannot run because of maintenance. A refund has already been issued automatically."
+    }
+  },
+  {
+    "id": "growth-update-028",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@rillworkshop.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The delivery route is delayed: seed",
+        "date": 1796430420000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your seed parcel is delayed at the sorting depot. The new delivery estimate is December 12 and there is no form to complete.",
+      "structured": [
+        {
+          "kind": "delivery"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-029",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@dunepaper.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The delivery route is delayed: book",
+        "date": 1796430480000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://sedgecourtyard.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your book parcel is delayed at the sorting depot. The new delivery estimate is December 12 and there is no form to complete.",
+      "structured": [
+        {
+          "kind": "delivery"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-030",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "maren.clay@brackentable.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The delivery route is delayed: fabric",
+        "date": 1796430540000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@aldercup.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your fabric parcel is delayed at the sorting depot. The new delivery estimate is December 12 and there is no form to complete.",
+      "structured": [
+        {
+          "kind": "delivery"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-031",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@sedgecourtyard.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A new device used your account: tablet",
+        "date": 1796430600000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://sedgecourtyard.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "A new tablet signed in to your account. The session was recorded and this automated notice is about your account security."
+    }
+  },
+  {
+    "id": "growth-update-032",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@brookkiln.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A new device used your account: laptop",
+        "date": 1796430660000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@aldercup.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "A new laptop signed in to your account. The session was recorded and this automated notice is about your account security."
+    }
+  },
+  {
+    "id": "growth-update-033",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "orin.ash@reedharbor.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A new device used your account: phone",
+        "date": 1796430720000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "A new phone signed in to your account. The session was recorded and this automated notice is about your account security."
+    }
+  },
+  {
+    "id": "growth-update-034",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@aldercup.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The hall door code has changed: meeting",
+        "date": 1796430780000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@aldercup.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your booked meeting on December 13 uses the new door code in the attachment. The booking itself is unchanged and no reply is required."
+    }
+  },
+  {
+    "id": "growth-update-035",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@rushcabinet.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The hall door code has changed: rehearsal",
+        "date": 1796430840000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your booked rehearsal on December 13 uses the new door code in the attachment. The booking itself is unchanged and no reply is required."
+    }
+  },
+  {
+    "id": "growth-update-036",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "leni.moss@claymeadow.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The hall door code has changed: workshop",
+        "date": 1796430900000,
+        "list": {
+          "listUnsubscribe": "<https://hazeljetty.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your booked workshop on December 13 uses the new door code in the attachment. The booking itself is unchanged and no reply is required."
+    }
+  },
+  {
+    "id": "growth-update-037",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@thistledesk.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your school bus stop is moving: birch",
+        "date": 1796430960000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "From December 14 the birch bus route will stop at the library rather than the square. This bulk notice affects your child's registered route."
+    }
+  },
+  {
+    "id": "growth-update-038",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@flintgarden.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your school bus stop is moving: cedar",
+        "date": 1796431020000,
+        "list": {
+          "listUnsubscribe": "<https://hazeljetty.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "From December 14 the cedar bus route will stop at the library rather than the square. This bulk notice affects your child's registered route."
+    }
+  },
+  {
+    "id": "growth-update-039",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "p.alder@mossquay.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your school bus stop is moving: elm",
+        "date": 1796431080000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "From December 14 the elm bus route will stop at the library rather than the square. This bulk notice affects your child's registered route."
+    }
+  },
+  {
+    "id": "growth-update-040",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@hazeljetty.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Water interruption for your building: north wing",
+        "date": 1796431140000,
+        "list": {
+          "listUnsubscribe": "<https://hazeljetty.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The water supply to your north wing flat will be off from ten to noon on December 9. This is a notice to affected residents, not a campaign."
+    }
+  },
+  {
+    "id": "growth-update-041",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@ochreporch.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Water interruption for your building: east wing",
+        "date": 1796431200000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The water supply to your east wing flat will be off from ten to noon on December 9. This is a notice to affected residents, not a campaign."
+    }
+  },
+  {
+    "id": "growth-update-042",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "r.sedge@willowspindle.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Water interruption for your building: west wing",
+        "date": 1796431260000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The water supply to your west wing flat will be off from ten to noon on December 9. This is a notice to affected residents, not a campaign."
+    }
+  },
+  {
+    "id": "growth-update-043",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@tansyroom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your reservation was confirmed: cabin",
+        "date": 1796431320000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The cabin reservation is confirmed for December 16. No payment or response is requested by this confirmation.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-044",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@mallowpress.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your reservation was confirmed: campsite",
+        "date": 1796431380000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The campsite reservation is confirmed for December 16. No payment or response is requested by this confirmation.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-045",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "iona.fern@copperthicket.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your reservation was confirmed: guest room",
+        "date": 1796431440000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://dunepaper.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The guest room reservation is confirmed for December 16. No payment or response is requested by this confirmation.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-046",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@elmparcel.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A change to your appointment: dental",
+        "date": 1796431500000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your dental appointment on December 17 has moved to the annex. The time and clinician remain the same.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-047",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@corkstudio.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A change to your appointment: eye",
+        "date": 1796431560000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://dunepaper.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your eye appointment on December 17 has moved to the annex. The time and clinician remain the same.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-048",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "tavi.reed@fernattic.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A change to your appointment: hearing",
+        "date": 1796431620000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@brookkiln.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your hearing appointment on December 17 has moved to the annex. The time and clinician remain the same.",
+      "structured": [
+        {
+          "kind": "reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "growth-update-049",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@dunepaper.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The return reached the workshop: stool",
+        "date": 1796431680000,
+        "list": {
+          "precedence": "bulk",
+          "listUnsubscribe": "<https://dunepaper.example/leave>",
+          "listUnsubscribePost": "List-Unsubscribe=One-Click",
+          "authenticated": true
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your returned stool arrived today and the refund is being processed. This updates an existing return rather than advertising replacements."
+    }
+  },
+  {
+    "id": "growth-update-050",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@brackentable.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The return reached the workshop: shelf",
+        "date": 1796431740000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@brookkiln.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your returned shelf arrived today and the refund is being processed. This updates an existing return rather than advertising replacements."
+    }
+  },
+  {
+    "id": "growth-update-051",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "sela.brook@birchcove.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The return reached the workshop: mirror",
+        "date": 1796431800000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.social"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your returned mirror arrived today and the refund is being processed. This updates an existing return rather than advertising replacements."
+    }
+  },
+  {
+    "id": "growth-update-052",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@brookkiln.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your service is working again: studio",
+        "date": 1796431860000,
+        "list": {
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@brookkiln.test>",
+          "authenticated": false
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The connection serving your studio was restored after the outage. This incident notice contains no sales offer or requested action."
+    }
+  },
+  {
+    "id": "growth-update-053",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@reedharbor.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your service is working again: office",
+        "date": 1796431920000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The connection serving your office was restored after the outage. This incident notice contains no sales offer or requested action."
+    }
+  },
+  {
+    "id": "growth-update-054",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "maren.clay@ashlantern.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your service is working again: workshop",
+        "date": 1796431980000,
+        "list": {
+          "listUnsubscribe": "<https://flintgarden.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "The connection serving your workshop was restored after the outage. This incident notice contains no sales offer or requested action."
+    }
+  },
+  {
+    "id": "growth-update-055",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@rushcabinet.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "School trip departure point: river",
+        "date": 1796432040000,
+        "list": {
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your child's river trip on December 18 now departs from the rear entrance. This is specific travel information sent to the registered class list."
+    }
+  },
+  {
+    "id": "growth-update-056",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@claymeadow.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "School trip departure point: forest",
+        "date": 1796432100000,
+        "list": {
+          "listUnsubscribe": "<https://flintgarden.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your child's forest trip on December 18 now departs from the rear entrance. This is specific travel information sent to the registered class list."
+    }
+  },
+  {
+    "id": "growth-update-057",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "orin.ash@pebbleloom.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "School trip departure point: quarry",
+        "date": 1796432160000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your child's quarry trip on December 18 now departs from the rear entrance. This is specific travel information sent to the registered class list."
+    }
+  },
+  {
+    "id": "growth-update-058",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "notices@flintgarden.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The venue has closed early: lecture",
+        "date": 1796432220000,
+        "list": {
+          "listUnsubscribe": "<https://flintgarden.test/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your booked lecture on December 19 is cancelled because the venue is unavailable. Tickets are being refunded without a reply from you."
+    }
+  },
+  {
+    "id": "growth-update-059",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@mossquay.example"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The venue has closed early: performance",
+        "date": 1796432280000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your booked performance on December 19 is cancelled because the venue is unavailable. Tickets are being refunded without a reply from you."
+    }
+  },
+  {
+    "id": "growth-update-060",
+    "job": "update",
+    "hard": true,
+    "why": "This bulk-looking notice changes or reports a fact affecting the recipient rather than inviting general browsing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "leni.moss@rillworkshop.test"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "The venue has closed early: screening",
+        "date": 1796432340000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"]
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Your booked screening on December 19 is cancelled because the venue is unavailable. Tickets are being refunded without a reply from you."
+    }
+  }
+]

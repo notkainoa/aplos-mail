@@ -1,10 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import type { FolderRole } from '../../src/ports/provider';
 import { HDR } from '../../src/store/commit';
 import { listHeaders } from '../../src/store/ingest';
-import { JOBS, loadJobCases, type Job, type JobCase } from './jobs-corpus';
+import {
+  JOBS,
+  loadJobCases,
+  loadOriginalCases,
+  loadGrowthCases,
+  type Job,
+  type JobCase,
+} from './jobs-corpus';
 
 const ROLES: readonly FolderRole[] = [
   'inbox',
@@ -174,10 +181,11 @@ function safeStrings(value: unknown) {
   }
 }
 
-function validCase(value: unknown, job: Job) {
+function validCase(value: unknown, job: Job, growth = false) {
   const c = object(value);
   string(c.id);
-  assert.match(c.id, new RegExp(`^${job}-\\d{2}$`));
+  const pattern = growth ? `^growth-${job}-\\d{3,}$` : `^${job}-\\d{2}$`;
+  assert.match(c.id, new RegExp(pattern));
   assert.ok(JOBS.includes(c.job as Job));
   assert.equal(c.job, job);
   booleans(c, ['hard']);
@@ -186,6 +194,100 @@ function validCase(value: unknown, job: Job) {
   validInput(c.input);
   safeStrings(c);
 }
+
+test('jobs corpus: growth files have valid cases matching their file and namespace', () => {
+  const directory = new URL('./jobs-corpus/growth/', import.meta.url);
+  for (const file of readdirSync(directory).filter(file => file.endsWith('.json'))) {
+    const job = file.slice(0, -5) as Job;
+    assert.ok(JOBS.includes(job), file);
+    const cases = array(JSON.parse(readFileSync(new URL(file, directory), 'utf8')));
+    assert.ok(cases.length > 0, file);
+    for (const c of cases) {
+      assert.doesNotThrow(() => validCase(c, job, true), String(object(c).id));
+    }
+  }
+});
+
+function growthCoverage(cases: JobCase[]) {
+  assert.ok(cases.length >= 600, 'At least 600 new cases');
+  assert.ok(cases.filter(c => c.hard).length >= cases.length / 3, 'At least one third hard');
+  const other = cases.filter(c => c.job === 'other');
+  assert.ok(other.length >= 420 && other.length > cases.length / 2, 'Mostly Everything else');
+  const lookalikes = cases.filter(c => ['ask', 'update', 'newPerson'].includes(c.job));
+  assert.ok(lookalikes.length >= 150, 'Substantial visible-side look-alike coverage');
+  for (const job of ['ask', 'update', 'newPerson']) {
+    assert.ok(
+      lookalikes.some(c => c.job === job),
+      job,
+    );
+  }
+  assert.ok(
+    lookalikes.every(c => c.hard),
+    'Every visible-side look-alike must be hard',
+  );
+  assert.ok(other.some(c => Object.keys(c.input.message.list).length === 0));
+}
+
+test('jobs corpus: original and growth partitions preserve their own coverage', () => {
+  const original = loadOriginalCases();
+  const growth = loadGrowthCases();
+  assert.equal(original.length, 240);
+  assert.ok(original.filter(c => c.hard).length >= original.length / 3);
+  growthCoverage(growth);
+  assert.deepEqual(loadJobCases(), [...original, ...growth]);
+  assert.deepEqual(loadGrowthCases(), growth);
+  for (const field of ['subject', 'body'] as const) {
+    const textOf = (c: JobCase) => (field === 'subject' ? c.input.message.subject : c.input.text);
+    const seen = new Set(original.map(textOf));
+    for (const c of growth) {
+      const text = textOf(c);
+      assert.ok(!seen.has(text), `Duplicate ${field}: ${c.id}`);
+      seen.add(text);
+    }
+  }
+});
+
+test('growth coverage rejects missing, imbalanced or easy look-alikes', () => {
+  assert.throws(() => growthCoverage([]));
+  const cases = loadGrowthCases();
+  const easy = structuredClone(cases);
+  for (const c of easy) c.hard = false;
+  assert.throws(() => growthCoverage(easy));
+  const imbalanced = structuredClone(cases);
+  for (const c of imbalanced) c.job = 'ask';
+  assert.throws(() => growthCoverage(imbalanced));
+  const easyAsk = structuredClone(cases);
+  const ask = easyAsk.find(c => c.job === 'ask');
+  assert.ok(ask);
+  ask.hard = false;
+  assert.throws(() => growthCoverage(easyAsk));
+});
+
+test('jobs corpus: growth contains bulk asks, dated notices and tracked personal introductions', () => {
+  const cases = loadGrowthCases();
+  const byId = (id: string, job: Job) => {
+    const c = cases.find(c => c.id === id);
+    assert.ok(c, id);
+    assert.equal(c.job, job);
+    assert.equal(c.hard, true);
+    return c.input;
+  };
+  const personal = byId('growth-ask-001', 'ask');
+  assert.equal(personal.knownCorrespondent, true);
+  assert.ok(personal.message.list.listId);
+  assert.match(personal.text, /could you approve/i);
+  const billing = byId('growth-ask-010', 'ask');
+  assert.ok(billing.message.list.autoSubmitted);
+  assert.ok(billing.structured?.some(hint => hint.kind === 'bill' && hint.due));
+  const school = byId('growth-update-001', 'update');
+  assert.ok(school.message.list.listId);
+  assert.match(school.text, /December 6/);
+  const cold = byId('growth-newPerson-002', 'newPerson');
+  assert.equal(cold.knownCorrespondent, false);
+  assert.equal(cold.userReplied, false);
+  assert.ok(cold.message.list.listUnsubscribe);
+  assert.match(cold.text, /https:\/\//);
+});
 
 for (const job of JOBS) {
   test(`jobs corpus: ${job} has valid cases matching its file`, () => {
