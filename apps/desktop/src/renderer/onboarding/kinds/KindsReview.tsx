@@ -69,7 +69,13 @@ function Example({ kind }: { readonly kind: ReviewKind }) {
 
 function kindButtons(props: KindsReviewProps): StepButton[] {
   return [
-    { label: KINDS_COPY.change, emphasis: 'text', onSelect: props.onChange },
+    {
+      label: KINDS_COPY.change,
+      emphasis: 'text',
+      commandId: 'onboarding.change',
+      keyHint: 'hint',
+      onSelect: props.onChange,
+    },
     {
       label: KINDS_COPY.keep,
       emphasis: 'filled',
