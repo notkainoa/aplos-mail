@@ -65,7 +65,7 @@ interface ThreadMail {
   text: string;
 }
 
-function plain(html: string): string {
+export function plain(html: string): string {
   return html
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/p>/gi, '\n\n')
