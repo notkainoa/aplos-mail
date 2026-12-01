@@ -87,3 +87,9 @@
 .fs-drill .ui-focus-letter__actions > .ui-list-btn[data-variant='icon'] {
   display: none;
 }
+
+/* The drill as the keys step: the step's title is its head, so no hairline or space above it. */
+.fs-drill[data-head='off'] {
+  padding-top: 0;
+  box-shadow: none;
+}

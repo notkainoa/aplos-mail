@@ -1,7 +1,7 @@
 /**
  * Step 3, AI (DESIGN 7.11 step 3, 7.10, 9; plan 30 4.5 row 1; onboarding-ai.html groq, byok, local, consent).
  * Optional. Groq is preselected; "More options" holds another hosted provider and a model on this Mac; the consent
- * card is the step's one card. "Skip for now" writes nothing, so skipping never produces an error later.
+ * card is the step's one card. "Skip, sort without AI" writes nothing, so skipping never produces an error later.
  *
  * `AiStep` is presentational (the preview draws it from fixtures); `AiContainer` reads the engine, runs the calls and
  * tells the window its keys and focus. Key characters only ever live in the field and in the one `Ai/setKey` call.
@@ -394,7 +394,7 @@ export interface AiContainerProps {
   readonly chrome: StepChrome;
   /** Tell the window this step's keys and focus (every render). */
   readonly bindKeys: (keys: StepKeys) => void;
-  /** The step is over: Continue (after the consent answer) or "Skip for now". */
+  /** The step is over: Continue (after the consent answer) or "Skip, sort without AI". */
   readonly onDone: () => void;
   readonly ports?: Partial<AiPorts>;
 }
@@ -420,7 +420,7 @@ export function AiContainer({ chrome, bindKeys, onDone, ports: given }: AiContai
       const out = await ports.providers();
       if (alive.current) setProviders(out.list);
     } catch {
-      // Unknown table: the step shows Groq with a key field, and Skip for now always works.
+      // Unknown table: the step shows Groq with a key field, and Skip, sort without AI always works.
       if (alive.current) setProviders(prev => prev ?? []);
     }
   }, [ports]);
@@ -558,7 +558,7 @@ export function AiContainer({ chrome, bindKeys, onDone, ports: given }: AiContai
         await refreshProviders();
         void loadModels(provider, true);
       } catch {
-        // The field keeps the text; Skip for now and the other providers still work.
+        // The field keeps the text; Skip, sort without AI and the other providers still work.
       }
     },
     [ports, settings, refreshProviders, loadModels],

@@ -181,7 +181,7 @@ describe('ui-onboard: behaviour and DOM (dom)', () => {
 });
 
 describe('ui-onboard: keyboard paths (dom)', () => {
-  // covered: tests/ui-onboard/flow.test.ts: keys-onb-return-each-step: Welcome and permissions name their filled main action (F12)
+  // covered: tests/ui-onboard/flow.test.ts: keys-onb-return-each-step: Welcome and the first look name their filled main action (F12)
   // covered: tests/ui-onboard/connect.test.ts: onb-discover-focus-F12: typed address + Return discovers, and Google focuses Continue with Google
   test.todo(
     `keys-onb-return-each-step – Return activates each step's main action; focus lands on it after every internal state change [waits: Playwright base]`,
@@ -214,16 +214,9 @@ describe('ui-onboard: visual states, light and dark, 640 × 600 and 640 × 520 (
   test.todo(
     `ai – groq, groq-no-key, byok, local, consent, consent-gemini-free (plus the no-consent state) [waits: Playwright base]`,
   );
-  test.todo(`permissions – default, granted, denied [waits: Playwright base]`);
-  test('permissions-denied-copy – a blocked microphone says where to turn it on and offers System Settings; the other rows are unchanged', () => {
-    const denied = markup(stepStates['permissions-denied']);
-    assert.match(denied, /Turned off/);
-    assert.match(denied, /Turn it on for Aplos in System Settings, under Privacy &amp; Security\./);
-    assert.match(denied, /Open System Settings/);
-    assert.doesNotMatch(denied, /Speech goes to/, 'a blocked microphone does not promise speech');
-    assert.match(denied, /Allow…/, 'notifications is still undecided and offers Allow…');
-    assert.doesNotMatch(markup(stepStates['permissions-granted']), /blocked|Open System Settings/);
-  });
+  test.todo(
+    `first look – sorted, loading, empty, failed; keys – start, step3, done [waits: Playwright base]`,
+  );
   test.todo(
     `sync progress – 1 and 2 accounts, found-no-estimate, paused (rate-limited before and after the first window), paused-daily, ready, partial, ai-failed, failed, not-connected, no-ai (3 segments), 5 accounts (scrolls, top not clipped [F13]) [waits: Playwright base]`,
   );
@@ -242,7 +235,8 @@ describe('ui-onboard: visual states, light and dark, 640 × 600 and 640 × 520 (
       'accounts-choose',
       'ai-consent',
       'ai-groq-env',
-      'permissions-default',
+      'first-look-sorted',
+      'keys-start',
     ]) {
       assert.ok(present.includes(key), `missing step fixture: ${key}`);
     }
@@ -259,13 +253,7 @@ describe('ui-onboard: visual states, light and dark, 640 × 600 and 640 × 520 (
       assert.ok(Object.hasOwn(firstSyncStates, key), `missing first-sync fixture: ${key}`);
     }
     assert.ok(Object.hasOwn(reconnectStates, 'zero-accounts'), 'missing fixture: zero-accounts');
-    for (const key of [
-      'demo',
-      'reconnect-due',
-      'reconnecting',
-      'reconnected',
-      'permissions-denied',
-    ]) {
+    for (const key of ['demo', 'reconnect-due', 'reconnecting', 'reconnected']) {
       const found =
         Object.keys(reconnectStates).some(k => k.startsWith(key)) ||
         Object.keys(firstSyncStates).some(k => k.startsWith(key)) ||
@@ -288,13 +276,6 @@ describe('ui-onboard: visual states, light and dark, 640 × 600 and 640 × 520 (
     );
     assert.match(markup(reconnectStates.reconnecting), /Waiting for Google in your browser/);
     assert.match(markup(reconnectStates.reconnected), /Reconnected/);
-    const denied = markup(stepStates['permissions-denied']);
-    assert.match(
-      denied,
-      /macOS has blocked the microphone\. Turn it on for Aplos in System Settings/,
-    );
-    assert.match(denied, /Open System Settings/);
-    assert.doesNotMatch(markup(stepStates['permissions-default']), /blocked/);
   });
 });
 
@@ -333,7 +314,11 @@ describe('ui-onboard: design checks (dom / visual / electron)', () => {
       /\bDone\b|Testing mode|verification|magic|AI-powered|Hold to talk|Ask me anything|Aplos needs a moment|(?:ERROR|Exception|stack trace)/i;
     for (const table of [stepStates, reconnectStates]) {
       for (const [name, state] of Object.entries(table)) {
-        const text = markup(state).replace(/<[^>]+>/g, ' ');
+        // The keys step's practice letter names the Done action (E), as the first-sync drill does; no pass is shown.
+        const shown = name.startsWith('keys-')
+          ? markup(state).replace(/\bMark it Done\b|>Done</g, ' ')
+          : markup(state);
+        const text = shown.replace(/<[^>]+>/g, ' ');
         assert.doesNotMatch(
           text,
           new RegExp(banned.source, banned.flags),
@@ -356,7 +341,13 @@ describe('ui-onboard: design checks (dom / visual / electron)', () => {
       assert.ok(filled(markup(state)) <= 1, `${name} has more than one filled button`);
     for (const [name, state] of Object.entries(reconnectStates))
       assert.ok(filled(markup(state)) <= 1, `${name} has more than one filled button`);
-    for (const primary of ['welcome', 'accounts-typed', 'ai-groq-env', 'permissions-default']) {
+    for (const primary of [
+      'welcome',
+      'accounts-typed',
+      'ai-groq-env',
+      'first-look-sorted',
+      'keys-done',
+    ]) {
       assert.equal(filled(markup(stepStates[primary])), 1, `${primary} has no filled button`);
     }
   });
