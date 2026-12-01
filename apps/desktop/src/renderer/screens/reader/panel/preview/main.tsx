@@ -1,29 +1,32 @@
 /**
- * The default reader panel on a fake core (development only; the panel host isn't on next yet, so a MessageChannel
- * and fakeHost stand in for it, and the real Paper kit draws the buttons). Vite serves it at
+ * The default reader panel behind the panel host's real wall (development only). The page hands itself the port the
+ * way PanelFrame does, the wall answers from the host's fake core (the engine's panel calls aren't on next yet), and
+ * the real Paper kit draws the buttons. The panel runs in this page, not in PanelFrame's sandboxed frame: Vite's dev
+ * server won't serve modules to the frame's opaque origin, so that waits for the panel's own build and S1b. Vite serves it at
  * `/src/renderer/screens/reader/panel/preview/index.html?conversation=conv-brief|conv-line|conv-full&theme=light|dark
  * &why=1&refuse=1`. After `open`, the core's MailFrame draws the made-up email under the panel's column.
  */
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../../../ui/styles.css';
 import '../../reader.css';
 import '../readerPanel.css';
-import { PAPER_COLOR_TOKENS, type PaperColorToken } from '@aplos/contract/panels/kit';
 import { MailFrameView } from '../../../../mailframe/MailFrameView';
 import { createPaperKit, themeTokensFrom } from '../../../../ui/kit/panel';
 import { Pane } from '../../../../ui/surfaces';
-import { createFakeHost } from '../fakeHost';
+import { PANEL_PORT_MESSAGE } from '../../../../shell/panels/frame';
+import { liveTheme } from '../../../../shell/panels/theme';
 import { RECORDS } from '../fixtures';
 import { KitContext } from '../KitPart';
+import { onPanelPort } from '../panelPort';
+import { createReaderCore, wallOnPort } from '../readerCore';
 import { ReaderPanel } from '../ReaderPanel';
 import { chordTextOf } from '../readerKeys';
 import { connectReaderPanel, conversationOf, type ReaderPanelClient } from '../readerPanelClient';
 import { EMPTY_READER, type ReaderState } from '../readerPanelModel';
 
 const params = new URLSearchParams(window.location.search);
-const scheme = params.get('theme') === 'dark' ? 'night' : 'light';
-const pageTheme = scheme === 'night' ? 'dark' : 'light';
+const pageTheme = params.get('theme') === 'dark' ? 'dark' : 'light';
 document.documentElement.dataset.theme = pageTheme;
 const conversationId = conversationOf(window.location.search) ?? 'conv-brief';
 
@@ -32,42 +35,53 @@ const BODY = `<p>Hi there,</p><p>Here are the details we have so far. Reply to t
 
 const kit = createPaperKit(document);
 
-/** The page's own colours for its scheme, as the core would read them from the theme file. */
-function pageColors(): Record<PaperColorToken, string> {
-  const style = getComputedStyle(document.documentElement);
-  return Object.fromEntries(
-    PAPER_COLOR_TOKENS.map(token => [token, style.getPropertyValue(token).trim()]),
-  ) as Record<PaperColorToken, string>;
+interface PreviewSnapshot {
+  readonly state: ReaderState;
+  readonly opened: string | null;
+  readonly client: ReaderPanelClient | null;
 }
 
-function usePanel() {
-  const [state, setState] = useState<ReaderState>(EMPTY_READER.state);
-  const [opened, setOpened] = useState<string | null>(null);
-  const [client, setClient] = useState<ReaderPanelClient | null>(null);
-  useEffect(() => {
-    const channel = new MessageChannel();
-    createFakeHost(channel.port1, {
-      records: RECORDS,
-      scheme,
-      colors: pageColors(),
-      onOpen: setOpened,
-      refuse: () => (params.get('refuse') ? 'Couldn’t save that. You’re offline.' : null),
-    });
-    const panel = connectReaderPanel(channel.port2, {
+let snapshot: PreviewSnapshot = { state: EMPTY_READER.state, opened: null, client: null };
+const watchers = new Set<() => void>();
+
+function update(part: Partial<PreviewSnapshot>) {
+  snapshot = { ...snapshot, ...part };
+  watchers.forEach(watcher => watcher());
+}
+
+function watch(watcher: () => void): () => void {
+  watchers.add(watcher);
+  return () => watchers.delete(watcher);
+}
+
+/** Once per page, outside React (StrictMode's second effect run would hand over a second port). */
+function boot() {
+  const core = createReaderCore(RECORDS);
+  core.theme = () => liveTheme();
+  core.open = opened => update({ opened });
+  if (params.get('refuse')) core.refuse.set(conversationId, 'Couldn’t save that. You’re offline.');
+  const channel = new MessageChannel();
+  wallOnPort(channel.port1, core);
+  onPanelPort(window, port => {
+    const client = connectReaderPanel(port, {
       conversationId,
-      onState: setState,
+      onState: state => update({ state }),
       onTheme: theme => {
         kit.applyTheme(themeTokensFrom(theme));
         // The kit drops data-theme for light; this page is the core too, and its MailFrame reads the attribute.
         document.documentElement.dataset.theme = pageTheme;
       },
     });
-    setClient(panel);
-    return () => {
-      panel.destroy();
-      channel.port1.close();
-    };
-  }, []);
+    update({ client });
+  });
+  window.postMessage(PANEL_PORT_MESSAGE, '*', [channel.port2]);
+}
+
+boot();
+
+function usePanel(): PreviewSnapshot {
+  const current = useSyncExternalStore(watch, () => snapshot);
+  const client = current.client;
   useEffect(() => {
     if (!client) return;
     const onKey = (event: KeyboardEvent) => {
@@ -77,7 +91,7 @@ function usePanel() {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [client]);
-  return { state, opened, client };
+  return current;
 }
 
 function Preview() {

@@ -1,11 +1,13 @@
 /**
- * The reader panel against a fake core over a real MessageChannel (the panel host isn't on next yet): the keys from
- * DESIGN.md §8 run here or are handed on, and nothing the panel sends breaks the contract.
+ * The reader panel behind the panel host's real wall, over a real MessageChannel, with the host's fake core (the
+ * engine's panel calls aren't on next yet): the keys from DESIGN.md §8 run here or are handed on, and nothing the
+ * panel sends breaks the contract.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFakeHost, type FakeHostOptions } from './fakeHost';
 import { BRIEF_RECORD, FULL_RECORD, RECORDS } from './fixtures';
+import { REFUSALS } from '../../../shell/panels/wall';
+import { createReaderCore, wallOnPort } from './readerCore';
 import { connectReaderPanel, conversationOf } from './readerPanelClient';
 import type { ReaderState } from './readerPanelModel';
 
@@ -18,16 +20,11 @@ async function until(ready: () => boolean) {
   for (let tries = 0; tries < 200 && !ready(); tries += 1) await tick();
 }
 
-async function boot(conversationId: string, options: Partial<FakeHostOptions> = {}) {
+async function boot(conversationId: string, refuse?: string) {
   const channel = new MessageChannel();
-  const opened: string[] = [];
-  const handed: string[] = [];
-  const host = createFakeHost(channel.port1, {
-    records: RECORDS,
-    onOpen: id => opened.push(id),
-    onKey: chord => handed.push(chord),
-    ...options,
-  });
+  const core = createReaderCore(RECORDS);
+  if (refuse) core.refuse.set(conversationId, refuse);
+  const host = wallOnPort(channel.port1, core);
   const states: ReaderState[] = [];
   let id = 0;
   const panel = connectReaderPanel(channel.port2, {
@@ -39,11 +36,12 @@ async function boot(conversationId: string, options: Partial<FakeHostOptions> = 
   await tick();
   const close = () => {
     panel.destroy();
+    host.close();
     channel.port1.close();
     channel.port2.close();
   };
   open.push(close);
-  return { host, panel, states, opened, handed, close };
+  return { host, core, panel, states, opened: core.opened, handed: core.keysHanded, close };
 }
 
 test('hello, then the record; a brief does not open the email until O', async () => {
@@ -58,7 +56,7 @@ test('hello, then the record; a brief does not open the email until O', async ()
   r.panel.press('o');
   await tick();
   assert.deepEqual(r.handed, ['o'], 'O again is the core’s: earlier messages and quoted text');
-  assert.deepEqual(r.host.rejected, []);
+  assert.deepEqual(r.host.dropped, []);
 });
 
 test('a full record opens in the core’s frame at once', async () => {
@@ -100,28 +98,23 @@ test('I shows why; ⌥↑ moves it up a section, the change showing before the c
 });
 
 test('a refused correction comes back with Retry, and Retry resends the same change', async () => {
-  let refuse = true;
-  const r = await boot('conv-brief', {
-    refuse: () => (refuse ? 'Couldn’t move it. Try again.' : null),
-  });
+  const r = await boot('conv-brief', 'Couldn’t move it. Try again.');
   r.panel.press('alt+ArrowDown');
   await tick();
   assert.equal(r.panel.state().record?.section, 'updates');
   assert.equal(r.panel.state().refusal?.reason, 'Couldn’t move it. Try again.');
-  refuse = false;
   r.panel.run('reader.retry');
   await tick();
   const ids = r.host.received
     .filter(m => m.type === 'propose')
     .map(m => m.type === 'propose' && m.id);
   assert.deepEqual(ids, ['op-1', 'op-1']);
-  assert.equal(r.panel.state().record?.section, 'newPeople');
-  assert.equal(r.panel.state().refusal, null);
+  assert.equal(r.core.applied.length, 1, 'the wall keeps its first answer for an id');
 });
 
 test('the palette’s “Show as a line” arrives as a command and corrects the treatment', async () => {
   const r = await boot('conv-brief');
-  r.host.send({ v: 1, type: 'command', command: 'showAsLine' });
+  r.host.wall.command('showAsLine');
   await tick();
   assert.equal(r.panel.state().record?.treatment, 'line');
 });
@@ -170,7 +163,16 @@ test('the Reply button hands the core R; Tab stays in the panel and Return keeps
 
 test('a conversation the core will not hand over says so', async () => {
   const r = await boot('conv-missing');
-  assert.equal(r.panel.state().unreadable, 'This conversation is gone.');
+  assert.equal(r.panel.state().unreadable, REFUSALS.outside);
+});
+
+test('a change the core pushes through the wall replaces the panel’s copy', async () => {
+  const r = await boot('conv-brief');
+  r.core.emit([
+    { change: 'moved', record: { ...BRIEF_RECORD, section: 'needsYou' }, from: 'updates' },
+  ]);
+  await tick();
+  assert.equal(r.panel.state().record?.section, 'needsYou');
 });
 
 test('the panel reads its conversation from its URL', () => {
