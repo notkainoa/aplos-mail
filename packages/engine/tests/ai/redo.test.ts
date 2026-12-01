@@ -348,28 +348,32 @@ test('an unsure model keeps the email in full, whatever the blocks say', () =>
     assert.equal(sectionOf(store, 't1')?.treatment, 'full');
   }));
 
+function seedBrief(store: StorePort) {
+  const brief: RecordWrite = {
+    kind: 'record',
+    accountId: ACCOUNT,
+    remoteThreadId: 't1',
+    decidedFrom: 'm-t1',
+    job: 'read',
+    mailKind: null,
+    section: 'newsletters',
+    treatment: 'brief',
+    short: 'Practice moves to Saturday.',
+    facts: [{ name: 'day', value: 'Saturday' }],
+    why: 'The model read it.',
+    topics: null,
+    confidence: 0.95,
+    sure: true,
+    decidedBy: 'decisions',
+    model: 'fake',
+  };
+  store.commit({ opId: 'brief', origin: 'system', writes: [brief] });
+}
+
 test('a topic that does not match leaves the brief the record had', () =>
   withStore(async store => {
     seed(store, { t1: 1 });
-    const brief: RecordWrite = {
-      kind: 'record',
-      accountId: ACCOUNT,
-      remoteThreadId: 't1',
-      decidedFrom: 'm-t1',
-      job: 'read',
-      mailKind: null,
-      section: 'newsletters',
-      treatment: 'brief',
-      short: 'Practice moves to Saturday.',
-      facts: [{ name: 'day', value: 'Saturday' }],
-      why: 'The model read it.',
-      topics: null,
-      confidence: 0.95,
-      sure: true,
-      decidedBy: 'decisions',
-      model: 'fake',
-    };
-    store.commit({ opId: 'brief', origin: 'system', writes: [brief] });
+    seedBrief(store);
     const { deps } = aiDeps(store, undefined, { facts: { day: 'Saturday' } });
     const blocksNow = compile(
       [],
@@ -380,4 +384,20 @@ test('a topic that does not match leaves the brief the record had', () =>
     );
     assert.equal((await blocksRedo(deps).onBlocksChanged(blocksNow)).decided, 1);
     assert.equal(sectionOf(store, 't1')?.treatment, 'brief');
+  }));
+
+test('a topic line is kept even when the answer lacks the facts the old brief had', () =>
+  withStore(async store => {
+    seed(store, { t1: 1 });
+    seedBrief(store);
+    const { deps } = aiDeps(store);
+    const blocksNow = compile(
+      [],
+      [
+        loaded('soccerLine', { match: { topic: TOPIC }, shape: 'line' }, 'yours'),
+        loaded('readBrief', { match: { job: 'read' }, shape: 'brief', facts: ['day'] }),
+      ],
+    );
+    assert.equal((await blocksRedo(deps).onBlocksChanged(blocksNow)).decided, 1);
+    assert.equal(sectionOf(store, 't1')?.treatment, 'line');
   }));

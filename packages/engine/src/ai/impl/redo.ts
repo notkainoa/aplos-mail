@@ -63,6 +63,8 @@ export interface Queued {
   /** The topic matches the record already holds; the model is asked only about the others. */
   checked: RecordWrite['topics'];
   facts: ConversationFacts;
+  /** The short version and facts the record already holds, kept when the model is not asked for them again. */
+  held: Pick<RecordWrite, 'decidedFrom' | 'short' | 'facts'>;
 }
 
 export interface RedoReport {
@@ -109,21 +111,8 @@ function commitAll(store: StorePort, writes: readonly RecordWrite[]) {
   }
 }
 
-/** How much of the model's answer a shape needs: a brief needs a short version and facts, a line a short version. */
-const CONTENT: Readonly<Record<Treatment, number>> = { hidden: 0, full: 0, line: 1, brief: 2 };
-
-/** Whichever shape needs more of the answer, so the model writes enough whether or not the asked topics match. */
-function richer(
-  a: TreatmentChoice | null,
-  b: TreatmentChoice | null,
-): MatchedTreatment | undefined {
-  const aFirst = CONTENT[a?.shape ?? 'full'] >= CONTENT[b?.shape ?? 'full'];
-  const first = aFirst ? a : b;
-  const second = aFirst ? b : a;
-  if (!first) return undefined;
-  if (first.shape !== 'brief' || second?.shape !== 'brief')
-    return { shape: first.shape, facts: first.facts };
-  return { shape: 'brief', facts: [...new Set([...(first.facts ?? []), ...(second.facts ?? [])])] };
+function askedFor(choice: TreatmentChoice | null): MatchedTreatment | undefined {
+  return choice ? { shape: choice.shape, facts: choice.facts } : undefined;
 }
 
 function topicSections(compiled: CompiledBlocks, topics: readonly string[]): TopicSection[] {
@@ -144,20 +133,24 @@ function queuedOf(
   topics: readonly string[],
   now: number,
 ) {
-  // Ask for the shape the blocks give if the topics asked about match, so a topic treatment gets its short version.
+  // Ask for the shape the blocks give if the topics asked about match; if they don't, the record keeps what it held.
   const asked = topics.map(topic => ({ topic, sure: true }));
   const record = { ...s.conversation.record, topics: [...(s.write.topics ?? []), ...asked] };
   const options = { ai: true, now };
   const hoped = treatmentFor(compiled, { ...s.conversation, record }, options);
-  const held = treatmentFor(compiled, s.conversation, options);
   return {
     accountId: s.write.accountId,
     remoteThreadId: s.write.remoteThreadId,
     topics: topicSections(compiled, topics),
-    treatment: richer(hoped, held),
+    treatment: askedFor(hoped),
     decidedBy: s.write.decidedBy,
     checked: s.write.topics,
     facts: s.conversation.facts,
+    held: {
+      decidedFrom: s.write.decidedFrom,
+      short: s.write.short ?? null,
+      facts: s.write.facts ?? null,
+    },
   };
 }
 
@@ -229,7 +222,19 @@ function shownAs(w: RecordWrite, choice: TreatmentChoice | null): Treatment {
 }
 
 /** A model's record goes to the section and shape the blocks give it, now that its topics are checked. */
-function placed(compiled: CompiledBlocks, q: Queued, w: RecordWrite, now: number): RecordWrite {
+/** A sure answer the model gave no short version or facts for keeps the ones the record held for the same email. */
+function withHeld(q: Queued, w: RecordWrite): RecordWrite {
+  if (!w.sure || w.decidedFrom !== q.held.decidedFrom) return w;
+  return { ...w, short: w.short ?? q.held.short, facts: w.facts ?? q.held.facts };
+}
+
+function placed(
+  compiled: CompiledBlocks,
+  q: Queued,
+  answer: RecordWrite,
+  now: number,
+): RecordWrite {
+  const w = withHeld(q, answer);
   const topics = mergedTopics(q.checked, w.topics);
   const { job, mailKind, section, treatment, decidedBy } = w;
   const record = { job, mailKind, topics, section, treatment, facts: w.facts, decidedBy };
