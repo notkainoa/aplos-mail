@@ -361,7 +361,31 @@ test('a copy of yours that cannot be read is skipped, and Reset to default still
     loader.current().skipped.map(s => [s.source, s.reason]),
     [['user', 'Aplos could not read this file.']],
   );
-  await loader.reset(NEEDS);
+  const reset = await loader.reset(NEEDS);
+  assert.equal(reset?.undo, undefined, 'a file Aplos could not read cannot be brought back');
   assert.equal(existsSync(mine), false);
   assert.deepEqual(loader.current().skipped, []);
+});
+
+test('a copy of yours that stops being readable gives way to our default', async t => {
+  if (process.getuid?.() === 0) {
+    t.skip('root can read any file');
+    return;
+  }
+  const r = await rig(t, { 'sections/needs-you.json': NEEDS_YOU });
+  const mine = join(r.user, 'sections/needs-you.json');
+  await put(r.user, 'sections/needs-you.json', '{ "title": "Asks", "match": { "job": "ask" } }');
+  const loader = await r.open('unwatched');
+  assert.deepEqual(names(loader), ['user:section/needs-you']);
+  await chmod(mine, 0o000);
+  assert.deepEqual(
+    await loader.refresh(),
+    [],
+    'a file that cannot be read is not reported as removed',
+  );
+  assert.deepEqual(names(loader), ['default:section/needs-you']);
+  assert.deepEqual(
+    loader.current().skipped.map(s => s.source),
+    ['user'],
+  );
 });

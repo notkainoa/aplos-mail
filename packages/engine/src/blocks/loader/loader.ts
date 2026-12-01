@@ -131,8 +131,10 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
   ): Promise<ChangeLine | undefined> {
     const path = blockPath(ref);
     const before = await onDisk(path);
-    if (before === after && !state.user.unreadable.has(path)) return undefined;
-    const undo = await keepVersion(user, ref, before, clock.now());
+    const unreadable = before === undefined && state.user.unreadable.has(path);
+    if (before === after && !unreadable) return undefined;
+    // A file Aplos cannot read cannot be kept, so its change has no Undo (an `.absent` entry would not bring it back).
+    const undo = unreadable ? undefined : await keepVersion(user, ref, before, clock.now());
     if (after === undefined) {
       state.user.texts.delete(path);
       await user.remove(path);
