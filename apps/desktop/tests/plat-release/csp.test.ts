@@ -32,8 +32,8 @@ const production = {
   'media-src': ["'self'", 'blob:'],
   'connect-src': ["'self'"],
   'font-src': ["'self'", 'data:'],
-  // Only the app's own sealed mail scheme may be framed (ARCH 9.3).
-  'frame-src': ['aplos-mail:'],
+  // Only the app's own schemes may be framed: sealed mail (ARCH 9.3) and code panels (RETHINK Part 3 item 30).
+  'frame-src': ['aplos-mail:', 'aplos-panel:'],
   'object-src': ["'none'"],
   'base-uri': ["'none'"],
   'form-action': ["'none'"],
@@ -54,14 +54,15 @@ const scriptDirectives = [
   'frame-src',
   'object-src',
 ];
+const FRAME_SCHEMES = ['aplos-mail:', 'aplos-panel:'];
 function scriptLoosening(policy: string): string[] {
   return [...parse(policy)]
     .filter(([name]) => scriptDirectives.includes(name))
     .filter(
       ([name, sources]) =>
         !(sources.length === 1 && ["'self'", "'none'"].includes(sources[0])) &&
-        // The one extra source: the app's own sealed mail scheme, as a frame source only.
-        !(name === 'frame-src' && sources.length === 1 && sources[0] === 'aplos-mail:'),
+        // The only extra sources: the app's own mail and panel schemes, as frame sources only.
+        !(name === 'frame-src' && sources.every(source => FRAME_SCHEMES.includes(source))),
     )
     .map(([name, sources]) => `${name} ${sources.join(' ')}`);
 }
@@ -124,6 +125,8 @@ test('the script-directive guard catches CSP3 overrides that re-allow inline or 
   assert.equal(scriptLoosening(loosened).length, 4);
   assert.equal(scriptLoosening("script-src 'self' 'nonce-x'").length, 1);
   assert.equal(scriptLoosening('frame-src aplos-mail:').length, 0);
+  assert.equal(scriptLoosening('frame-src aplos-mail: aplos-panel:').length, 0);
+  assert.equal(scriptLoosening('script-src aplos-panel:').length, 1);
   assert.equal(scriptLoosening('script-src aplos-mail:').length, 1);
   assert.equal(scriptLoosening('frame-src aplos-mail: https:').length, 1);
 });

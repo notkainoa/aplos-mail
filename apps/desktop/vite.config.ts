@@ -59,7 +59,8 @@ export function rendererCsp(mode: 'production' | { vitePort: number; apiPort: nu
     "font-src 'self' data:",
     // The sealed mail frame (`aplos-mail://m/<token>/`, ARCH 9.3): without this the page's `default-src 'self'` would
     // block the frame. Script inside it runs under its own header policy, in an opaque origin (no allow-same-origin).
-    'frame-src aplos-mail:',
+    // A code panel's own origin (RETHINK Part 3 item 30): served by main with its own strict CSP header.
+    'frame-src aplos-mail: aplos-panel:',
     ...(dev ? [] : ["object-src 'none'", "base-uri 'none'", "form-action 'none'"]),
   ].join('; ');
 }

@@ -4,6 +4,7 @@
  * listener has them first. Every other key goes to the panel, which acts on it at once.
  */
 import { RESERVED_CHORDS } from '@aplos/contract/panels/manifest';
+import { PANEL_KEY_EVENT, parsePanelKeyMessage } from '../../../shared/panel-keys';
 
 export type CoreChord = (typeof RESERVED_CHORDS)[number];
 
@@ -64,4 +65,25 @@ export function chordKeyInit(chord: CoreChord): KeyboardEventInit {
 /** Plays a relayed chord into the shell's key listener. */
 export function replayCoreChord(chord: CoreChord, target: EventTarget = window): void {
   target.dispatchEvent(new KeyboardEvent('keydown', chordKeyInit(chord)));
+}
+
+/** The chord in one event from `window.aplos.subscribe`, or undefined for anything that is not exactly one. */
+export function chordOfEvent(event: unknown): CoreChord | undefined {
+  if (typeof event !== 'object' || event === null) return undefined;
+  const { type, payload } = event as { type?: unknown; payload?: unknown };
+  return type === PANEL_KEY_EVENT ? parsePanelKeyMessage(payload)?.chord : undefined;
+}
+
+/** Main's relayed chords through preload's bridge; null without one (the browser preview, tests). */
+export function bridgeChords(): PanelChordSubscribe | null {
+  const bridge = typeof window === 'undefined' ? undefined : window.aplos;
+  if (!bridge || typeof bridge.subscribe !== 'function') return null;
+  return listener =>
+    bridge.subscribe(
+      event => {
+        const chord = chordOfEvent(event);
+        if (chord) listener(chord);
+      },
+      { only: [PANEL_KEY_EVENT] },
+    );
 }

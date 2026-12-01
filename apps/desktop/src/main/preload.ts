@@ -3,6 +3,7 @@ import { nativeMethodNames, type Bridge, type Listener } from '../shared/native-
 import { exposeEngineBridge } from '../host/transports/port';
 import { createEventHub } from '../shared/event-hub';
 import { MAIL_KEY_CHANNEL, mailKeyEvent } from '../shared/mail-keys';
+import { PANEL_KEY_CHANNEL, panelKeyEvent } from '../shared/panel-keys';
 
 const allowed = new Set<string>(nativeMethodNames);
 const hub = createEventHub();
@@ -13,6 +14,11 @@ ipcRenderer.on('aplos:event', (_event: Electron.IpcRendererEvent, event: Paramet
 // Never queued: a key nobody is listening for is stale.
 ipcRenderer.on(MAIL_KEY_CHANNEL, (_event: Electron.IpcRendererEvent, message: unknown) => {
   const event = mailKeyEvent(message);
+  if (event) hub.deliver(event);
+});
+// Esc, Cmd+K or Ctrl+K main took from a panel frame (host/panels/keys.ts): checked again here, never queued.
+ipcRenderer.on(PANEL_KEY_CHANNEL, (_event: Electron.IpcRendererEvent, message: unknown) => {
+  const event = panelKeyEvent(message);
   if (event) hub.deliver(event);
 });
 const bridge: Bridge = {
