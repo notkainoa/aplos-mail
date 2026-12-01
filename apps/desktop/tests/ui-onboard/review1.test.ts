@@ -55,7 +55,8 @@ import {
 import { welcomeFailureLine } from '../../src/renderer/onboarding/showWelcome';
 import { AccountsStep } from '../../src/renderer/onboarding/steps/Accounts';
 import { keyFailureSentence } from '../../src/renderer/onboarding/steps/ai.model';
-import { PermissionsStep } from '../../src/renderer/onboarding/steps/Permissions';
+import { FirstLookStep } from '../../src/renderer/onboarding/firstLook/FirstLook';
+import { KeysStep } from '../../src/renderer/onboarding/steps/Keys';
 import { stepStates } from '../../src/renderer/onboarding/steps/states';
 import { Welcome } from '../../src/renderer/onboarding/steps/Welcome';
 import { ZeroAccountsView } from '../../src/renderer/onboarding/ZeroAccounts';
@@ -73,6 +74,7 @@ function atFirstSync(): FlowState {
   const { state } = runFlow([
     { type: 'connectStarted', connectId: 'c1' },
     { type: 'connectResolved', connectId: 'c1', outcome: 'connected', accountId: 'a1' },
+    { type: 'next' },
     { type: 'next' },
     { type: 'next' },
     { type: 'next' },
@@ -248,7 +250,7 @@ describe('review1 finding 1: a failed handoff', () => {
 
   const notice = { text: WINDOW_COPY.handoffFailed, onRetry: noop };
   const chrome = (step: number): StepChrome => ({
-    dashes: { step, of: 4 },
+    dashes: { step, of: 5 },
     onBack: noop,
     status: notice.text,
     notice,
@@ -289,7 +291,7 @@ describe('review1 finding 1: a failed handoff', () => {
     seen(drill, WINDOW_COPY.handoffFailed);
   });
 
-  test('review1: the refusal and a failed demo load are visible on Welcome, Accounts and permissions', () => {
+  test('review1: the refusal and a failed demo load are visible on Welcome, Accounts, the first look and the keys', () => {
     seen(
       renderToStaticMarkup(
         createElement(Welcome, { chrome: chrome(1), onAddAccount: noop, onSkip: noop }),
@@ -319,14 +321,23 @@ describe('review1 finding 1: a failed handoff', () => {
     }
     seen(
       renderToStaticMarkup(
-        createElement(PermissionsStep, {
+        createElement(FirstLookStep, {
           chrome: chrome(4),
-          microphone: 'notDetermined',
-          notifications: 'notDetermined',
-          openAtLogin: false,
-          onAllow: noop,
-          onOpenSettings: noop,
-          onOpenAtLogin: noop,
+          state: { phase: 'ready', groups: [] },
+          onContinue: noop,
+          onRetry: noop,
+        }),
+      ),
+      WINDOW_COPY.handoffFailed,
+    );
+    seen(
+      renderToStaticMarkup(
+        createElement(KeysStep, {
+          chrome: chrome(5),
+          drill: DRILL_START,
+          now: 0,
+          onKey: noop,
+          onPick: noop,
           onFinish: noop,
         }),
       ),

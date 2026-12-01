@@ -6,6 +6,8 @@ import { jobFor, type Job } from './jobs';
 declare module '../store/port' {
   interface ExtensionWrites {
     record: RecordWrite;
+    correction: CorrectionWrite;
+    recordRestore: RecordRestoreWrite;
   }
 }
 
@@ -59,6 +61,33 @@ export interface RecordWrite {
    */
   whileFactsFrom?: string;
 }
+
+/**
+ * A correction fixes one conversation (RETHINK.md Part 3 item 32): its job, section and treatment at once, decided by
+ * you, over whatever was there. It keeps the record's other fields, moves the record it replaces to history, and no
+ * other decider replaces it.
+ */
+export interface CorrectionWrite {
+  kind: 'correction';
+  accountId: string;
+  remoteThreadId: string;
+  job: Job;
+  section: string;
+  treatment: Treatment;
+}
+
+/**
+ * The inverse of a correction (DESIGN.md §5 rule 11): puts back, exactly, the decision the correction replaced, the
+ * `thread_record_history` row it moved there. `null` when the conversation had no record: the plain facts decide it.
+ */
+export interface RecordRestoreWrite {
+  kind: 'recordRestore';
+  accountId: string;
+  remoteThreadId: string;
+  historyId: number | null;
+}
+
+export const CORRECTION_WHY = 'You moved it.';
 
 const JOBS = new Set<string>(['ask', 'update', 'read', 'newPerson', 'record', 'other']);
 const TREATMENTS = new Set<string>(['line', 'brief', 'full', 'hidden']);
@@ -189,34 +218,115 @@ const factsFrom = (stored: StoredRow | undefined, decidedFrom: string) =>
 
 const sameDecision = (a: Row, b: Row) => DECISION_COLS.every(col => a[col] === b[col]);
 
-function apply(write: { kind: string }, tx: CommitExtensionTx) {
-  const w = write as RecordWrite;
-  check(w);
-  const threadId = tx.threadRowId(w.accountId, w.remoteThreadId);
-  if (threadId === undefined) {
-    if (tx.origin === 'local')
-      throw new StoreError('notFound', `Thread ${w.remoteThreadId} is not in the store`);
-    return;
-  }
-  const stored = tx.get<StoredRow>(
-    `SELECT ${COLS.join(', ')} FROM thread_record WHERE thread_id = ?`,
-    threadId,
-  );
-  if (w.whileFactsFrom !== undefined && !factsFrom(stored, w.whileFactsFrom)) return;
-  const next = rowOf(w, stored, tx.now());
+function threadOf(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
+  const threadId = tx.threadRowId(accountId, remoteThreadId);
+  if (threadId === undefined && tx.origin === 'local')
+    throw new StoreError('notFound', `Thread ${remoteThreadId} is not in the store`);
+  return threadId;
+}
+
+const storedRow = (tx: CommitExtensionTx, threadId: number) =>
+  tx.get<StoredRow>(`SELECT ${COLS.join(', ')} FROM thread_record WHERE thread_id = ?`, threadId);
+
+interface Target {
+  accountId: string;
+  remoteThreadId: string;
+  threadId: number;
+}
+
+/** Writes `next` as the current record: a different decision moves the stored one to history first. */
+function put(tx: CommitExtensionTx, t: Target, stored: StoredRow | undefined, next: Row) {
   const same = stored !== undefined && sameDecision(stored, next);
   if (same && stored.decided_from === next.decided_from && stored.seen_upto === next.seen_upto)
     return;
-  if (stored && !same) keepHistory(tx, threadId);
+  if (stored && !same) keepHistory(tx, t.threadId);
   tx.run(
     `INSERT INTO thread_record(thread_id, account_id, ${COLS.join(', ')})
     VALUES(?, ?, ${COLS.map(() => '?').join(', ')})
     ON CONFLICT(thread_id) DO UPDATE SET ${COLS.map(col => `${col} = excluded.${col}`).join(', ')}`,
-    threadId,
-    w.accountId,
+    t.threadId,
+    t.accountId,
     ...COLS.map(col => next[col]),
   );
-  tx.touchThread(w.accountId, w.remoteThreadId);
+  tx.touchThread(t.accountId, t.remoteThreadId);
+}
+
+function applyRecord(w: RecordWrite, tx: CommitExtensionTx) {
+  check(w);
+  const threadId = threadOf(tx, w.accountId, w.remoteThreadId);
+  if (threadId === undefined) return;
+  const stored = storedRow(tx, threadId);
+  if (stored?.decided_by === 'you' && w.decidedBy !== 'you') return;
+  if (w.whileFactsFrom !== undefined && !factsFrom(stored, w.whileFactsFrom)) return;
+  put(tx, { ...w, threadId }, stored, rowOf(w, stored, tx.now()));
+}
+
+function checkCorrection(w: CorrectionWrite) {
+  if (!w.accountId || !w.remoteThreadId) invalid('A correction needs an account and a thread');
+  if (!JOBS.has(w.job)) invalid(`Unknown job ${String(w.job)}`);
+  if (!TREATMENTS.has(w.treatment)) invalid(`Unknown treatment ${String(w.treatment)}`);
+  if (typeof w.section !== 'string' || !w.section) invalid('A correction needs a section');
+}
+
+function applyCorrection(w: CorrectionWrite, tx: CommitExtensionTx) {
+  checkCorrection(w);
+  const threadId = threadOf(tx, w.accountId, w.remoteThreadId);
+  if (threadId === undefined) return;
+  const stored = storedRow(tx, threadId);
+  const decidedFrom =
+    stored?.decided_from ?? tx.laneInput(w.accountId, w.remoteThreadId)?.messageRemoteId;
+  if (typeof decidedFrom !== 'string')
+    throw new StoreError('notFound', `Thread ${w.remoteThreadId} has no email to correct`);
+  const next: Row = {
+    decided_from: decidedFrom,
+    seen_upto: stored?.seen_upto ?? null,
+    job: w.job,
+    kind: stored?.kind ?? null,
+    section: w.section,
+    treatment: w.treatment,
+    short: stored?.short ?? null,
+    facts_json: stored?.facts_json ?? null,
+    why: CORRECTION_WHY,
+    topics_json: stored?.topics_json ?? null,
+    confidence: null,
+    sure: 1,
+    decided_by: 'you',
+    model: null,
+    decided_at: tx.now(),
+  };
+  put(tx, { ...w, threadId }, stored, next);
+}
+
+function applyRestore(w: RecordRestoreWrite, tx: CommitExtensionTx) {
+  if (!w.accountId || !w.remoteThreadId) invalid('A restore needs an account and a thread');
+  const threadId = threadOf(tx, w.accountId, w.remoteThreadId);
+  if (threadId === undefined) return;
+  const stored = storedRow(tx, threadId);
+  if (w.historyId === null) return unrecord(tx, { ...w, threadId }, stored);
+  const before = tx.get<StoredRow>(
+    `SELECT ${COLS.join(', ')} FROM thread_record_history WHERE id = ? AND thread_id = ?`,
+    w.historyId,
+    threadId,
+  );
+  if (!before)
+    throw new StoreError('notFound', `Record history ${w.historyId} is not in the store`);
+  put(tx, { ...w, threadId }, stored, before);
+}
+
+/** Undo of a first record: the correction moves to history and the plain facts decide again. */
+function unrecord(tx: CommitExtensionTx, t: Target, stored: StoredRow | undefined) {
+  if (stored) {
+    keepHistory(tx, t.threadId);
+    tx.run('DELETE FROM thread_record WHERE thread_id = ?', t.threadId);
+    tx.touchThread(t.accountId, t.remoteThreadId);
+  }
+  fill(tx, t.accountId, t.remoteThreadId);
+}
+
+function apply(write: { kind: string }, tx: CommitExtensionTx) {
+  if (write.kind === 'correction') return applyCorrection(write as CorrectionWrite, tx);
+  if (write.kind === 'recordRestore') return applyRestore(write as RecordRestoreWrite, tx);
+  return applyRecord(write as RecordWrite, tx);
 }
 
 /** A `jobFor` bug must not stop mail arriving: a throw or an unknown job leaves the record as it was. */
@@ -297,7 +407,7 @@ function fill(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) 
   const current = currentRecord(tx, accountId, remoteThreadId);
   if (!factsMayReplace(current, decision.messageRemoteId)) return;
   const write = factsRecord(accountId, remoteThreadId, decision.messageRemoteId, decision.input);
-  if (write) apply(write, tx);
+  if (write) applyRecord(write, tx);
 }
 
 /** Threads given a record per sync commit while mail stored before the record existed is caught up. */
@@ -350,7 +460,7 @@ function recordCatchUp(tx: CommitExtensionTx) {
 /** Seam 2: the record's only writer. */
 export const recordExtension: CommitExtension = {
   lane: 'eng-ai',
-  kinds: ['record'],
+  kinds: ['record', 'correction', 'recordRestore'],
   changeTypes: [],
   apply,
   threads: recordThreads,

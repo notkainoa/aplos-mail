@@ -2,8 +2,9 @@
  * The onboarding window's step machine (DESIGN 7.11; plan 30 U8; Appendix C F1, F9, F12). Pure: no React, no DOM,
  * no engine. The window root feeds it events and runs the effects it returns.
  *
- * Steps: Welcome → Accounts → AI → Voice and permissions → first sync. First sync follows only when a real account was
- * connected in this session; demo mail skips it and hands over at once.
+ * Steps: Welcome → Connect Gmail → AI key (optional) → a first look at Home → the keys → first sync. First sync follows
+ * only when a real account was connected in this session; demo mail skips it and hands over at once. There is no
+ * telemetry step: where counts would go is not decided.
  *
  * The rules it keeps:
  * - A connect that resolves never changes the step (F9). It only records the account, so the window knows a real
@@ -25,10 +26,10 @@ import { DEFAULT_KEY_PREFS, keyPrefsFromUi, type KeyPrefs, type UiKeyFields } fr
 import type { OnboardingFooter } from '../ui/props';
 
 /** The window's steps, in order. */
-export type StepId = 'welcome' | 'accounts' | 'ai' | 'permissions' | 'firstSync';
+export type StepId = 'welcome' | 'accounts' | 'ai' | 'firstLook' | 'keys' | 'firstSync';
 
-/** The steps that show dashes ("Step 2 of 4"); first sync has none. */
-export const SETUP_STEPS = ['welcome', 'accounts', 'ai', 'permissions'] as const;
+/** The steps that show dashes ("Step 2 of 5"); first sync has none. */
+export const SETUP_STEPS = ['welcome', 'accounts', 'ai', 'firstLook', 'keys'] as const;
 
 /** Why the setup session ended: the contract's `Setup/end.reason`. */
 export type EndReason = 'finished' | 'closed' | 'skipped' | 'demo';
@@ -117,7 +118,8 @@ const PREVIOUS: Readonly<Record<StepId, StepId | null>> = {
   welcome: null,
   accounts: 'welcome',
   ai: 'accounts',
-  permissions: 'ai',
+  firstLook: 'ai',
+  keys: 'firstLook',
   firstSync: null,
 };
 
@@ -239,8 +241,10 @@ export function reduceFlow(state: FlowState, event: FlowEvent): FlowResult {
         case 'accounts':
           return same({ ...state, step: 'ai' });
         case 'ai':
-          return same({ ...state, step: 'permissions' });
-        case 'permissions':
+          return same({ ...state, step: 'firstLook' });
+        case 'firstLook':
+          return same({ ...state, step: 'keys' });
+        case 'keys':
           return state.connected.length > 0
             ? same({ ...state, step: 'firstSync' })
             : finish(state, 'finished');
@@ -269,16 +273,16 @@ export interface FlowView {
   /** What Esc does when the step has nothing of its own to close. */
   readonly esc: EscIntent;
   /** The command-registry context stack for this step. */
-  readonly contexts: readonly ('onboarding' | 'firstSync')[];
+  readonly contexts: readonly ('onboarding' | 'firstSync' | 'drill')[];
   /** The registry condition that turns Esc into "Skip setup". */
   readonly welcome: boolean;
-  /** The step-level main action to focus, when the step has no internal states (Welcome, permissions). */
+  /** The step-level main action to focus, when the step has no internal states (Welcome, the first look). */
   readonly focus?: FocusTarget;
   /** The handoff to the mail window failed: the step shows the notice with Try again, and Return retries. */
   readonly handoffFailed: boolean;
 }
 
-/** Step dashes: Welcome is 1 of 4 … permissions 4 of 4. */
+/** Step dashes: Welcome is 1 of 5 … the keys 5 of 5. */
 export function dashesFor(step: StepId): { step: number; of: number } | undefined {
   const at = (SETUP_STEPS as readonly StepId[]).indexOf(step);
   return at < 0 ? undefined : { step: at + 1, of: SETUP_STEPS.length };
@@ -287,7 +291,8 @@ export function dashesFor(step: StepId): { step: number; of: number } | undefine
 /** The label of each step's filled main action, where the step has one fixed action. */
 export const MAIN_LABEL = {
   welcome: 'Add account',
-  permissions: 'Finish setup',
+  firstLook: 'Continue',
+  keys: 'Finish setup',
 } as const;
 
 export function flowView(state: FlowState): FlowView {
@@ -308,13 +313,18 @@ export function flowView(state: FlowState): FlowView {
       !state.ended &&
       state.connected.length === 0,
     esc,
-    contexts: step === 'firstSync' ? ['onboarding', 'firstSync'] : ['onboarding'],
+    contexts:
+      step === 'firstSync'
+        ? ['onboarding', 'firstSync']
+        : step === 'keys'
+          ? ['onboarding', 'drill']
+          : ['onboarding'],
     welcome: step === 'welcome',
     focus:
       step === 'welcome'
         ? { kind: 'button', label: MAIN_LABEL.welcome }
-        : step === 'permissions'
-          ? { kind: 'button', label: MAIN_LABEL.permissions }
+        : step === 'firstLook'
+          ? { kind: 'button', label: MAIN_LABEL.firstLook }
           : undefined,
     handoffFailed: state.ended !== null && state.ended !== 'closed' && state.handoff === 'failed',
   };

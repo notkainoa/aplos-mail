@@ -10,7 +10,7 @@
  * - A provider that may learn from what it is sent (`trainsOnInputs`, free-tier Gemini) is never offered for mail.
  * - Continue writes `Settings.ai.features`: Ask, Summaries, Drafts and Plans to the chosen provider's default model;
  *   Voice to Groq when Groq has a key, else OpenAI when it has one, else Voice is left as it was. Then the consent
- *   card asks before anything runs in the background. "Skip for now" writes nothing and never causes an error later.
+ *   card asks before anything runs in the background. "Skip, sort without AI" writes nothing and never causes an error later.
  */
 import type { AiProvider, Consent, Input, Output, Settings } from '../../data';
 import type { KeySource } from '../../ui/props';
@@ -457,7 +457,7 @@ export interface AiViewModel {
 /** Fixed labels the focus targets and the step's buttons use. */
 export const AI_LABELS = {
   continue: 'Continue',
-  skip: 'Skip for now',
+  skip: 'Skip, sort without AI',
   allow: 'Allow',
   notNow: 'Not now',
   another: 'Use another provider',
@@ -597,7 +597,7 @@ export function aiView(state: AiState, inputs: AiInputs): AiViewModel {
         }
       : undefined;
 
-  // While the table loads nothing is focused: a focused "Skip for now" would let Return skip the step.
+  // While the table loads nothing is focused: a focused "Skip, sort without AI" would let Return skip the step.
   const focus: FocusTarget | undefined = loading
     ? undefined
     : state.view === 'consent'

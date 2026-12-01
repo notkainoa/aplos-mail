@@ -153,7 +153,11 @@ describe('providers', () => {
     const vm = aiView(initialAi(), inputs({ providers: undefined }));
     assert.equal(vm.loading, true);
     assert.equal(vm.canContinue, false);
-    assert.equal(vm.focus, undefined, 'a focused Skip for now would let Return skip the step');
+    assert.equal(
+      vm.focus,
+      undefined,
+      'a focused Skip, sort without AI would let Return skip the step',
+    );
   });
 });
 
