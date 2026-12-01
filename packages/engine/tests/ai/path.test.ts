@@ -7,6 +7,7 @@ import { runJobs } from '../../src/ai/impl/runner';
 import { ACCOUNT, accountWrite, folderWrites, msg } from '../store/helpers';
 import { lastPrompt, seedMail, settle, stubTransport, world } from './harness';
 import type { World } from './harness';
+import { DECIDER_SYSTEM } from '../../src/ai/decider';
 
 const consentNow = async (w: World) => {
   await w.call('Settings/set', { opId: 'bg', patch: { ai: { background: true } } });
@@ -544,7 +545,9 @@ test('followup job: a sent, unanswered thread gets a local nudge Ai/followup ser
   assert.equal(got.suggestion?.basedOnMessageId, 'acct-1:f-out');
   assert.equal(got.suggestion?.model.provider, 'groq');
   const transport = w.engine.services.ai.transport() as ReturnType<typeof stubTransport>;
-  assert.equal(transport.calls.length, 1, 'one provider call wrote the suggestion');
+  // The backfill wake also sorts the seeded mail (B6b); those decider calls are not the suggestion's.
+  const ownCalls = transport.calls.filter(c => c.messages[0]?.content !== DECIDER_SYSTEM);
+  assert.equal(ownCalls.length, 1, 'one provider call wrote the suggestion');
 });
 
 test('followup sweep: a discarded job re-queues cleanly and never blocks summaries', async () => {
