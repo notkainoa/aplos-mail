@@ -435,12 +435,12 @@
       "environment": "every merge (CI summary and local runs)",
       "gate": "tighten-only",
       "calibration": "calibrate",
-      "value": null,
-      "unit": null,
+      "value": 1672517,
+      "unit": "bytes",
       "notes": "No number in the plans. The value stays unset until it is recorded with --record; then it only tightens.",
       "source": "plans/40-platform-quality.md Q3 deliverable 6; plans/40-platform-quality.md Q3 acceptance",
       "maxAgeDays": 30,
-      "lastMeasured": "2026-10-28",
+      "lastMeasured": "2026-12-01",
       "dueBy": "2026-11-07"
     },
     {
@@ -455,7 +455,7 @@
       "notes": "No number in the plans; recorded at the first measurement. The limit only tightens.",
       "source": "plans/40-platform-quality.md Q3 deliverable 6; plans/40-platform-quality.md Q3 acceptance",
       "maxAgeDays": 30,
-      "lastMeasured": "2026-10-31",
+      "lastMeasured": "2026-12-01",
       "dueBy": "2026-11-07"
     },
     {
