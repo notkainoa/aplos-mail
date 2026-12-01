@@ -199,11 +199,11 @@ function rowOf(w: RecordWrite, stored: StoredRow | undefined, now: number): Row 
   };
 }
 
-function keepHistory(tx: CommitExtensionTx, threadId: number, at = tx.now()) {
+function keepHistory(tx: CommitExtensionTx, threadId: number) {
   tx.run(
     `INSERT INTO thread_record_history(thread_id, account_id, ${COLS.join(', ')}, replaced_at)
     SELECT thread_id, account_id, ${COLS.join(', ')}, ? FROM thread_record WHERE thread_id = ?`,
-    at,
+    tx.now(),
     threadId,
   );
 }
@@ -226,21 +226,12 @@ interface Target {
   threadId: number;
 }
 
-/**
- * Writes `next` as the current record: a different decision moves the stored one to history first, replaced at `at`
- * (a correction's own `decided_at`, so its undo can find the row it replaced).
- */
-function put(
-  tx: CommitExtensionTx,
-  t: Target,
-  stored: StoredRow | undefined,
-  next: Row,
-  at = tx.now(),
-) {
+/** Writes `next` as the current record: a different decision moves the stored one to history first. */
+function put(tx: CommitExtensionTx, t: Target, stored: StoredRow | undefined, next: Row) {
   const same = stored !== undefined && sameDecision(stored, next);
   if (same && stored.decided_from === next.decided_from && stored.seen_upto === next.seen_upto)
     return;
-  if (stored && !same) keepHistory(tx, t.threadId, at);
+  if (stored && !same) keepHistory(tx, t.threadId);
   tx.run(
     `INSERT INTO thread_record(thread_id, account_id, ${COLS.join(', ')})
     VALUES(?, ?, ${COLS.map(() => '?').join(', ')})
@@ -277,7 +268,6 @@ function applyCorrection(w: CorrectionWrite, tx: CommitExtensionTx) {
     stored?.decided_from ?? tx.laneInput(w.accountId, w.remoteThreadId)?.messageRemoteId;
   if (typeof decidedFrom !== 'string')
     throw new StoreError('notFound', `Thread ${w.remoteThreadId} has no email to correct`);
-  const at = tx.now();
   const next: Row = {
     decided_from: decidedFrom,
     seen_upto: stored?.seen_upto ?? null,
@@ -293,9 +283,9 @@ function applyCorrection(w: CorrectionWrite, tx: CommitExtensionTx) {
     sure: 1,
     decided_by: 'you',
     model: null,
-    decided_at: at,
+    decided_at: tx.now(),
   };
-  put(tx, { ...w, threadId }, stored, next, at);
+  put(tx, { ...w, threadId }, stored, next);
 }
 
 function applyRestore(w: RecordRestoreWrite, tx: CommitExtensionTx) {

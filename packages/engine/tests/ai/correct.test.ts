@@ -8,6 +8,7 @@ import {
   type BlockOffer,
   type BlockWriter,
   type Correction,
+  type CorrectionResult,
 } from '../../src/ai/impl/correct';
 import type { RecordWrite } from '../../src/ai/record';
 import type { BlockFile } from '../../src/blocks/types';
@@ -111,34 +112,50 @@ test('a correction writes job, section and treatment at once and wins over a lat
     assert.equal(historyCount(store), 1);
   }));
 
+function undoOf(result: CorrectionResult) {
+  assert.ok(result.undo, 'a correction that changed the record has an undo');
+  return result.undo;
+}
+
 test('undo is the inverse write: it puts back the record the correction replaced', () =>
   withStore(store => {
     store.commit({ opId: 'p1', origin: 'sync', writes: [newsletter('m1', 't1', 1)] });
     store.commit({ opId: 'model', origin: 'local', writes: [thinking('m1')] });
     const before = recordOf(store, 't1');
-    const { undo } = correct(store, 'fix', hide);
+    const undo = undoOf(correct(store, 'fix', hide));
     assert.equal(recordOf(store, 't1')?.decided_by, 'you');
     store.commit({ opId: 'undo', origin: 'local', writes: [undo] });
     assert.deepEqual(recordOf(store, 't1'), before);
     const again = correct(store, 'fix-2', { ...hide, section: 'records' });
-    store.commit({ opId: 'undo-2', origin: 'local', writes: [again.undo] });
+    store.commit({ opId: 'undo-2', origin: 'local', writes: [undoOf(again)] });
     assert.deepEqual(recordOf(store, 't1'), before);
   }));
 
-test('replaying a correction or its undo changes nothing and returns the same result', () =>
+test('replaying a correction or its undo changes nothing, and offers no undo of a later change', () =>
   withStore(store => {
     store.commit({ opId: 'p1', origin: 'sync', writes: [newsletter('m1', 't1', 1)] });
     const first = correct(store, 'fix', hide);
+    const undo = undoOf(first);
     const fixed = recordOf(store, 't1');
-    assert.deepEqual(correct(store, 'fix', hide), first);
+    const nothing = { seq: first.seq, undo: null, offers: [] };
+    assert.deepEqual(correct(store, 'fix', hide), nothing);
+    assert.deepEqual(
+      correct(store, 'again', hide),
+      nothing,
+      'the same correction again changes nothing',
+    );
     assert.deepEqual(recordOf(store, 't1'), fixed);
     assert.equal(historyCount(store), 1);
-    store.commit({ opId: 'undo', origin: 'local', writes: [first.undo] });
+    const later = correct(store, 'later', { ...hide, section: 'records' });
+    assert.deepEqual(correct(store, 'fix', hide), { ...nothing, seq: first.seq });
+    store.commit({ opId: 'undo-later', origin: 'local', writes: [undoOf(later)] });
+    assert.deepEqual(recordOf(store, 't1'), fixed);
+    store.commit({ opId: 'undo', origin: 'local', writes: [undo] });
     const restored = recordOf(store, 't1');
-    const replay = store.commit({ opId: 'undo', origin: 'local', writes: [first.undo] });
+    const replay = store.commit({ opId: 'undo', origin: 'local', writes: [undo] });
     assert.equal(replay.replayed, true);
     assert.deepEqual(recordOf(store, 't1'), restored);
-    assert.equal(historyCount(store), 2);
+    assert.equal(historyCount(store), 4);
   }));
 
 test('the offer for a sender: a section block for the move, a treatment block for the new shape', () =>

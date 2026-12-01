@@ -1,6 +1,6 @@
 import type { BlockFile } from '../../blocks/types';
 import { BLOCK_NAME } from '../../blocks/folders';
-import type { StorePort } from '../../store/port';
+import type { StorePort, StoreReader } from '../../store/port';
 import type { CorrectionWrite, RecordRestoreWrite, Treatment } from '../record';
 
 /*
@@ -27,8 +27,8 @@ export interface BlockWriter {
 
 export interface CorrectionResult {
   seq: number;
-  /** The inverse write; committing it puts back the record the correction replaced. */
-  undo: RecordRestoreWrite;
+  /** The inverse write, or null when this call changed nothing (a replayed `opId`, or the record already said so). */
+  undo: RecordRestoreWrite | null;
   offers: BlockOffer[];
 }
 
@@ -42,42 +42,68 @@ interface Decision {
 
 interface Corrected extends Decision {
   thread_id: number;
-  decided_at: number;
   sender: string | null;
 }
 
-/** Commits the correction and reads back what it replaced; a replayed `opId` returns the same result. */
+interface Prior {
+  [k: string]: string | number | null;
+  section: string | null;
+  treatment: string | null;
+  last: number | null;
+}
+
+/** Commits the correction; the undo and offers compare the record before it with the one it wrote. */
 export function correct(store: StorePort, opId: string, c: Correction): CorrectionResult {
-  const { seq } = store.commit({ opId, origin: 'local', writes: [{ kind: 'correction', ...c }] });
+  const prior = store.read(q => priorOf(q, c));
+  const { seq, replayed, changed } = store.commit({
+    opId,
+    origin: 'local',
+    writes: [{ kind: 'correction', ...c }],
+  });
+  if (replayed || changed === 0) return { seq, undo: null, offers: [] };
   return store.read(q => {
-    const now = q.get<Corrected>(
-      `SELECT r.thread_id, r.decided_at, r.section, r.treatment, r.kind, r.facts_json, m.from_addr AS sender
-      FROM thread_record r JOIN threads t ON t.id = r.thread_id
-      LEFT JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from
-      WHERE t.account_id = ? AND t.remote_id = ?`,
-      c.accountId,
-      c.remoteThreadId,
-    );
-    if (!now) throw new Error(`Thread ${c.remoteThreadId} has no record`);
-    // The correction stamps `decided_at` with the same clock reading it stamps the replaced row's `replaced_at`.
-    const before = q.get<Decision & { id: number }>(
-      `SELECT id, section, treatment, kind, facts_json FROM thread_record_history
-      WHERE thread_id = ? AND replaced_at = ? ORDER BY id DESC LIMIT 1`,
+    const now = correctedOf(q, c);
+    const replaced = q.get<{ id: number }>(
+      'SELECT id FROM thread_record_history WHERE thread_id = ? AND id > ? ORDER BY id LIMIT 1',
       now.thread_id,
-      now.decided_at,
+      prior?.last ?? 0,
     );
     const undo: RecordRestoreWrite = {
       kind: 'recordRestore',
       accountId: c.accountId,
       remoteThreadId: c.remoteThreadId,
-      historyId: before?.id ?? null,
+      historyId: replaced?.id ?? null,
     };
-    return { seq, undo, offers: offersFor(now, before) };
+    return { seq, undo, offers: offersFor(now, prior) };
   });
 }
 
+function priorOf(q: StoreReader, c: Correction) {
+  return q.get<Prior>(
+    `SELECT r.section, r.treatment,
+      (SELECT MAX(h.id) FROM thread_record_history h WHERE h.thread_id = t.id) AS last
+    FROM threads t LEFT JOIN thread_record r ON r.thread_id = t.id
+    WHERE t.account_id = ? AND t.remote_id = ?`,
+    c.accountId,
+    c.remoteThreadId,
+  );
+}
+
+function correctedOf(q: StoreReader, c: Correction) {
+  const now = q.get<Corrected>(
+    `SELECT r.thread_id, r.section, r.treatment, r.kind, r.facts_json, m.from_addr AS sender
+    FROM thread_record r JOIN threads t ON t.id = r.thread_id
+    LEFT JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from
+    WHERE t.account_id = ? AND t.remote_id = ?`,
+    c.accountId,
+    c.remoteThreadId,
+  );
+  if (!now) throw new Error(`Thread ${c.remoteThreadId} has no record`);
+  return now;
+}
+
 /** One offer per scope the record can name (its sender, its kind) and per part you changed. */
-function offersFor(now: Corrected, before: Decision | undefined): BlockOffer[] {
+function offersFor(now: Corrected, before: Prior | undefined): BlockOffer[] {
   const scopes: [OfferScope, string | null][] = [
     ['sender', now.sender?.toLowerCase() ?? null],
     ['kind', now.kind],
