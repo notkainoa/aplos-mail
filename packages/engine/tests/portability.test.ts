@@ -161,6 +161,8 @@ const lazyModules = [
 // `import()` from the thin dispatchers in `ai/module.ts` and `methods/`, so a new file there needs no entry above.
 const lazyDirs = [
   join(src, 'ai', 'impl') + sep,
+  // eng-ai's decider (RETHINK.md Part 1 item 10) has no core caller yet; ingest will load it with `import()`.
+  join(src, 'ai', 'decider') + sep,
   // eng-host's diagnostics bundle builder loads on first Diagnostics/* call (`import()` in methods/diagnostics.ts).
   join(src, 'diag', 'bundle') + sep,
 ];
