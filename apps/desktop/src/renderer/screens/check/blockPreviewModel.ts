@@ -87,7 +87,9 @@ export function refuseKeepBlock(state: BlockPreviewState, reason: string): Block
 }
 
 export function markBlockUndone(state: BlockPreviewState): BlockPreviewState {
-  if (state.status === 'undone') return state;
+  if (state.status === 'undone' || state.status === 'kept' || state.status === 'applying') {
+    return state;
+  }
   const isShared = state.preview.change === 'shared';
   return {
     ...state,

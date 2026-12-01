@@ -100,7 +100,11 @@ export function BlockPreviewCard({ preview, port, initialState, onDone }: BlockP
   }, [onDone, port, preview.change, preview.id]);
 
   const handleUndo = useCallback(() => {
-    const next = markBlockUndone(stateRef.current);
+    const current = stateRef.current;
+    if (current.status === 'undone' || current.status === 'kept' || current.status === 'applying') {
+      return;
+    }
+    const next = markBlockUndone(current);
     stateRef.current = next;
     setState(next);
     const request =

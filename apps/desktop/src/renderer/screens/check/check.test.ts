@@ -237,6 +237,16 @@ test('Block preview formatters and state machine: Keep, refusal + Retry with sta
   const undone = markBlockUndone(createBlockPreviewState(previews.sectionChanged!));
   assert.equal(undone.status, 'undone');
 
+  // Shared block: once adding or added, markBlockUndone must not flip to canceled.
+  const sharedStart = startKeepBlock(createBlockPreviewState(previews.sharedRule!), 'blk-shared-1');
+  assert.equal(sharedStart.state.status, 'applying');
+  assert.equal(markBlockUndone(sharedStart.state).status, 'applying');
+  const sharedAdded = confirmKeepBlock(sharedStart.state);
+  assert.equal(sharedAdded.status, 'kept');
+  assert.equal(sharedAdded.announcement, 'Block added.');
+  assert.equal(markBlockUndone(sharedAdded).status, 'kept');
+  assert.equal(markBlockUndone(sharedAdded).announcement, 'Block added.');
+
   // Invalid block cannot be kept.
   const invalid = createBlockPreviewState(previews.invalidTheme!);
   assert.equal(invalid.status, 'invalid');
