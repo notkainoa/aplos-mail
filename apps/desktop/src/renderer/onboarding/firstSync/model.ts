@@ -899,6 +899,10 @@ export interface FirstSyncKeyCallbacks {
   readonly onOpen: () => void;
   readonly onDrill: (key: 'next' | 'previous' | 'suggested' | 'done' | 'ask' | 'undo') => void;
   readonly onLeaveDrill: () => void;
+  /** Whether the kinds review is showing (RETHINK Part 2); Return is then the review's. */
+  readonly reviewOpen?: () => boolean;
+  /** The review's Return: keep the pick, or keep promos hidden. */
+  readonly onReviewMain?: () => void;
 }
 
 /**
@@ -909,11 +913,13 @@ export interface FirstSyncKeyCallbacks {
  */
 export function firstSyncCommands(cb: FirstSyncKeyCallbacks): Record<CommandId, CommandHandlers> {
   const inDrill = () => cb.drillOpen();
+  const inReview = () => cb.reviewOpen?.() === true;
+  const opens = () => !inDrill() && keyIntent(cb.view(), 'Enter') === 'open';
   return {
     'onboarding.openAplos': { run: () => cb.onOpen() },
     'onboarding.continue': {
-      when: () => !inDrill() && !cb.notice() && keyIntent(cb.view(), 'Enter') === 'open',
-      run: () => cb.onOpen(),
+      when: () => !cb.notice() && (inReview() || opens()),
+      run: () => (inReview() ? cb.onReviewMain?.() : cb.onOpen()),
     },
     'drill.next': { when: inDrill, run: () => cb.onDrill('next') },
     'drill.previous': { when: inDrill, run: () => cb.onDrill('previous') },
