@@ -378,16 +378,20 @@ test('a copy of yours that stops being readable gives way to our default', async
   const loader = await r.open('unwatched');
   assert.deepEqual(names(loader), ['user:section/needs-you']);
   await chmod(mine, 0o000);
-  assert.deepEqual(
-    await loader.refresh(),
-    [],
-    'a file that cannot be read is not reported as removed',
-  );
+  const [line] = await loader.refresh();
+  assert.equal(line.line, 'Aplos cannot read section needs-you, so it is skipped.');
+  assert.equal(line.undo, undefined);
   assert.deepEqual(names(loader), ['default:section/needs-you']);
   assert.deepEqual(
     loader.current().skipped.map(s => s.source),
     ['user'],
   );
+  await chmod(mine, 0o644);
+  assert.deepEqual(
+    (await loader.refresh()).map(l => l.line),
+    ['Section needs-you can be read again.'],
+  );
+  assert.deepEqual(names(loader), ['user:section/needs-you']);
 });
 
 test('a theme below the contrast minimums or a keys file that breaks the key rules is skipped with its reason', async t => {

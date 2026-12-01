@@ -8,7 +8,14 @@ import { HISTORY_FOLDER } from '../folders';
 import type { BlockFiles } from './files';
 import { contentHash } from './hash';
 import { keepVersion, historyEntry, listHistory, readVersion, type HistoryEntry } from './history';
-import { badNameLine, changeLine, editLine, type ChangeLine } from './lines';
+import {
+  badNameLine,
+  changeLine,
+  editLine,
+  readableLine,
+  unreadableLine,
+  type ChangeLine,
+} from './lines';
 import { blockAt, blockPath, EDITED_FROM_FILE, type BlockRef } from './paths';
 import { scanRoot, type Scan } from './scan';
 import { checkBlockContent } from './content-check';
@@ -163,6 +170,22 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     };
   }
 
+  /** A file that stops (or starts again) being readable changes what loads, so it gets a line too; no Undo. */
+  function readabilityLines(next: Scan): ChangeLine[] {
+    const lines: ChangeLine[] = [];
+    const paths = new Set([...state.user.unreadable, ...next.unreadable]);
+    for (const path of [...paths].sort()) {
+      const ref = blockAt(path);
+      const was = state.user.unreadable.has(path);
+      const now = next.unreadable.has(path);
+      if (!ref || was === now) continue;
+      if (now) lines.push({ path, ref, line: unreadableLine(ref) });
+      else if (state.user.texts.get(path) === next.texts.get(path))
+        lines.push({ path, ref, line: readableLine(ref) });
+    }
+    return lines;
+  }
+
   async function refreshNow(): Promise<ChangeLine[]> {
     const next = await scanRoot(user);
     const lines: ChangeLine[] = [];
@@ -180,6 +203,7 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
       const slash = path.indexOf('/');
       lines.push({ path, line: badNameLine(path.slice(0, slash + 1), path.slice(slash + 1)) });
     }
+    lines.push(...readabilityLines(next));
     for (const path of next.unreadable) {
       const known = state.user.texts.get(path);
       if (known !== undefined) next.texts.set(path, known);

@@ -43,6 +43,14 @@ export function changeLine(ref: BlockRef, facts: ChangeFacts): string {
   return `Changed ${it}.`;
 }
 
+export function unreadableLine(ref: BlockRef): string {
+  return `Aplos cannot read ${subject(ref)}, so it is skipped.`;
+}
+
+export function readableLine(ref: BlockRef): string {
+  return `${capital(subject(ref))} can be read again.`;
+}
+
 export function editLine(ref: BlockRef): string {
   return `${capital(subject(ref))} is now your copy to edit.`;
 }
