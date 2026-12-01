@@ -72,14 +72,14 @@
     send({ type: 'change', seq: state.seq, op: 'done', id: removed.row.id });
   }
 
-  function runCommand(command, sample) {
+  // Changes the panel's own copy and returns the removed row for E, so the core is told only
+  // after key-to-state is taken.
+  function runCommand(command) {
+    phase.handled[command] += 1;
     if (command === 'next') move(state.store, 1);
     else if (command === 'previous') move(state.store, -1);
-    else if (command === 'done') {
-      const removed = removeFocused(state.store);
-      if (removed) sendDone(removed, sample);
-    }
-    phase.handled[command] += 1;
+    else if (command === 'done') return removeFocused(state.store);
+    return null;
   }
 
   function isCoreKey(event) {
@@ -99,8 +99,9 @@
     event.preventDefault();
     const start = event.timeStamp;
     const sample = { key: command, start, state: 0, paint: 0, confirm: null };
-    runCommand(command, sample);
+    const removed = runCommand(command);
     sample.state = performance.now() - start;
+    if (removed) sendDone(removed, sample);
     state.view.render();
     phase.samples.push(sample);
     afterNextPaint(now => {

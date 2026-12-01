@@ -103,7 +103,8 @@ async function openView(win) {
     webPreferences: webPreferences({ partition: PANEL_PARTITION }),
   });
   win.contentView.addChildView(view);
-  view.setBounds({ x: 0, y: 0, ...SIZE });
+  const { width, height } = win.getContentBounds();
+  view.setBounds({ x: 0, y: 0, width, height });
   await view.webContents.loadURL('aplos-panel://panel/panel.html');
   view.webContents.focus();
   const own = view.webContents.getOSProcessId() !== win.webContents.getOSProcessId();

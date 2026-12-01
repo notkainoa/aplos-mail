@@ -51,6 +51,9 @@ Other knobs: `SPIKE_ROUNDS` (default 3), `SPIKE_MODES` (default `inside,frame,vi
   version, so order and warm-up do not favour one. Per version and round: 40 warm-up J/K, then 200
   J/K (120 J, 80 K, 30 ms apart), then 10 E 200 ms apart (2 s), then one refused E and Retry, then
   Esc, ⌘K, Ctrl+K and one J. The table pools 3 rounds (600 J/K and 30 E per version).
+- **Not modelled.** The panel removes a Done row at once, with no `close` motion, so DESIGN
+  §5's "one `close`" for the E burst is not measured here; it is a property of Home's motion, not
+  of the wall. The burst checks are no dropped key, every E confirmed and no frame over 33 ms.
 - **Measures.** Key → state: from the event's `timeStamp` to the end of the synchronous state
   change. Key → next paint: from `timeStamp` to a task queued from the next `requestAnimationFrame`
   (after that frame is produced). Frames: rAF intervals during the E burst. Core confirm: from
@@ -76,40 +79,38 @@ Packaged build (`npm run perf:wall-spike -- --packaged`, real keys via xdotool),
 
 | | Budget | inside | frame | view |
 | --- | --- | --- | --- | --- |
-| Key → state p95 (J/K / E), ms | ≤ 8 | 0.4 / 0.5 | 10.6 / 0.7 | 0.6 / 0.4 |
-| Key → next paint p95 (J/K / E), ms | ≤ 16.7 | 17.4 / 18.4 | 45.9 / 17.8 | 18.1 / 18.3 |
-| Key → next paint max (J/K / E), ms | ≤ 50 | 45.9 / 21.4 | 125.9 / 18.4 | 28.9 / 18.4 |
-| Key → core confirm p95 (E), ms | — | 18.4 | 17.8 | 18.3 |
+| Key → state p95 (J/K / E), ms | ≤ 8 | 0.4 / 0.5 | 0.5 / 0.9 | 0.4 / 0.6 |
+| Key → next paint p95 (J/K / E), ms | ≤ 16.7 | 17.9 / 18.6 | 17.5 / 17.2 | 17.3 / 17.5 |
+| Key → next paint max (J/K / E), ms | ≤ 50 | 19.4 / 19.6 | 19.5 / 21.9 | 25.1 / 18.7 |
+| Key → core confirm p95 (E), ms | — | 18.6 | 17.2 | 17.4 |
 | No dropped key, focus right (every round) | yes | pass | pass | pass |
 | 10 E in 2 s: longest frame, ms | ≤ 33 | 16.8 | 16.8 | 16.8 |
 | Refused change back with Retry | yes | pass | pass | pass |
 | Esc and ⌘K caught by the core first | yes | pass | pass | pass |
 | Panel process | — | core's | own | own |
 
-Per round, J/K key → next paint p95 (ms), which shows where the frame's pooled numbers come from:
+J/K key → next paint p95 per round (ms): inside 16.9, 18.1, 17.9; frame 17.8, 16.7, 17.8; view
+17.3, 17.4, 17.2.
 
-| Round | inside | frame | view |
-| --- | --- | --- | --- |
-| 1 | 17.2 | 74.4 (state p95 31.5) | 17.7 |
-| 2 | 17.3 | 17.9 | 18.1 |
-| 3 | 18.0 | 17.4 | 18.0 |
-
-Earlier single runs gave the same picture: state p95 under 1 ms and paint p95 17 to
-19 ms in every version, and now and then one cold round in one version with a long tail (once
-`inside`, once `frame`).
+An earlier packaged run, three rounds, was the same except for one cold round. In that round the
+frame was the first panel in a new process to run J/K, right after it loaded. Its J/K state p95
+was 31.5 ms, its paint p95 74.4 ms and its worst key 125.9 ms. The pooled frame row of that run read
+10.6 ms state p95, 45.9 ms paint p95 and a 125.9 ms max. Earlier single runs under the dev
+Electron showed the same kind of cold tail once in `inside` (13.1 ms state p95, 249 ms max). So it
+is not specific to a wall.
 
 ## Reading the numbers
 
 - **The walls cost nothing measurable once warm.** In warm rounds key → state stays under 1 ms and
-  key → next paint within about 1 ms of `inside`, for both walls. The panel paints before it tells
-  the core, so the trip across the wall is off the key's path; the core's confirmation comes back
+  key → next paint within about 1 ms of `inside`, for both walls. The panel changes and paints its
+  own copy without waiting for the core, so the trip across the wall is off the key's path; the core's confirmation comes back
   within the same frame or the next.
 - **Paint p95 misses 16.7 ms in all three versions, the no-wall baseline included.** Key → next
   paint includes waiting for the next 60 Hz frame, so on this display it sits just above one
   frame whatever the wall. This is a property of the VM, not of the wall; the Mac run decides it.
-- **The frame's 125.9 ms max and 10.6 ms state p95 come from one cold round** (the first time a
-  new panel process ran J/K, right after it loaded). The other two rounds match `inside`. A cloud
-  VM's noise cannot be ruled out; the Mac run should show whether it repeats.
+- **Cold tails are not a wall cost.** The one long tail seen in a packaged run was in the frame's
+  first round, and a run under the dev Electron had one in `inside`. Neither repeated. A cloud
+  VM's noise cannot be ruled out, so the Mac run should show whether it happens again.
 - **The behaviour checks pass for both walls**: no dropped key in the E burst, one close per E, no
   burst frame over 33 ms, refused changes back with Retry, and Esc and ⌘K caught by the core
   first with the panel never seeing them.
@@ -118,7 +119,7 @@ Earlier single runs gave the same picture: state p95 under 1 ms and paint p95 17
 
 | Wall | Verdict |
 | --- | --- |
-| Sandboxed frame, own origin | Matches today's inside-the-window panel in warm rounds; every behaviour check passes. One cold round had a long tail. Fails the 16.7 ms paint p95 on this VM only as much as the baseline does. Not ruled out; the Mac run decides. |
+| Sandboxed frame, own origin | Matches today's inside-the-window panel within about 1 ms; every behaviour check passes. One earlier run had one cold round with a long tail. Fails the 16.7 ms paint p95 on this VM only as much as the baseline does. Not ruled out; the Mac run decides. |
 | Separate view, own process | Matches the baseline within about 1 ms in every round; every behaviour check passes. Fails the 16.7 ms paint p95 on this VM only as much as the baseline does. Not ruled out; the Mac run decides. |
 
 Neither wall clearly misses where the baseline meets the budget, so on these numbers item 13 does

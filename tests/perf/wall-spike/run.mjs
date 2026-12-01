@@ -42,7 +42,6 @@ function builderConfig(output) {
 
 async function buildPackaged() {
   const output = path.join(outDir, 'build');
-  fs.rmSync(output, { recursive: true, force: true });
   process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
   const builder = require('electron-builder');
   const platform = process.platform === 'darwin' ? builder.Platform.MAC : builder.Platform.LINUX;
