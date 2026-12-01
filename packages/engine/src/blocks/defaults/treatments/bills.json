@@ -1,0 +1,8 @@
+{
+  "$schema": "../../schemas/treatment.schema.json",
+  "match": {
+    "kind": "bills"
+  },
+  "shape": "brief",
+  "facts": ["amount", "due date", "who to pay"]
+}

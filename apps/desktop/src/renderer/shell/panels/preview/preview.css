@@ -1,0 +1,26 @@
+/* The panel preview's window: a gray shell, the pane the panel fills. */
+.prev-window {
+  display: flex;
+  height: 100vh;
+  background: var(--shell);
+}
+.prev-sidebar {
+  width: var(--sidebar-w);
+  flex: none;
+}
+.prev-pane {
+  position: relative;
+  display: flex;
+  flex: 1;
+  margin: var(--space-2) var(--space-2) var(--space-2) 0;
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  overflow: hidden;
+}
+.prev-index {
+  padding: var(--space-6);
+  font: var(--type-ui);
+}
+.prev-index a {
+  color: var(--accent);
+}

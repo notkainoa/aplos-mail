@@ -1,0 +1,4 @@
+{
+  "$schema": "../schemas/home.schema.json",
+  "sections": ["needsYou", "updates", "newPeople", "waitingOn"]
+}
