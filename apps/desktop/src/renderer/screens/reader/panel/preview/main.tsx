@@ -59,7 +59,10 @@ function boot() {
   const core = createReaderCore(RECORDS);
   core.theme = () => liveTheme();
   core.open = opened => update({ opened });
-  if (params.get('refuse')) core.refuse.set(conversationId, 'Couldn’t save that. You’re offline.');
+  if (params.get('refuse')) {
+    // Offline: every change is refused, not just the first (the fake core's refuse map is one-shot).
+    core.apply = async () => ({ ok: false, reason: 'Couldn’t save that. You’re offline.' });
+  }
   const channel = new MessageChannel();
   wallOnPort(channel.port1, core);
   onPanelPort(window, port => {
