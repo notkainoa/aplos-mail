@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "section.schema.json",
+  "title": "Section",
+  "description": "A place mail appears (RETHINK.md Part 3 item 12). Its name is its file name.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["match"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "match": {
+      "$ref": "match.schema.json"
+    }
+  }
+}

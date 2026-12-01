@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "treatment.schema.json",
+  "title": "Treatment",
+  "description": "How much of the mail you see (item 16). A brief lists the facts it must show.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["match", "shape", "facts"],
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "match": {
+          "$ref": "match.schema.json"
+        },
+        "shape": {
+          "const": "brief"
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["match", "shape"],
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "match": {
+          "$ref": "match.schema.json"
+        },
+        "shape": {
+          "enum": ["line", "full", "hidden"]
+        }
+      }
+    }
+  ]
+}

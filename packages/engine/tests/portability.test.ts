@@ -163,6 +163,8 @@ const lazyDirs = [
   join(src, 'ai', 'impl') + sep,
   // eng-host's diagnostics bundle builder loads on first Diagnostics/* call (`import()` in methods/diagnostics.ts).
   join(src, 'diag', 'bundle') + sep,
+  // eng-blocks' settings-block types and folder names have no core caller yet; the loader that reads them comes later.
+  join(src, 'blocks') + sep,
 ];
 const isLazyFile = (file: string) => {
   const abs = resolve(file);

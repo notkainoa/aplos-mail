@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "theme.schema.json",
+  "title": "Theme",
+  "description": "Paper's named colour tokens only, for light and night (item 18). A token left out keeps our default.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["light", "night"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "light": {
+      "$ref": "#/$defs/colours"
+    },
+    "night": {
+      "$ref": "#/$defs/colours"
+    }
+  },
+  "$defs": {
+    "colour": {
+      "type": "string",
+      "pattern": "^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+    },
+    "colours": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "--shell": {
+          "$ref": "#/$defs/colour"
+        },
+        "--canvas": {
+          "$ref": "#/$defs/colour"
+        },
+        "--paper": {
+          "$ref": "#/$defs/colour"
+        },
+        "--float": {
+          "$ref": "#/$defs/colour"
+        },
+        "--raised": {
+          "$ref": "#/$defs/colour"
+        },
+        "--sunken": {
+          "$ref": "#/$defs/colour"
+        },
+        "--keycap": {
+          "$ref": "#/$defs/colour"
+        },
+        "--keycap-ink": {
+          "$ref": "#/$defs/colour"
+        },
+        "--ink": {
+          "$ref": "#/$defs/colour"
+        },
+        "--ink-2": {
+          "$ref": "#/$defs/colour"
+        },
+        "--dim": {
+          "$ref": "#/$defs/colour"
+        },
+        "--dim-on-float": {
+          "$ref": "#/$defs/colour"
+        },
+        "--dim-inactive": {
+          "$ref": "#/$defs/colour"
+        },
+        "--faint": {
+          "$ref": "#/$defs/colour"
+        },
+        "--line": {
+          "$ref": "#/$defs/colour"
+        },
+        "--line-strong": {
+          "$ref": "#/$defs/colour"
+        },
+        "--control-edge": {
+          "$ref": "#/$defs/colour"
+        },
+        "--accent": {
+          "$ref": "#/$defs/colour"
+        },
+        "--accent-ink": {
+          "$ref": "#/$defs/colour"
+        },
+        "--accent-wash": {
+          "$ref": "#/$defs/colour"
+        },
+        "--hill": {
+          "$ref": "#/$defs/colour"
+        },
+        "--dusk": {
+          "$ref": "#/$defs/colour"
+        },
+        "--stamp": {
+          "$ref": "#/$defs/colour"
+        },
+        "--stamp-ink": {
+          "$ref": "#/$defs/colour"
+        },
+        "--stamp-tint": {
+          "$ref": "#/$defs/colour"
+        },
+        "--fill-ink": {
+          "$ref": "#/$defs/colour"
+        },
+        "--hover": {
+          "$ref": "#/$defs/colour"
+        },
+        "--press": {
+          "$ref": "#/$defs/colour"
+        },
+        "--puck": {
+          "$ref": "#/$defs/colour"
+        },
+        "--today-tint": {
+          "$ref": "#/$defs/colour"
+        },
+        "--selection": {
+          "$ref": "#/$defs/colour"
+        },
+        "--scrim": {
+          "$ref": "#/$defs/colour"
+        },
+        "--shadow-ink": {
+          "$ref": "#/$defs/colour"
+        },
+        "--sheen": {
+          "$ref": "#/$defs/colour"
+        }
+      }
+    }
+  }
+}
