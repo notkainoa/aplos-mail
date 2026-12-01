@@ -78,6 +78,7 @@ const SECTION_ICONS: Record<SettingSection, IconName> = {
   notifications: 'bell',
   accounts: 'user',
   keyboard: 'keyboard',
+  blocks: 'file-text',
   help: 'help',
 };
 

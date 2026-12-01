@@ -147,6 +147,13 @@ export const SETTING_ROWS: readonly RowSpec[] = [
     'reset all shortcuts',
     'defaults',
   ]),
+  // Blocks
+  row('blocks', 'sections', 'Sections', ['blocks', 'home', 'files', 'reset', 'history', 'undo']),
+  row('blocks', 'treatments', 'Treatments', ['blocks', 'line', 'brief', 'full']),
+  row('blocks', 'rules', 'Rules', ['blocks', 'archive', 'label', 'snooze']),
+  row('blocks', 'themes', 'Themes', ['blocks', 'colors', 'appearance']),
+  row('blocks', 'keys', 'Keys', ['blocks', 'shortcuts', 'chords']),
+  row('blocks', 'skipped', 'Skipped files', ['blocks', 'broken', 'errors', 'invalid']),
   // Help & about
   row('help', 'version', 'About Aplos Mail', ['version', 'build', 'update', 'macos']),
   row('help', 'shortcutSheet', 'See all shortcuts', ['cheat sheet', 'keys', 'help']),

@@ -5,6 +5,7 @@
  */
 import { sameRef } from './model';
 import type {
+  BlockComparison,
   BlockEntry,
   BlockRef,
   BlockVersion,
@@ -20,6 +21,8 @@ export interface FakeBlocksSeed {
   readonly history?: Readonly<Record<string, readonly BlockVersion[]>>;
   /** Our default's summary by `kind:name`, for the files you have edited; Reset brings it back. */
   readonly defaults?: Readonly<Record<string, string>>;
+  /** Your copy and our updated original by `kind:name`, for Compare. */
+  readonly comparisons?: Readonly<Record<string, BlockComparison>>;
   /** The clock for kept copies. */
   readonly now?: number;
 }
@@ -29,7 +32,7 @@ export interface FakeBlocksSource extends BlocksSource {
   readonly calls: string[];
   /** The next write answers this reason instead of landing. */
   refuseNext(reason: string): void;
-  /** The next read throws. */
+  /** The next read throws; so does the next compare. */
   failNextRead(): void;
   /** A file changed on disk. */
   emit(snapshot: BlocksSnapshot): void;
@@ -129,6 +132,17 @@ export function createFakeBlocksSource(seed: FakeBlocksSeed): FakeBlocksSource {
     snapshot = { ...snapshot, broken: [...snapshot.broken.filter(b => !sameRef(b, ref)), skipped] };
   };
 
+  const keepMine = (ref: BlockRef): BlockWrite => {
+    const entry = entryOf(ref);
+    if (entry?.origin !== 'edited')
+      return {
+        ok: false,
+        reason: 'This file is not a copy of one of Aplos’s blocks. Nothing changed.',
+      };
+    replace(ref, { ...entry, originalUpdated: false });
+    return { ok: true };
+  };
+
   const restore = (ref: BlockRef, versionId: string): BlockWrite => {
     const version = history.get(keyOf(ref))?.find(v => v.id === versionId);
     if (!version)
@@ -168,6 +182,7 @@ export function createFakeBlocksSource(seed: FakeBlocksSeed): FakeBlocksSource {
       listeners.forEach(listener => listener(next));
     },
     current: () => snapshot,
+    peek: () => snapshot,
     async read() {
       calls.push('read');
       if (readFails) {
@@ -191,6 +206,19 @@ export function createFakeBlocksSource(seed: FakeBlocksSeed): FakeBlocksSource {
     async restore(ref, versionId) {
       calls.push(`restore ${keyOf(ref)} ${versionId}`);
       return refused() ?? restore(ref, versionId);
+    },
+    async compare(ref) {
+      calls.push(`compare ${keyOf(ref)}`);
+      const found = seed.comparisons?.[keyOf(ref)];
+      if (readFails || !found) {
+        readFails = false;
+        throw new Error('compare failed');
+      }
+      return found;
+    },
+    async keepMine(ref) {
+      calls.push(`keep ${keyOf(ref)}`);
+      return refused() ?? keepMine(ref);
     },
   };
 }
