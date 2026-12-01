@@ -7,6 +7,14 @@ import { useMemo, useRef, useState, type JSX } from 'react';
 import type { SettingSection } from '../../../commands';
 import { ReconnectSheet } from '../../../ui/status';
 import { createController } from '../controller';
+import { createFakeBlocksSource } from '../blocks/fake';
+import {
+  COMPARISONS,
+  DEFAULTS,
+  HISTORY as BLOCK_HISTORY,
+  NOW as BLOCKS_NOW,
+  WITH_BROKEN,
+} from '../blocks/preview/fixtures';
 import type { SettingsApiPort, SettingsData, SettingsHost, WriteFailure } from '../ports';
 import { SettingsScreen } from '../SettingsScreen';
 import { mergeAccounts, mergePatch, type AccountWrite } from '../settings.model';
@@ -438,6 +446,7 @@ export const STATES: Record<string, StateSpec> = {
     data: dataOf({ accounts: [DEMO] }),
   },
   'keyboard-default': { title: 'Keyboard', section: 'keyboard', data: dataOf() },
+  blocks: { title: 'Blocks, with skipped files', section: 'blocks', data: dataOf() },
   'keyboard-recording': {
     title: 'Keyboard, recording a new key',
     section: 'keyboard',
@@ -657,6 +666,13 @@ export function staticScreen(spec: StateSpec, host: SettingsHost = HOST): JSX.El
 
 /** The shell's side of the host, as stand-ins: the reconnect flow is ui-onboard's, drawn here with the status family's sheet. */
 export const HOST: SettingsHost = {
+  blocks: createFakeBlocksSource({
+    snapshot: WITH_BROKEN,
+    history: BLOCK_HISTORY,
+    defaults: DEFAULTS,
+    comparisons: COMPARISONS,
+    now: BLOCKS_NOW,
+  }),
   renderReconnect: (accountId, mode, onClose) => (
     <ReconnectSheet
       open

@@ -8,18 +8,22 @@ import { Button } from '../../../ui/buttons-keys';
 import { ErrorLine } from '../../../ui/list';
 import { SettingRow } from '../../../ui/settings';
 import { Dialog, Text } from '../../../ui/surfaces';
-import { Group } from '../parts';
-import type { BlockFailure, BlocksState, HistoryView } from './controller';
+import { Anchor, Group } from '../parts';
+import type { BlockFailure, BlocksState, CompareView, HistoryView } from './controller';
 import {
   BLOCK_GROUPS,
   blockLabel,
   blocksOf,
   canReset,
+  compareLabel,
+  DIFF_MARKS,
+  diffLines,
   filePath,
   historyLabel,
   originTag,
   refKey,
   savedAtLabel,
+  SKIPPED_ANCHOR,
   SKIPPED_LINE,
   UPDATED_LINE,
 } from './model';
@@ -31,9 +35,15 @@ export interface BlocksPageActions {
   readonly openHistory: (ref: BlockRef) => void;
   readonly closeHistory: () => void;
   readonly restore: (ref: BlockRef, version: BlockVersion) => void;
+  readonly openCompare: (ref: BlockRef) => void;
+  readonly closeCompare: () => void;
+  readonly keepMine: (ref: BlockRef) => void;
+  readonly useNew: (ref: BlockRef) => void;
 }
 
-const rowDomId = (ref: BlockRef): string => `set-blocks-${ref.kind}-${ref.name}`;
+/** A file can be in use (our original, as a fallback) and skipped (your broken copy) at once, so each has its own id. */
+const rowDomId = (ref: BlockRef): string =>
+  `set-blocks-${'reason' in ref ? 'skipped-' : ''}${ref.kind}-${ref.name}`;
 
 function Controls({
   block,
@@ -45,8 +55,18 @@ function Controls({
   actions: BlocksPageActions;
 }) {
   const labelledBy = rowDomId(block);
+  const updated = 'origin' in block && block.origin === 'edited' && block.originalUpdated;
   return (
     <>
+      {updated ? (
+        <Button
+          variant="text"
+          size="sm"
+          label="Compare"
+          ariaLabel={compareLabel(label)}
+          onPress={() => actions.openCompare(block)}
+        />
+      ) : null}
       {block.versions > 0 ? (
         <Button
           variant="text"
@@ -210,6 +230,63 @@ function HistoryDialog({ view, actions }: { view: HistoryView; actions: BlocksPa
   );
 }
 
+function Diff({ mine, ours }: { mine: string; ours: string }) {
+  return (
+    <pre className="settings-diff">
+      {diffLines(mine, ours).map((line, i) => (
+        <span key={i} className="settings-diff__line" data-side={line.side}>
+          <span className="settings-diff__mark">{DIFF_MARKS[line.side]}</span>
+          {line.text}
+        </span>
+      ))}
+    </pre>
+  );
+}
+
+function CompareDialog({ view, actions }: { view: CompareView; actions: BlocksPageActions }) {
+  const files = view.files;
+  return (
+    <Dialog
+      open
+      size="lg"
+      title={compareLabel(view.label)}
+      description={`Your copy of ${filePath(view.ref)} beside the original Aplos updated. − is only in yours, + only in the new one.`}
+      onClose={actions.closeCompare}
+      footer={
+        files ? (
+          <>
+            <Button variant="text" label="Keep mine" onPress={() => actions.keepMine(view.ref)} />
+            <Button
+              variant="filled"
+              label="Use the new one"
+              onPress={() => actions.useNew(view.ref)}
+            />
+          </>
+        ) : (
+          <Button
+            variant="text"
+            label="Close"
+            keys="Esc"
+            keyHint="always"
+            onPress={actions.closeCompare}
+          />
+        )
+      }
+    >
+      {view.error ? (
+        <ErrorLine
+          kind="reason"
+          text={view.error}
+          retryable
+          placement="settings"
+          onAction={() => actions.openCompare(view.ref)}
+        />
+      ) : null}
+      {files ? <Diff mine={files.mine} ours={files.ours} /> : null}
+    </Dialog>
+  );
+}
+
 export function BlocksPage({ state, actions }: { state: BlocksState; actions: BlocksPageActions }) {
   const { snapshot, readError, failures } = state;
   return (
@@ -226,37 +303,42 @@ export function BlocksPage({ state, actions }: { state: BlocksState; actions: Bl
         </div>
       ) : null}
       {snapshot && snapshot.broken.length > 0 ? (
-        <Group id="set-blocks-skipped" label="Skipped files">
-          <p className="settings-note">{SKIPPED_LINE}</p>
-          {snapshot.broken.map(broken => (
-            <BrokenRow
-              key={refKey(broken)}
-              broken={broken}
-              failure={failures[refKey(broken)]}
-              actions={actions}
-            />
-          ))}
-        </Group>
+        <Anchor section="blocks" anchor={SKIPPED_ANCHOR}>
+          <Group id="set-blocks-skipped" label="Skipped files">
+            <p className="settings-note">{SKIPPED_LINE}</p>
+            {snapshot.broken.map(broken => (
+              <BrokenRow
+                key={refKey(broken)}
+                broken={broken}
+                failure={failures[refKey(broken)]}
+                actions={actions}
+              />
+            ))}
+          </Group>
+        </Anchor>
       ) : null}
       {snapshot
         ? BLOCK_GROUPS.map(group => {
             const entries = blocksOf(snapshot, group.kind);
             if (entries.length === 0) return null;
             return (
-              <Group key={group.kind} id={`set-blocks-${group.kind}`} label={group.label}>
-                {entries.map(entry => (
-                  <BlockRow
-                    key={refKey(entry)}
-                    entry={entry}
-                    failure={failures[refKey(entry)]}
-                    actions={actions}
-                  />
-                ))}
-              </Group>
+              <Anchor key={group.kind} section="blocks" anchor={group.anchor}>
+                <Group id={`set-blocks-${group.kind}`} label={group.label}>
+                  {entries.map(entry => (
+                    <BlockRow
+                      key={refKey(entry)}
+                      entry={entry}
+                      failure={failures[refKey(entry)]}
+                      actions={actions}
+                    />
+                  ))}
+                </Group>
+              </Anchor>
             );
           })
         : null}
       {state.history ? <HistoryDialog view={state.history} actions={actions} /> : null}
+      {state.compare ? <CompareDialog view={state.compare} actions={actions} /> : null}
     </>
   );
 }

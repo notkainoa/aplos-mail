@@ -13,13 +13,21 @@ import type {
 } from './source';
 
 /** The kinds in the order Settings lists them, with each group's label. */
-export const BLOCK_GROUPS: readonly { readonly kind: BlockKind; readonly label: string }[] = [
-  { kind: 'section', label: 'Sections' },
-  { kind: 'treatment', label: 'Treatments' },
-  { kind: 'rule', label: 'Rules' },
-  { kind: 'theme', label: 'Themes' },
-  { kind: 'keys', label: 'Keys' },
+export const BLOCK_GROUPS: readonly {
+  readonly kind: BlockKind;
+  readonly label: string;
+  /** The group's palette anchor in Settings → Blocks. */
+  readonly anchor: string;
+}[] = [
+  { kind: 'section', label: 'Sections', anchor: 'sections' },
+  { kind: 'treatment', label: 'Treatments', anchor: 'treatments' },
+  { kind: 'rule', label: 'Rules', anchor: 'rules' },
+  { kind: 'theme', label: 'Themes', anchor: 'themes' },
+  { kind: 'keys', label: 'Keys', anchor: 'keys' },
 ];
+
+/** The skipped files' palette anchor. */
+export const SKIPPED_ANCHOR = 'skipped';
 
 const FOLDERS: Readonly<Record<BlockKind, string>> = {
   section: 'sections/',
@@ -57,7 +65,7 @@ export const originTag = (entry: BlockEntry): string => ORIGIN_TAGS[entry.origin
 export const canReset = (block: BlockEntry | BrokenBlock): boolean =>
   'origin' in block ? block.origin === 'edited' : block.fallback === 'ours';
 
-export const UPDATED_LINE = 'Aplos updated the original. Reset to get the update.';
+export const UPDATED_LINE = 'Aplos updated the original. Compare to see what changed.';
 export const SKIPPED_LINE = 'Aplos skipped these files. Home keeps working without them.';
 
 /** The blocks of one kind, by name, so a redraw never reorders them. */
@@ -72,7 +80,9 @@ export type Optimistic =
   | { readonly op: 'reset'; readonly ref: BlockRef }
   | { readonly op: 'restore'; readonly ref: BlockRef; readonly version: BlockVersion }
   /** Undo of a confirmed write: puts back the copy that write kept. */
-  | { readonly op: 'undo'; readonly ref: BlockRef; readonly versionId: string };
+  | { readonly op: 'undo'; readonly ref: BlockRef; readonly versionId: string }
+  /** Keep mine: your copy stays and the update notice goes. */
+  | { readonly op: 'keep'; readonly ref: BlockRef };
 
 function resetEntry(entry: BlockEntry): BlockEntry {
   return { ...entry, origin: 'ours', originalUpdated: false, versions: entry.versions + 1 };
@@ -92,6 +102,7 @@ function applyOne(snapshot: BlocksSnapshot, change: Optimistic): BlocksSnapshot 
   const blocks = snapshot.blocks.map(entry => {
     if (!sameRef(entry, change.ref)) return entry;
     if (change.op === 'reset') return resetEntry(entry);
+    if (change.op === 'keep') return { ...entry, originalUpdated: false };
     return restoreEntry(entry, change.op === 'restore' ? change.version : undefined);
   });
   return { blocks, broken };
@@ -119,15 +130,68 @@ export const savedAtLabel = (ms: number): string => SAVED_AT.format(ms);
 export function doneLine(change: Optimistic, label: string): string {
   if (change.op === 'reset') return `${label} is back to the default`;
   if (change.op === 'undo') return `${label} is back to how it was`;
+  if (change.op === 'keep') return `Kept your ${label}`;
   return `${label} is back to the version from ${savedAtLabel(change.version.savedAt)}`;
 }
 
 /** The op phrase for "Couldn't <op>." when the engine gave no sentence. */
 export function opPhrase(change: Optimistic, label: string): string {
   if (change.op === 'undo') return `undo the change to ${label}`;
+  if (change.op === 'keep') return `keep your ${label}`;
   return `${change.op} ${label}`;
 }
 
 /** The history button's name for one file. */
 export const historyLabel = (kind: BlockFileKind, label: string): string =>
   kind === 'home' ? 'History of the Home order' : `History of ${label}`;
+
+/** The compare dialog's name for one file. */
+export const compareLabel = (label: string): string => `Compare ${label}`;
+
+/** One line of a comparison: in both files, only in yours, or only in our new original. */
+export interface DiffLine {
+  readonly side: 'both' | 'mine' | 'ours';
+  readonly text: string;
+}
+
+/** What each side's mark says, so a line's side is never shown by color alone. */
+export const DIFF_MARKS: Readonly<Record<DiffLine['side'], string>> = {
+  both: ' ',
+  mine: '−',
+  ours: '+',
+};
+
+const lcsTable = (a: readonly string[], b: readonly string[]): number[][] => {
+  const table = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i -= 1) {
+    for (let j = b.length - 1; j >= 0; j -= 1) {
+      table[i]![j] =
+        a[i] === b[j] ? table[i + 1]![j + 1]! + 1 : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
+    }
+  }
+  return table;
+};
+
+/** A line diff of your copy against our original: shared lines once, then what only one side has, in file order. */
+export function diffLines(mine: string, ours: string): readonly DiffLine[] {
+  const a = mine.split('\n');
+  const b = ours.split('\n');
+  const table = lcsTable(a, b);
+  const out: DiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      out.push({ side: 'both', text: a[i]! });
+      i += 1;
+      j += 1;
+    } else if (j >= b.length || (i < a.length && table[i + 1]![j]! >= table[i]![j + 1]!)) {
+      out.push({ side: 'mine', text: a[i]! });
+      i += 1;
+    } else {
+      out.push({ side: 'ours', text: b[j]! });
+      j += 1;
+    }
+  }
+  return out;
+}
