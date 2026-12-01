@@ -152,9 +152,7 @@ export function createHomePanel(
     const entry = pending.get(id);
     if (!entry) return;
     pending.delete(id);
-    if (entry.taken.length === 0) return;
     store.dropTaken(data, entry.taken);
-    render(false);
   }
 
   function onRefused(id: string, reason: string): void {
@@ -250,17 +248,18 @@ export function createHomePanel(
     store.clearSelection(data);
   }
 
-  function toggleRead(ids: readonly string[], retryId?: string): void {
+  function toggleRead(ids: readonly string[]): void {
     const records = ids.map(id => store.findRecord(data, id)).filter(record => record !== null);
     const read = records.some(record => record.headers.unread);
-    for (const record of records) {
-      const next = { ...record, headers: { ...record.headers, unread: !read } };
-      store.replaceRecord(data, next);
-      data.errors.delete(record.conversationId);
-      retries.delete(record.conversationId);
-      const action: PanelAction = { op: 'read', conversationId: record.conversationId, read };
-      propose(action, { before: record, id: retryId });
-    }
+    for (const record of records) markRead(record, read);
+  }
+
+  function markRead(record: PanelRecord, read: boolean, retryId?: string): void {
+    store.replaceRecord(data, { ...record, headers: { ...record.headers, unread: !read } });
+    data.errors.delete(record.conversationId);
+    retries.delete(record.conversationId);
+    const action: PanelAction = { op: 'read', conversationId: record.conversationId, read };
+    propose(action, { before: record, id: retryId });
   }
 
   function stepLane(delta: -1 | 1): void {
@@ -381,8 +380,8 @@ export function createHomePanel(
     const record = store.findRecord(data, conversationId);
     if (action.op === 'done' || action.op === 'later' || action.op === 'trash') {
       leave([conversationId], () => action, id);
-    } else if (action.op === 'read') {
-      toggleRead([conversationId], id);
+    } else if (action.op === 'read' && record) {
+      markRead(record, action.read, id);
     } else if (record) {
       moveLane(record, action, id);
     }

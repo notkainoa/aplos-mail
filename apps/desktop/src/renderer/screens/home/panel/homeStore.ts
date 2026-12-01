@@ -189,7 +189,7 @@ function nextKept(
   return (below ?? above)?.record.conversationId ?? null;
 }
 
-/** The core confirmed: the taken rows leave for good. */
+/** The core confirmed: the taken rows leave for good. They were already unseen, so the rows and layout stand. */
 export function dropTaken(store: HomeStore, taken: readonly TakenRow[]): void {
   for (const row of taken) {
     const id = row.record.conversationId;
@@ -197,7 +197,6 @@ export function dropTaken(store: HomeStore, taken: readonly TakenRow[]): void {
     const place = locate(store, id);
     if (place) store.sections.get(place.section)!.splice(place.index, 1);
   }
-  changed(store);
 }
 
 /** A refusal: the rows show again where they were, the cursor returns to the first, and each shows the reason. */

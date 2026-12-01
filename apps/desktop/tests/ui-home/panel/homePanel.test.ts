@@ -313,3 +313,31 @@ test('⇧X on an empty Home does nothing', () => {
   assert.equal(ids().length, 0);
   assert.doesNotThrow(() => press('x', { shiftKey: true }));
 });
+
+test('Retry of a refused mark-read replays mark-read, even on a row that was already read', () => {
+  let refusing = true;
+  const { link, panel, press } = start({ refuse: () => (refusing ? 'Offline.' : null) });
+  press('a', { metaKey: true });
+  press('u');
+  link.flush();
+  const first = link.host.received.flatMap(m => (m.type === 'propose' ? [m] : []));
+  const read = first.find(
+    m =>
+      m.action.op === 'read' &&
+      link.host.records.get(m.action.conversationId)?.headers.unread === false,
+  );
+  assert.ok(read && read.action.op === 'read');
+  refusing = false;
+  panel.retry(read.action.conversationId);
+  link.flush();
+  const again = link.host.received.flatMap(m => (m.type === 'propose' ? [m] : [])).at(-1);
+  assert.deepEqual(again, read);
+});
+
+test('a confirmed Done leaves the layout as it was', () => {
+  const { link, panel, press } = start();
+  press('e');
+  const version = panel.store.version;
+  link.flush();
+  assert.equal(panel.store.version, version);
+});
