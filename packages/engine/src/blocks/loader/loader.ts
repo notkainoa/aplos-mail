@@ -4,11 +4,13 @@
  * Aplos or by anyone else (an agent, an editor), as one plain line with Undo.
  */
 import type { Clock } from '../../ports/time';
+import type { CommandRegistry } from '../check/commands';
 import { HISTORY_FOLDER } from '../folders';
 import type { BlockFiles } from './files';
 import { contentHash } from './hash';
 import { keepVersion, historyEntry, listHistory, readVersion, type HistoryEntry } from './history';
 import {
+  badNameGoneLine,
   badNameLine,
   changeLine,
   editLine,
@@ -27,6 +29,8 @@ export interface BlockLoaderOptions {
   /** Our defaults, shipped inside the app: only ever read. */
   defaults: BlockFiles;
   clock: Pick<Clock, 'now'>;
+  /** Every command a keys file may name. Default: the core registry; panels add theirs. */
+  commands?: CommandRegistry;
   /** Every change, whoever made it, with the set it produced. */
   onChange?: (lines: readonly ChangeLine[], set: BlockSet) => void;
 }
@@ -42,6 +46,8 @@ export interface BlockLoader {
   edit(ref: BlockRef): Promise<ChangeLine | undefined>;
   /** "Reset to default": deletes your copy of one of ours. */
   reset(ref: BlockRef): Promise<ChangeLine | undefined>;
+  /** Keeps your copy of one of ours and clears "Aplos updated the original" until ours changes again. */
+  keepMine(ref: BlockRef): Promise<void>;
   /** Puts back the version a history entry kept (the `undo` of a line). Undo is a change too, so it can be undone. */
   undo(id: string): Promise<ChangeLine | undefined>;
   history(ref: BlockRef): Promise<HistoryEntry[]>;
@@ -85,16 +91,21 @@ async function syncEditedFrom(state: State, files: BlockFiles): Promise<void> {
     state.editedFrom.set(path, await contentHash(ours));
     changed = true;
   }
-  if (changed)
-    await files.write(
-      EDITED_FROM_FILE,
-      `${JSON.stringify(Object.fromEntries(state.editedFrom), null, 2)}\n`,
-    );
+  if (changed) await writeEditedFrom(state, files);
 }
 
-function problemOf(ref: BlockRef, text: string | undefined): string | undefined {
+function writeEditedFrom(state: State, files: BlockFiles): Promise<void> {
+  const text = `${JSON.stringify(Object.fromEntries(state.editedFrom), null, 2)}\n`;
+  return files.write(EDITED_FROM_FILE, text);
+}
+
+function problemOf(
+  ref: BlockRef,
+  text: string | undefined,
+  commands: CommandRegistry | undefined,
+): string | undefined {
   if (text === undefined) return undefined;
-  const check = checkBlockContent(ref.kind, text);
+  const check = checkBlockContent(ref.kind, text, commands);
   return check.ok ? undefined : check.reason;
 }
 
@@ -121,7 +132,7 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
 
   async function rebuild(lines: ChangeLine[]): Promise<ChangeLine[]> {
     await syncEditedFrom(state, user);
-    state.set = await buildSet(state.user, state.defaults, state.editedFrom);
+    state.set = await buildSet(state.user, state.defaults, state.editedFrom, options.commands);
     if (lines.length > 0) options.onChange?.(lines, state.set);
     return lines;
   }
@@ -152,7 +163,13 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     state.user.unreadable.delete(path);
     const hasDefault = state.defaults.texts.has(path);
     const text =
-      line ?? changeLine(ref, { before, after, hasDefault, problem: problemOf(ref, after) });
+      line ??
+      changeLine(ref, {
+        before,
+        after,
+        hasDefault,
+        problem: problemOf(ref, after, options.commands),
+      });
     const [change] = await rebuild([{ path, ref, line: text, undo }]);
     return change;
   }
@@ -166,7 +183,12 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
       path,
       ref,
       undo,
-      line: changeLine(ref, { before, after, hasDefault, problem: problemOf(ref, after) }),
+      line: changeLine(ref, {
+        before,
+        after,
+        hasDefault,
+        problem: problemOf(ref, after, options.commands),
+      }),
     };
   }
 
@@ -211,6 +233,8 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
       const slash = path.indexOf('/');
       lines.push({ path, line: badNameLine(path.slice(0, slash + 1), path.slice(slash + 1)) });
     }
+    for (const path of [...state.user.badNames].sort())
+      if (!next.badNames.has(path)) lines.push({ path, line: badNameGoneLine(path) });
     lines.push(...readabilityLines(next));
     for (const path of next.unreadable) {
       const known = state.user.texts.get(path);
@@ -254,6 +278,17 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
         if (!state.defaults.texts.has(blockPath(ref)))
           throw new Error('there is no default with that name');
         return apply(ref, undefined);
+      }),
+    keepMine: ref =>
+      serial(async () => {
+        const path = blockPath(ref);
+        const ours = state.defaults.texts.get(path);
+        if (ours === undefined || !state.user.texts.has(path))
+          throw new Error('there is no default with that name');
+        state.editedFrom.set(path, await contentHash(ours));
+        await writeEditedFrom(state, user);
+        await rebuild([]);
+        options.onChange?.([], state.set);
       }),
     undo: id =>
       serial(async () => {

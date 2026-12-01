@@ -8,6 +8,7 @@ export * from './schemas/mail';
 export * from './schemas/compose';
 export * from './schemas/calendar';
 export * from './schemas/ai';
+export * from './schemas/blocks';
 export * from './schemas/settings';
 export * from './schemas/session';
 export { UpdateInfo } from './api/native';

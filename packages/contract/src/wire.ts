@@ -6,6 +6,7 @@ import { ConnectMode, ConnectState } from './schemas/account';
 import { Draft } from './schemas/compose';
 import { NotificationItem } from './schemas/session';
 import { Citation, Proposal } from './schemas/ai';
+import { BlocksSnapshot } from './schemas/blocks';
 
 /** The contract's major version. Additive changes only within it (ARCH 9.5); a breaking change bumps `v`. */
 export const apiVersion = 1;
@@ -273,6 +274,8 @@ export const Frame = z.discriminatedUnion('frame', [
     conflict: z.boolean(),
     draft: z.optional(Draft),
   }),
+  /** A settings block file changed on disk (you, your agent, an editor or an Aplos update): the new snapshot. */
+  z.object({ frame: z.literal('Blocks/changed'), ...at, snapshot: BlocksSnapshot }),
   z.object({ frame: z.literal('host'), ...at, event: HostEvent }),
   /** From main, on the desktop half of a window's connection (`routeByHost` merges it into the one stream). */
   z.object({ frame: z.literal('desktop'), event: DesktopEvent }),
