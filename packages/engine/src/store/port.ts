@@ -786,6 +786,11 @@ export interface CommitExtension {
    * `eng-time`'s notification outbox (time-5) writes `notifications` rows here; the store never decides what notifies.
    */
   ingest?(batch: IngestBatch, tx: CommitExtensionTx): void;
+  /**
+   * Runs once per `sync` commit, after `ingest`, in the same transaction: a lane catches up, in a small bounded batch,
+   * rows for mail stored before it existed (eng-ai's record), so an existing mailbox does not wait for new mail.
+   */
+  catchUp?(tx: CommitExtensionTx): void;
 }
 
 // ---------------------------------------------------------------- ingest (seam 2)

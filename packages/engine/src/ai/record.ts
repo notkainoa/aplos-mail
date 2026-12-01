@@ -70,6 +70,25 @@ export const JOB_SECTION: Readonly<Record<Job, string>> = {
   other: 'everythingElse',
 };
 
+const PERSON_WHY = 'Plain facts: a person wrote it.';
+const AUTOMATED_SENDER =
+  /^((no|donot)repl(y|ies)|mailerdaemon|postmaster|bounces?|notifications?)$/;
+const BULK_CATEGORIES = [
+  'category.promotions',
+  'category.social',
+  'category.updates',
+  'category.forums',
+];
+
+/** From a person (Part 1 item 11), from the email's facts alone: no list headers, no automated address, no bulk tab. */
+export function fromPerson({ message }: LaneInput) {
+  const local = (message.from?.address.split('@')[0] ?? '').normalize('NFKC').toLowerCase();
+  if (!local) return false;
+  if (message.list.listId?.trim() || message.list.listUnsubscribe) return false;
+  if (AUTOMATED_SENDER.test(local.replace(/[^a-z0-9]/g, ''))) return false;
+  return !message.roles.some(role => BULK_CATEGORIES.includes(role));
+}
+
 /** Fixed sentences, so the plain-facts record carries no email text. */
 const FACTS_WHY: Readonly<Record<Job, string>> = {
   ask: 'Plain facts: it asks you for something.',
@@ -190,9 +209,9 @@ function safeJob(input: LaneInput) {
 }
 
 /**
- * The no-model record (Part 1 items 9 and 11): the job and its sure or unsure are `jobFor`'s, the section is the job's,
- * and the email is shown in full, because nothing can be shortened without a model. Only a sure record or
- * "never asked for" is hidden, so unsure mail and mail from people stay visible.
+ * The no-model record (Part 1 items 9 and 11): the job and its sure or unsure are `jobFor`'s. Mail from a person goes
+ * to Needs you; other mail goes to its job's section. The email is shown in full, because nothing can be shortened
+ * without a model. Only a sure record or "never asked for" that no person wrote is hidden.
  */
 export function factsRecord(
   accountId: string,
@@ -203,16 +222,17 @@ export function factsRecord(
   const result = safeJob(input);
   if (!result) return undefined;
   const sure = result.confidence === 'sure';
-  const hidden = sure && (result.job === 'record' || result.job === 'other');
+  const person = fromPerson(input);
+  const hidden = !person && sure && (result.job === 'record' || result.job === 'other');
   return {
     kind: 'record',
     accountId,
     remoteThreadId,
     decidedFrom,
     job: result.job,
-    section: JOB_SECTION[result.job],
+    section: person ? 'needsYou' : JOB_SECTION[result.job],
     treatment: hidden ? 'hidden' : 'full',
-    why: FACTS_WHY[result.job],
+    why: person ? PERSON_WHY : FACTS_WHY[result.job],
     sure,
     decidedBy: 'facts',
   };
@@ -245,6 +265,39 @@ function fill(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) 
   if (write) apply(write, tx);
 }
 
+/** Threads given a record per sync commit while mail stored before the record existed is caught up. */
+export const RECORD_BACKFILL_BATCH = 100;
+const BACKFILL_KEY = 'record_backfill';
+
+/**
+ * The next threads with no record, walked from the newest thread id down; `meta.record_backfill` keeps the place
+ * (`r:<id>`, then `done`). Only a sync commit carries a batch (`catchUp`), so the owner's own actions stay quick, and
+ * once the walk ends later commits pay one lookup.
+ */
+function unrecordedThreads(tx: CommitExtensionTx) {
+  const mark = tx.get<{ value: string }>(
+    'SELECT value FROM meta WHERE key = ?',
+    BACKFILL_KEY,
+  )?.value;
+  if (mark === 'done') return [];
+  const from = mark && /^r:\d+$/.test(mark) ? Number(mark.slice(2)) : Number.MAX_SAFE_INTEGER;
+  const rows = tx.all<{ id: number; account_id: string; remote_id: string }>(
+    `SELECT t.id, t.account_id, t.remote_id FROM threads t
+    WHERE t.id < ? AND NOT EXISTS (SELECT 1 FROM thread_record r WHERE r.thread_id = t.id)
+    ORDER BY t.id DESC LIMIT ?`,
+    from,
+    RECORD_BACKFILL_BATCH,
+  );
+  const last = rows[rows.length - 1];
+  const next = rows.length === RECORD_BACKFILL_BATCH && last ? `r:${last.id}` : 'done';
+  tx.run(
+    'INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    BACKFILL_KEY,
+    next,
+  );
+  return rows.map(r => [r.account_id, r.remote_id] as const);
+}
+
 /** Every conversation that gained or changed an email in this commit is decided again from its newest one. */
 function recordIngest(batch: IngestBatch, tx: CommitExtensionTx) {
   const threads = new Map<string, [string, string]>();
@@ -254,6 +307,12 @@ function recordIngest(batch: IngestBatch, tx: CommitExtensionTx) {
   for (const [accountId, remoteThreadId] of threads.values()) fill(tx, accountId, remoteThreadId);
 }
 
+/** Each sync commit gives a batch of conversations stored before the record existed their first one. */
+function recordCatchUp(tx: CommitExtensionTx) {
+  for (const [accountId, remoteThreadId] of unrecordedThreads(tx))
+    fill(tx, accountId, remoteThreadId);
+}
+
 /** Seam 2: the record's only writer. */
 export const recordExtension: CommitExtension = {
   lane: 'eng-ai',
@@ -261,4 +320,5 @@ export const recordExtension: CommitExtension = {
   changeTypes: [],
   apply,
   ingest: recordIngest,
+  catchUp: recordCatchUp,
 };

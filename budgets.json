@@ -425,7 +425,7 @@
       "notes": "Asserted by tests/portability.test.ts; a failing test is never silenced. Raised 400000 -> 450000 by owner decision (DECISIONS.md 2026-11-03; STATUS DECIDED 2026-11-04 20:00) and 450000 -> 465000 by owner decision (Integrator 3 Opus pass, 2026-11-06) for the real-engine methods and 465000 -> 470000 by owner decision via the orchestrator (2026-11-07, DECISIONS.md) for the AI follow-up job; the third raise. Raised 470000 -> 522589 for the per-conversation record (RETHINK.md Part 3 item 9, owner 2026-11-20): measured 475081 with the record (465203 before), plus 10%. The test counts the core chunk; measure:budgets still counts the whole minified bundle including the lazy demo data (11 KB), so it reads higher.",
       "source": "plans/40-platform-quality.md Q3 deliverable 6; plans/40-platform-quality.md Q3 acceptance",
       "maxAgeDays": 30,
-      "lastMeasured": "2026-11-03",
+      "lastMeasured": "2026-11-30",
       "dueBy": "2026-11-07"
     },
     {

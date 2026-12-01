@@ -2,7 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openStore, StoreError, type StorePort } from '../../src/store';
 import { laneExtensions } from '../../src/index';
-import type { RecordWrite } from '../../src/ai/record';
+import {
+  fromPerson,
+  JOB_SECTION,
+  RECORD_BACKFILL_BATCH,
+  type RecordWrite,
+} from '../../src/ai/record';
+import type { Job } from '../../src/ai/jobs';
+import type { LaneInput } from '../../src/ports/content';
 import { ACCOUNT, T0, accountWrite, folderWrites, msg, tempDb } from '../store/helpers';
 
 /*
@@ -199,7 +206,7 @@ test('the record survives a restart', () =>
     reopened.close();
   }));
 
-test('with no model, mail from people stays visible in full', () =>
+test('with no model, mail from a person goes to Needs you in full, whatever its job', () =>
   withFile(file => {
     const store = open(file);
     setup(store);
@@ -207,22 +214,114 @@ test('with no model, mail from people stays visible in full', () =>
       opId: 'p1',
       origin: 'sync',
       writes: [
-        msg('m1', 'stranger', 1, { snippet: 'Hi, I read your post and wanted to say hello.' }),
-        fromOwner('m2', 'friend', 2, 'ana@mail.example'),
-        ask('m3', 'friend', 3, 'ana@mail.example'),
-        msg('m4', 'update', 4, {
+        msg('m1', 'newPerson', 1, { snippet: 'Hi, I read your post and wanted to say hello.' }),
+        msg('m2', 'update', 2, {
           from: { address: 'ana@mail.example', name: 'Ana' },
           snippet: 'The meeting moved to Thursday.',
         }),
+        fromOwner('m3', 'ask', 3, 'ana@mail.example'),
+        ask('m4', 'ask', 4, 'ana@mail.example'),
       ],
     });
     const rows = records(store);
-    assert.equal(rows.length, 3);
-    for (const r of rows) {
-      assert.equal(r.treatment, 'full', r.thread);
-      assert.ok(!['everythingElse', 'records'].includes(r.section), r.thread);
-      assert.match(r.why, /^Plain facts: /);
+    assert.deepEqual(
+      rows.map(r => [r.thread, r.section, r.treatment, r.why]),
+      [
+        ['ask', 'needsYou', 'full', 'Plain facts: a person wrote it.'],
+        ['newPerson', 'needsYou', 'full', 'Plain facts: a person wrote it.'],
+        ['update', 'needsYou', 'full', 'Plain facts: a person wrote it.'],
+      ],
+    );
+    assert.deepEqual(
+      rows.map(r => r.job),
+      ['ask', 'newPerson', 'update'],
+      "the job stays jobFor's",
+    );
+    store.close();
+  }));
+
+test('mail that is not from a person keeps its own section', () =>
+  withFile(file => {
+    const store = open(file);
+    setup(store);
+    store.commit({
+      opId: 'p1',
+      origin: 'sync',
+      writes: [
+        msg('m1', 'bulkAsk', 1, {
+          from: { address: 'office@school.example', name: 'School' },
+          snippet: 'Could you sign the permission form by Friday?',
+          hdr: { bulk: true, list: true },
+        }),
+        msg('m2', 'noReply', 2, {
+          from: { address: 'no-reply@shop.example', name: 'Ana' },
+          snippet: 'Your order has shipped.',
+        }),
+      ],
+    });
+    for (const r of records(store)) {
+      assert.equal(r.section, JOB_SECTION[r.job as Job], r.thread);
+      assert.notEqual(r.why, 'Plain facts: a person wrote it.', r.thread);
     }
+    assert.equal(recordOf(store, 'bulkAsk')?.job, 'ask');
+    store.close();
+  }));
+
+test('a person is decided from the facts: list headers, an automated address or a bulk tab say otherwise', () => {
+  const input = (over: Partial<LaneInput['message']>): LaneInput => ({
+    message: {
+      from: { address: 'ana@mail.example' },
+      to: [],
+      cc: [],
+      date: 0,
+      list: {},
+      flags: { seen: false, flagged: false, draft: false, fromMe: false },
+      roles: [],
+      ...over,
+    },
+    self: [],
+    knownCorrespondent: false,
+    userReplied: false,
+    userEndedThread: false,
+  });
+  assert.equal(fromPerson(input({})), true);
+  assert.equal(fromPerson(input({ roles: ['inbox', 'important'] })), true);
+  assert.equal(fromPerson(input({ list: { listId: '<l.example>' } })), false);
+  assert.equal(fromPerson(input({ list: { listUnsubscribe: '<https://x.example/u>' } })), false);
+  for (const address of ['no-reply@x.example', 'DoNotReply@x.example', 'mailer-daemon@x.example'])
+    assert.equal(fromPerson(input({ from: { address } })), false, address);
+  for (const role of [
+    'category.promotions',
+    'category.social',
+    'category.updates',
+    'category.forums',
+  ] as const)
+    assert.equal(fromPerson(input({ roles: [role] })), false, role);
+  assert.equal(fromPerson(input({ from: undefined })), false);
+});
+
+test('a mailbox stored before the record gets its records on later sync commits, a bounded batch each', () =>
+  withFile(file => {
+    const before = openStore(file.open(), { now: () => T0 });
+    setup(before);
+    const old = Array.from({ length: RECORD_BACKFILL_BATCH + 50 }, (_, n) =>
+      msg(`m${n}`, `t${n}`, n),
+    );
+    before.commit({ opId: 'old', origin: 'sync', writes: old });
+    assert.equal(records(before).length, 0);
+    before.close();
+
+    const store = open(file);
+    store.commit({ opId: 'own', origin: 'local', writes: [] });
+    assert.equal(records(store).length, 0, "the owner's own commits carry no batch");
+    store.commit({ opId: 'tick1', origin: 'sync', writes: [...folderWrites] });
+    assert.equal(records(store).length, RECORD_BACKFILL_BATCH);
+    store.commit({ opId: 'tick2', origin: 'sync', writes: [...folderWrites] });
+    assert.equal(records(store).length, RECORD_BACKFILL_BATCH + 50);
+    const mark = store.read(q =>
+      q.get<{ value: string }>("SELECT value FROM meta WHERE key = 'record_backfill'"),
+    );
+    assert.equal(mark?.value, 'done');
     store.close();
   }));
 
