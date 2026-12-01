@@ -401,3 +401,27 @@ test('a topic line is kept even when the answer lacks the facts the old brief ha
     assert.equal((await blocksRedo(deps).onBlocksChanged(blocksNow)).decided, 1);
     assert.equal(sectionOf(store, 't1')?.treatment, 'line');
   }));
+
+test("an unmatched topic brief's facts do not drop the facts the old brief needs", () =>
+  withStore(async store => {
+    seed(store, { t1: 1 });
+    seedBrief(store);
+    const { deps } = aiDeps(store, undefined, { facts: { team: 'soccer team' } });
+    const blocksNow = compile(
+      [],
+      [
+        loaded(
+          'gardenBrief',
+          { match: { topic: 'garden club' }, shape: 'brief', facts: ['team'] },
+          'yours',
+        ),
+        loaded('readBrief', { match: { job: 'read' }, shape: 'brief', facts: ['day'] }),
+      ],
+    );
+    assert.equal((await blocksRedo(deps).onBlocksChanged(blocksNow)).decided, 1);
+    const facts = store.read(q =>
+      q.get<{ facts_json: string }>('SELECT facts_json FROM thread_record'),
+    );
+    assert.equal(sectionOf(store, 't1')?.treatment, 'brief');
+    assert.match(facts?.facts_json ?? '', /Saturday/);
+  }));

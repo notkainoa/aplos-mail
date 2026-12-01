@@ -225,7 +225,14 @@ function shownAs(w: RecordWrite, choice: TreatmentChoice | null): Treatment {
 /** A sure answer the model gave no short version or facts for keeps the ones the record held for the same email. */
 function withHeld(q: Queued, w: RecordWrite): RecordWrite {
   if (!w.sure || w.decidedFrom !== q.held.decidedFrom) return w;
-  return { ...w, short: w.short ?? q.held.short, facts: w.facts ?? q.held.facts };
+  return { ...w, short: w.short ?? q.held.short, facts: mergedFacts(q.held.facts, w.facts) };
+}
+
+/** The new facts win by name; the held ones the model was not asked for again stay. */
+function mergedFacts(held: RecordWrite['facts'], fresh: RecordWrite['facts']) {
+  if (!held?.length) return fresh ?? null;
+  const names = new Set((fresh ?? []).map(f => f.name.toLowerCase()));
+  return [...held.filter(f => !names.has(f.name.toLowerCase())), ...(fresh ?? [])];
 }
 
 function placed(
