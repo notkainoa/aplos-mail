@@ -176,7 +176,6 @@ test('prov-gmail-T74 without gmail.settings.basic the account holds no provider 
   ctx.account = {
     ...ctx.account,
     grantedScopes: ctx.account.grantedScopes.filter(s => s !== SCOPE.gmailSettingsBasic),
-    capabilities: { ...ctx.account.capabilities, filters: false },
   };
   const since = r.emu.log.length;
   assert.deepEqual(await rules(r).list(ctx), []);
@@ -184,6 +183,22 @@ test('prov-gmail-T74 without gmail.settings.basic the account holds no provider 
   // A delete cannot be performed, so it must not look like success (the engine would drop the row).
   await assert.rejects(rules(r).delete('ANe1BmAnything', ctx), isPermissionError);
   assert.equal(filterCalls(r, since).length, 0, 'zero filter requests without the scope');
+  assert.equal(
+    r.fetches.filter(f => f.path.includes('/settings/filters')).length,
+    0,
+    'not even the governor was asked',
+  );
+});
+
+test('prov-gmail-T74b with Capabilities.filters off every rules call refuses and sends nothing', async () => {
+  const r = await rig();
+  const ctx = r.ctx();
+  ctx.account = { ...ctx.account, capabilities: { ...ctx.account.capabilities, filters: false } };
+  const since = r.emu.log.length;
+  await assert.rejects(rules(r).list(ctx), isPermissionError);
+  await assert.rejects(rules(r).create(block('x@y.test'), ctx), isPermissionError);
+  await assert.rejects(rules(r).delete('ANe1BmAnything', ctx), isPermissionError);
+  assert.equal(filterCalls(r, since).length, 0, 'zero filter requests with the flag off');
   assert.equal(
     r.fetches.filter(f => f.path.includes('/settings/filters')).length,
     0,
