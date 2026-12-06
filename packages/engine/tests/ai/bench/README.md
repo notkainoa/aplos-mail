@@ -6,7 +6,7 @@ A small race between sorting methods on 50 hand-graded emails. It is not a test 
 GROQ_API_KEY=... node scripts/audit/electron-node.mjs --import tsx packages/engine/tests/ai/bench/sorting-bench.ts
 ```
 
-- `BENCH_METHODS=rules,pipeline-20b-120b` runs only those methods (default: all ten).
+- `BENCH_METHODS=rules,pipeline-20b-120b` runs only those methods (default: all eleven).
 - `BENCH_BATCH=<n>` sets emails per request (default 4, which fits a free key's 8,000 tokens a minute).
 - `BENCH_OUT=<dir>` writes each method's per-email records as JSON.
 - A method's `calls/f` column must show 0 failed calls; a failed call falls back to the plain facts, so that run does not measure the model.
@@ -28,7 +28,7 @@ Each email was graded by hand with one `job` (the decider prompt's six definitio
 | `pipeline-<model>` | The decider with one model and no thinking step |
 | `model-<model>` | One model alone on every email, with no plain facts and no pinned jobs |
 
-Models: `20b` is `openai/gpt-oss-20b`, `20blow` is the same with `reasoning_effort: low`, `120b` is `openai/gpt-oss-120b`, and `qwen` is `qwen/qwen3.8-27b` with reasoning off.
+Models: `20b` and `120b` are `openai/gpt-oss-20b` and `openai/gpt-oss-120b` at Groq's default reasoning effort; `20blow` and `120blow` are the same with `reasoning_effort: low`; `qwen` is `qwen/qwen3.8-27b` with reasoning off. The desktop app's Groq transport sends `reasoning_effort: low` to every `openai/gpt-oss-*` model (`apps/desktop/src/host/ai/providers.ts`), so `pipeline-20blow-120blow` is the decider as the app runs it.
 
 ## The columns
 

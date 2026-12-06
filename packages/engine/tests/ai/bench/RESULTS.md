@@ -1,11 +1,12 @@
 # Results, 2026-12-06
 
-One run of each method on the 50 emails, on a free Groq key, batches of 4. Zero failed calls in every run.
+One run of each method on the 50 emails, on a free Groq key, batches of 4. Zero failed calls in every run. The desktop app sends `reasoning_effort: low` to both GPT-OSS models, so `pipeline-20blow-120blow` is the decider as shipped.
 
 | Method | Job right | Job right or fair | Right section | Wrongly hidden | Hidden of 14 | Tokens | Time |
 | :-- | --: | --: | --: | --: | --: | --: | --: |
 | `rules` (no AI) | 20 | 25 | 15 | 0 | 0 | 0 | 0s |
-| `pipeline-20b-120b` (as built) | 30 | 37 | 27 | 0 | 3 | 31,709 | 254s |
+| `pipeline-20blow-120blow` (as the app runs it) | 27 | 34 | 24 | 0 | 1 | 18,969 | 69s |
+| `pipeline-20b-120b` (default effort) | 30 | 37 | 27 | 0 | 3 | 31,709 | 254s |
 | `pipeline-20blow-120b` | 27 | 32 | 24 | 0 | 0 | 19,594 | 140s |
 | `pipeline-qwen-120b` | **35** | **40** | 32 | 1 | 6 | 25,742 | 570s |
 | `pipeline-20b` | 29 | 34 | 26 | 0 | 3 | 29,044 | 156s |
@@ -29,9 +30,9 @@ One run of each method on the 50 emails, on a free Groq key, batches of 4. Zero 
 
 ## What it shows
 
-- **The thinking model almost never runs.** The decisions model said "sure" with confidence 0.9 or more on nearly every email, its mistakes included, so `pipeline-20b-120b` sent only 2 of 50 emails to 120B. Stated confidence is not a usable sure/unsure line yet.
-- **A non-reasoning model did best.** Qwen 3.8 27B with reasoning off got the most jobs right and hid the most mail that should be hidden, but it also hid one real email (the recall).
-- **Low reasoning effort on 20B made it worse**, and it hid nothing.
+- **The thinking model almost never runs.** The decisions model said "sure" with confidence 0.9 or more on nearly every email, its mistakes included, so `pipeline-20b-120b` sent only 2 of 50 emails to 120B, and the app's low-effort setup sent none. Stated confidence is not a usable sure/unsure line yet.
+- **A non-reasoning model did best.** Qwen 3.8 27B with reasoning off got the most jobs right (35 against 27 for the decider as shipped) and hid the most mail that should be hidden, but it also hid one real email (the recall).
+- **Low reasoning effort made GPT-OSS worse.** The shipped low-effort pair hid 1 of 14; default effort hid 3.
 - **The plain facts help the models.** Each model alone did worse than the same model after the plain facts, mostly on new people: the known-sender fact settles them.
 - **Shared mistakes:** shop mail that ends "reply to this email" is read as an ask; receipts with an upsell become asks; a first-time person with a question becomes an ask; a friend's chatty note becomes reading or a new person.
 

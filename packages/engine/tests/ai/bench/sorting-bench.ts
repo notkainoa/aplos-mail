@@ -19,7 +19,7 @@ import type { Job, JobCase } from '../jobs-corpus';
  * Races sorting methods on 50 hand-graded emails (bench/README.md). Not a test and never run in CI: it needs a real
  * Groq key and the network.
  *   GROQ_API_KEY=... node scripts/audit/electron-node.mjs --import tsx packages/engine/tests/ai/bench/sorting-bench.ts
- * BENCH_METHODS=rules,pipeline-20b-120b,... picks methods (default: all). BENCH_BATCH sets emails per request (default
+ * BENCH_METHODS=rules,pipeline-20b-120b,... picks methods (default: all eleven). BENCH_BATCH sets emails per request (default
  * 4, which fits a free key's 8,000 tokens a minute). BENCH_OUT=<dir> writes each method's per-email records as JSON.
  * A "failed calls" count above 0 means that method fell back to the plain facts somewhere and is not a clean measurement.
  */
@@ -36,6 +36,7 @@ const NONE: ModelRef = { provider: 'openai', model: 'none' };
 const M20 = groq('openai/gpt-oss-20b');
 const M20_LOW = groq('openai/gpt-oss-20b#low');
 const M120 = groq('openai/gpt-oss-120b');
+const M120_LOW = groq('openai/gpt-oss-120b#low');
 const QWEN = groq('qwen/qwen3.8-27b#none');
 
 export interface BenchCase extends JobCase {
@@ -51,6 +52,7 @@ type Method =
 const METHODS: Method[] = [
   { name: 'rules', kind: 'rules' },
   { name: 'pipeline-20b-120b', kind: 'pipeline', decisions: M20, thinking: M120 },
+  { name: 'pipeline-20blow-120blow', kind: 'pipeline', decisions: M20_LOW, thinking: M120_LOW },
   { name: 'pipeline-20blow-120b', kind: 'pipeline', decisions: M20_LOW, thinking: M120 },
   { name: 'pipeline-qwen-120b', kind: 'pipeline', decisions: QWEN, thinking: M120 },
   { name: 'pipeline-20b', kind: 'pipeline', decisions: M20, thinking: NONE },
@@ -257,7 +259,7 @@ function printRow(
 ) {
   console.log(
     [
-      pad(name, 22),
+      pad(name, 24),
       pad(`${s.job}/${total}`, 7),
       pad(`${s.jobOk}/${total}`, 7),
       pad(`${s.section}/${total}`, 8),
