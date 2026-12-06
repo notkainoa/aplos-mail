@@ -221,6 +221,8 @@ async function run(method: Method, cases: BenchCase[], key: string, batch: numbe
 }
 
 const HIDDEN_SIDE: readonly Job[] = ['record', 'other'];
+/** Jobs whose hiding counts against the 1-in-200 line (RETHINK.md Part 1 item 9). */
+const MUST_SHOW: readonly Job[] = ['ask', 'update', 'newPerson'];
 const isHidden = (w: RecordWrite | undefined) =>
   w?.treatment === 'hidden' || w?.section === 'everythingElse';
 
@@ -236,7 +238,7 @@ function score(rows: Row[]) {
     job: count(r => r.w?.job === r.c.job),
     jobOk: count(r => r.w?.job === r.c.job || (!!r.w && r.c.alsoOk.includes(r.w.job))),
     section: count(r => r.w?.section === JOB_SECTION[r.c.job]),
-    wronglyHidden: count(r => !HIDDEN_SIDE.includes(r.c.job) && isHidden(r.w)),
+    wronglyHidden: count(r => MUST_SHOW.includes(r.c.job) && isHidden(r.w)),
     hiddenRight: hiddenSide.filter(r => isHidden(r.w)).length,
     hiddenSide: hiddenSide.length,
     unsure: count(r => r.w?.sure === false),
