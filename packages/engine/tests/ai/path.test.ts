@@ -323,7 +323,7 @@ test('Ai/testKey, Ai/test and Ai/models: bound transport answers live; detached 
   assert.equal(models.live, true);
   assert.deepEqual(
     models.list.map(m => m.id),
-    ['groq-live'],
+    ['groq-live', 'whisper-large-v3-turbo'],
   );
   const test = await w.call('Ai/test', { model: { provider: 'groq', model: 'm' } });
   assert.equal(typeof test.ms, 'number');

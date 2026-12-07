@@ -103,6 +103,23 @@ export function providers(
   return { list };
 }
 
+/** Speech-to-text ids a provider can list that the curated table does not name (Groq's other Whispers). */
+const SPEECH_ID = /whisper|transcribe/i;
+
+/**
+ * A live list with the curated table's speech flag, so a speech model is never offered for text. A live list with no
+ * speech model (OpenAI's filter drops its transcribe models) keeps the curated ones, so Voice can still move there.
+ */
+function liveModels(provider: string, ids: readonly string[]): Output<'Ai/models'>['list'] {
+  const curated = MODELS[provider] ?? [];
+  const list = ids.map(id => {
+    const stt = curated.find(m => m.id === id)?.stt ?? SPEECH_ID.test(id);
+    return stt ? { id, label: id, stt: true } : { id, label: id };
+  });
+  if (list.some(m => m.stt)) return list;
+  return [...list, ...curated.filter(m => m.stt)];
+}
+
 export async function models(
   args: Input<'Ai/models'>,
   ctx: MethodContext,
@@ -110,7 +127,7 @@ export async function models(
   try {
     const live = await ctx.services.ai.transport().models(args.provider);
     if (live.list.length || live.live)
-      return { list: live.list.map(id => ({ id, label: id })), live: live.live };
+      return { list: liveModels(args.provider, live.list), live: live.live };
   } catch {
     /* fall through to the curated table */
   }
