@@ -341,6 +341,10 @@ export const samples: Samples = {
     }),
     allow: ['notFound'],
   },
+  'Record/learn': {
+    args: async c => ({ opId: opId(), conversationId: await c.thread(), signal: 'seeFull' }),
+    allow: ['notFound'],
+  },
   'Record/undo': {
     args: async c => ({
       opId: opId(),
