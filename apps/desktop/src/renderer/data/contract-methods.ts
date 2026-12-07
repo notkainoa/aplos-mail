@@ -198,6 +198,20 @@ export const CONTRACT_METHODS = {
     gaps: [],
     notes: 'the requestId of ai.draft, ai.polish or ai.transcribe; absent cancels all',
   },
+  'record.get': { method: 'Record/get', kind: 'call', gaps: [], notes: '' },
+  'record.home': {
+    method: 'Record/home',
+    kind: 'call',
+    gaps: [],
+    notes: 'pass next back as after; a Record state change means re-read (subscribeRecords)',
+  },
+  'record.correct': {
+    method: 'Record/correct',
+    kind: 'call',
+    gaps: [],
+    notes: 'opId minted; the undo is a Record/undo argument',
+  },
+  'record.undo': { method: 'Record/undo', kind: 'call', gaps: [], notes: 'opId minted' },
   'unsubscribe.run': {
     method: 'Unsubscribe/run',
     kind: 'call',
