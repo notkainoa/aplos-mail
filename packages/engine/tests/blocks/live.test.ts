@@ -188,6 +188,13 @@ test('a theme of your own runs only once Settings picks it', async t => {
   assert.deepEqual((await rig.read()).theme, { name: 'harbor', ...THEME });
 });
 
+test('no pick runs your edit of Paper', async t => {
+  const root = await userFolder(t);
+  await put(root, 'themes/paper.json', JSON.stringify(THEME));
+  const rig = await engineOver(t, root);
+  assert.deepEqual((await rig.read()).theme, { name: 'paper', ...THEME });
+});
+
 test('switching the pick moves the theme, and none is Paper again', async t => {
   const root = await userFolder(t);
   await put(root, 'themes/harbor.json', JSON.stringify(THEME));

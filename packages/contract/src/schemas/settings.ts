@@ -155,7 +155,7 @@ export const AiSettings = z.object({
 
 /** How Aplos looks beyond light and night (RETHINK Part 3 item 18). */
 export const AppearanceSettings = z.object({
-  /** The theme block the core and panels draw with, by file name (`harbor`); null is Paper. A name that does not load (missing or skipped) is Paper too. Default null. */
+  /** The theme block the core and panels draw with, by file name (`harbor`); null is Paper (your edit of `paper` when you made one). A name that does not load (missing or skipped) is Paper too. Default null. */
   theme: z.nullable(line(200)),
 });
 

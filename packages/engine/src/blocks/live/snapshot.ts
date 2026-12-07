@@ -52,12 +52,14 @@ function fallbackOf(set: BlockSet, skipped: SkippedBlock): Broken['fallback'] {
   return ours ? 'ours' : 'none';
 }
 
-/** The theme Settings picked (`appearance.theme`) when it loads; none, a missing one or a skipped one is Paper, ours. */
+/**
+ * The theme Settings picked (`appearance.theme`) when it loads; no pick is Paper, your edit of it included. A missing or
+ * skipped pick, and our own Paper, leave the field out: the core draws Paper from its stylesheet.
+ */
 export function activeThemeOf(set: BlockSet, chosen: string | null | undefined): Theme | undefined {
-  if (!chosen) return undefined;
-  const file = set.blocks.find(
-    block => block.file.kind === 'theme' && block.file.name === chosen,
-  )?.file;
+  const name = chosen || 'paper';
+  const block = set.blocks.find(b => b.file.kind === 'theme' && b.file.name === name);
+  const file = block?.source === 'user' ? block.file : undefined;
   if (file?.kind !== 'theme') return undefined;
   return { name: file.name, light: { ...file.block.light }, night: { ...file.block.night } };
 }
