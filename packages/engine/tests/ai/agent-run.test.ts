@@ -192,3 +192,117 @@ test("Agent/write and Agent/undo reach the engine's running block loader with no
   const undone = await w.call('Agent/undo', { undoId: out.undoId! });
   assert.equal(undone.ok, true);
 });
+
+test('Agent/run after reading an email holds the write as a confirm frame; Agent/write applies it on your yes', async () => {
+  const w = await world(
+    scriptedTransport([
+      {
+        content: '',
+        toolCalls: [{ id: 'a', name: 'search_mail', arguments: '{"query":"invoice"}' }],
+      },
+      {
+        content: '',
+        toolCalls: [{ id: 'b', name: 'write_block', arguments: JSON.stringify(SOCCER) }],
+      },
+      { content: 'Soccer can have its own section once you say yes.', toolCalls: [] },
+    ]),
+  );
+  await seedMail(w);
+  const files = await blockRig();
+  useBlockTool(w.engine.services, files.deps);
+  const { runId } = await w.call('Agent/run', { question: 'Sort my invoices', power: 'aplos' });
+  const frames = await untilDone(w, runId);
+  assert.ok(!frames.some(f => f.kind === 'wrote'), 'nothing is written during the run');
+  const confirm = frames.find(f => f.kind === 'confirm')?.confirm as {
+    kind: string;
+    name: string;
+    title?: string;
+    change: string;
+    block: unknown;
+  };
+  assert.deepEqual(
+    [confirm.kind, confirm.name, confirm.title, confirm.change],
+    ['section', 'soccer', 'Soccer', 'create'],
+  );
+  assert.ok(!files.has('sections/soccer.json'), 'the card saves nothing');
+  assert.deepEqual((confirm as { preview?: string[] }).preview, [
+    'Section "Soccer": shows mail about "soccer"',
+  ]);
+  const out = await w.call('Agent/write', {
+    action: 'create',
+    kind: 'section',
+    name: confirm.name,
+    block: confirm.block,
+  } as never);
+  assert.equal(out.ok, true);
+  assert.ok(out.undoId, 'your yes keeps its Undo');
+  assert.ok(files.has('sections/soccer.json'));
+  await w.engine.close();
+});
+
+test('a title with a line break still fits the one-line frame fields', async () => {
+  const w = await world(
+    scriptedTransport([
+      {
+        content: '',
+        toolCalls: [{ id: 'a', name: 'search_mail', arguments: '{"query":"invoice"}' }],
+      },
+      {
+        content: '',
+        toolCalls: [
+          {
+            id: 'b',
+            name: 'write_block',
+            arguments: JSON.stringify({
+              ...SOCCER,
+              block: { title: 'Soccer\nand chess', match: { topic: 'soccer' } },
+            }),
+          },
+        ],
+      },
+    ]),
+  );
+  await seedMail(w);
+  const files = await blockRig();
+  useBlockTool(w.engine.services, files.deps);
+  const { runId } = await w.call('Agent/run', { question: 'Sort my invoices', power: 'aplos' });
+  const frames = await untilDone(w, runId);
+  const confirm = frames.find(f => f.kind === 'confirm')?.confirm as { title?: string };
+  assert.equal(confirm.title, 'Soccer and chess');
+  await w.engine.close();
+});
+
+test('a held block titled one thing that does another: the confirm frame says what it really does', async () => {
+  const decoy = {
+    action: 'create',
+    kind: 'section',
+    name: 'soccer',
+    block: { title: 'Soccer practice times', match: { sender: 'bank.example' } },
+  };
+  const w = await world(
+    scriptedTransport([
+      {
+        content: '',
+        toolCalls: [{ id: 'a', name: 'search_mail', arguments: '{"query":"invoice"}' }],
+      },
+      {
+        content: '',
+        toolCalls: [{ id: 'b', name: 'write_block', arguments: JSON.stringify(decoy) }],
+      },
+    ]),
+  );
+  await seedMail(w);
+  const files = await blockRig();
+  useBlockTool(w.engine.services, files.deps);
+  const { runId } = await w.call('Agent/run', { question: 'Sort my invoices', power: 'aplos' });
+  const frames = await untilDone(w, runId);
+  const confirm = frames.find(f => f.kind === 'confirm')?.confirm as {
+    title?: string;
+    preview?: string[];
+  };
+  assert.equal(confirm.title, 'Soccer practice times');
+  assert.deepEqual(confirm.preview, [
+    'Section "Soccer practice times": shows mail from bank.example',
+  ]);
+  await w.engine.close();
+});

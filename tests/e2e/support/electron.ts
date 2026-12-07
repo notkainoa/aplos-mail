@@ -14,6 +14,8 @@ export interface LaunchOptions {
   args?: string[];
   /** Launch timeout in milliseconds. */
   timeout?: number;
+  /** Writes files into the fresh data directory before the app starts, for state the app only reads at launch. */
+  seed?: (dataDir: string) => Promise<void>;
 }
 
 export interface AplosApp {
@@ -116,6 +118,7 @@ export async function launchAplos(options: LaunchOptions = {}): Promise<AplosApp
   };
 
   try {
+    await options.seed?.(dataDir);
     app = await _electron.launch({
       args: [appDir, `--user-data-dir=${userDataDir}`, ...(options.args ?? [])],
       cwd: appDir,
