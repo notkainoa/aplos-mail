@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { promises as fs } from 'node:fs';
 import { dirname } from 'node:path';
 import { AiCallError, type AiKeySource } from '@aplos/engine';
@@ -6,8 +6,10 @@ import { providerRow } from './providers';
 
 /**
  * The transport's key store (lane eng-ai). Two sources, env first: the provider's environment variable, then a
- * key the owner saved in Settings → AI, kept in a small JSON file at `vaultPath` (mode 0600). Keys are
- * write-only — nothing here returns or logs key characters; `keyOf` is for request headers only.
+ * key the owner saved in Settings → AI, kept at `vaultPath` sealed with the account keyring's data key (AES-256-GCM,
+ * the key itself protected by the macOS keychain). Without the data key (a locked keychain) nothing is saved and
+ * no saved key is read. Keys are write-only: nothing here returns or logs key characters; `keyOf` is for request
+ * headers only.
  */
 
 export interface AiKeys {
@@ -18,10 +20,36 @@ export interface AiKeys {
   removeKey(provider: string): Promise<AiKeySource>;
 }
 
+/** The account keyring's cipher (`main/keyring.ts` `createCipher`), over the data key main unwrapped. */
+export interface KeySeal {
+  encrypt(text: string): Buffer;
+  decrypt(sealed: Buffer): string;
+}
+
 export interface KeysDeps {
   env: NodeJS.ProcessEnv;
-  /** The saved-keys JSON file. Without it only env keys resolve and saves answer `unavailable`. */
+  /** The saved-keys file. Without it only env keys resolve and saves answer `unavailable`. */
   vaultPath?: string;
+  /** The keyring's cipher. Without it (the keychain is locked or unavailable) saves answer `unavailable`. */
+  seal?: KeySeal;
+}
+
+/** `{providerId: key}` from parsed JSON; anything else is an empty store. */
+function keyMap(data: unknown): Record<string, string> {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
+  const out: Record<string, string> = {};
+  for (const [id, key] of Object.entries(data)) if (typeof key === 'string' && key) out[id] = key;
+  return out;
+}
+
+/** A file written before keys were sealed: plain JSON. A sealed file starts with the keyring's magic, never `{`. */
+const isPlain = (raw: Buffer): boolean => raw.toString('utf8').trimStart().startsWith('{');
+
+/** Temp file + rename: a crash mid-write never leaves a half-written vault, and the old file is replaced whole. */
+function replaceSync(path: string, data: Buffer): void {
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, data, { mode: 0o600 });
+  renameSync(tmp, path);
 }
 
 /** A pasted key, trimmed; keys are single tokens, so whitespace inside means something else was pasted. */
@@ -50,16 +78,18 @@ export function createKeys(deps: KeysDeps): AiKeys {
     const value = row && deps.env[row.envVar]?.trim();
     return value || undefined;
   };
-  /** The vault file as `{providerId: key}`; a missing or unreadable file is an empty store. */
+  /**
+   * The vault as `{providerId: key}`; a missing, unreadable or (with no data key) locked file is an empty store. A
+   * plaintext file from before sealing is sealed in place on first read, replacing the plaintext.
+   */
   const readVault = (): Record<string, string> => {
-    if (!deps.vaultPath || !existsSync(deps.vaultPath)) return {};
+    if (!deps.vaultPath || !deps.seal || !existsSync(deps.vaultPath)) return {};
     try {
-      const data = JSON.parse(readFileSync(deps.vaultPath, 'utf8')) as unknown;
-      if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
-      const out: Record<string, string> = {};
-      for (const [id, key] of Object.entries(data))
-        if (typeof key === 'string' && key) out[id] = key;
-      return out;
+      const raw = readFileSync(deps.vaultPath);
+      if (!isPlain(raw)) return keyMap(JSON.parse(deps.seal.decrypt(raw)));
+      const map = keyMap(JSON.parse(raw.toString('utf8')));
+      replaceSync(deps.vaultPath, deps.seal.encrypt(JSON.stringify(map)));
+      return map;
     } catch {
       return {};
     }
@@ -70,11 +100,10 @@ export function createKeys(deps: KeysDeps): AiKeys {
         'unavailable',
         'Keys can only be saved where the sealed store is mounted.',
       );
+    if (!deps.seal)
+      throw new AiCallError('unavailable', 'Unlock macOS secure credential storage to save keys.');
     await fs.mkdir(dirname(deps.vaultPath), { recursive: true, mode: 0o700 });
-    // Temp file + rename: a crash mid-write can never leave a half-written vault.
-    const tmp = `${deps.vaultPath}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify(map), { mode: 0o600 });
-    await fs.rename(tmp, deps.vaultPath);
+    replaceSync(deps.vaultPath, deps.seal.encrypt(JSON.stringify(map)));
     await fs.chmod(deps.vaultPath, 0o600).catch(() => {});
   };
   const keySource = (provider: string): AiKeySource => {
@@ -104,7 +133,6 @@ export function createKeys(deps: KeysDeps): AiKeys {
           await writeVault(map);
         }
       });
-      return keySource(provider);
       // An environment key cannot be removed here; the source stays 'env'.
       return keySource(provider);
     },

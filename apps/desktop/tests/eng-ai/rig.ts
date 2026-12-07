@@ -1,5 +1,8 @@
+import { randomBytes } from 'node:crypto';
 import type { AiTransport } from '@aplos/engine';
 import { createAiHost, type AiHostDeps } from '../../src/host/ai/index';
+import type { KeySeal } from '../../src/host/ai/keys';
+import { createCipher } from '../../src/main/keyring';
 
 /**
  * Shared stubbing for the eng-ai transport tests. `stubFetch` records every call and answers through a
@@ -48,3 +51,6 @@ export function testHost(
 ): AiTransport {
   return createAiHost({ fetch: stub, env: env as NodeJS.ProcessEnv, ...extra });
 }
+
+/** The account keyring's cipher over a made-up data key, as main hands the utility process once the keychain opens. */
+export const testSeal = (): KeySeal => createCipher(randomBytes(32));
