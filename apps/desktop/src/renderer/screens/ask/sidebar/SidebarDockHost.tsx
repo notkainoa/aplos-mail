@@ -2,7 +2,7 @@
  * The sidebar agent in the shell's dock slot (S7c): the controller on the engine bridge (`bridge.ts`), Aplos's agent
  * on the model Settings → AI picks for Ask, Today on its tab and the dock width shared with `askStore`.
  */
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { api, useSettings } from '../../../data';
 import { navigate } from '../../../shell';
 import { FALLBACK_SUGGESTIONS } from '../ask.model';
@@ -22,10 +22,35 @@ export interface SidebarDockHostProps {
   onClose: () => void;
 }
 
+/**
+ * Whether Ask's model is ready (`Ai/status`), asked again when settings change and when the window comes back, as
+ * after adding a key in Settings → AI. Undefined until it answers, so a pending status never hides a chat.
+ */
+function useAskReady(settings: unknown): boolean | undefined {
+  const [ready, setReady] = useState<boolean>();
+  useEffect(() => {
+    let live = true;
+    const load = () =>
+      void api.ai
+        .status()
+        .then(status => {
+          if (live) setReady(status.features.some(f => f.feature === 'ask' && f.ready));
+        })
+        .catch(() => undefined);
+    load();
+    window.addEventListener('focus', load);
+    return () => {
+      live = false;
+      window.removeEventListener('focus', load);
+    };
+  }, [settings]);
+  return ready;
+}
+
 export function SidebarDockHost({ client, tab, onTab, onClose }: SidebarDockHostProps) {
   const settings = useSettings();
   const dock = useDock();
-  const power = powerOf(settings);
+  const power = powerOf(settings, useAskReady(settings));
   const key = power ? JSON.stringify(power) : '';
   const agent = useMemo(
     () =>

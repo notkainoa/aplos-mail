@@ -69,6 +69,15 @@ test("the dock's agent comes from settings: your pick, or Aplos's on the Ask mod
   assert.equal(powerOf(undefined), null);
 });
 
+test("with no AI key Aplos's agent is not offered as ready, so the sidebar shows the setup line", () => {
+  const settings = { ai: { features: { ask: { provider: 'groq', model: 'm' } } } } as never;
+  assert.equal(powerOf(settings, false), null);
+  assert.deepEqual(powerOf(settings, true), { kind: 'aplos', provider: 'groq', model: 'm' });
+  assert.deepEqual(powerOf(settings), { kind: 'aplos', provider: 'groq', model: 'm' });
+  const codex = { ai: { ...(settings as { ai: object }).ai, agent: 'codex' } } as never;
+  assert.deepEqual(powerOf(codex, false), { kind: 'codex' });
+});
+
 test('a settings card says what the block really does, above Apply, whatever its title says', () => {
   const words = text(renderToStaticMarkup(states.confirm!.render()));
   assert.match(words, /Add section Soccer .*shows mail from coach@league\.example.* Apply/);
