@@ -50,6 +50,15 @@ export const blocks = area('blocks', {
     input: z.object({ ref: BlockRef }),
     output: BlockWrite,
   },
+  'Blocks/save': {
+    summary:
+      "Saves one whole block file as yours: a new one, or your copy of ours, keeping what it replaced in history for Undo. The first run's kinds review writes its answers here.",
+    kind: 'command',
+    scope: 'admin',
+    audit: true,
+    input: z.object({ ref: BlockRef, text: text(64 * 1024) }),
+    output: BlockWrite,
+  },
   'Blocks/restore': {
     summary: 'Copies an earlier version back over the file, keeping the current one in history.',
     kind: 'command',
@@ -63,16 +72,7 @@ export const blocks = area('blocks', {
       "Runs the block loader's schema check and plain-words preview on a block file without writing it.",
     kind: 'query',
     scope: 'read',
-    input: z.object({ ref: BlockRef, text: text(100_000) }),
+    input: z.object({ ref: BlockRef, text: text(64 * 1024) }),
     output: BlockPreviewResult,
-  },
-  'Blocks/add': {
-    summary:
-      'Validates a block file through the loader and writes it to your blocks folder, keeping history for Undo.',
-    kind: 'command',
-    scope: 'admin',
-    audit: true,
-    input: z.object({ ref: BlockRef, text: text(100_000) }),
-    output: BlockWrite,
   },
 });

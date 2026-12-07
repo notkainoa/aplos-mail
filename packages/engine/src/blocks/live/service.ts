@@ -50,13 +50,13 @@ export interface BlocksService {
   history(ref: BlockRef): Promise<BlockVersion[]>;
   reset(ref: BlockRef): Promise<BlockWrite>;
   restore(ref: BlockRef, versionId: string): Promise<BlockWrite>;
+  /** One whole file as yours, checked first; `kept` undoes it. */
+  save(ref: BlockRef, text: string): Promise<BlockWrite>;
   /** Undefined when you have no copy of one of ours by that name. */
   compare(ref: BlockRef): Promise<BlockComparison | undefined>;
   keepMine(ref: BlockRef): Promise<BlockWrite>;
   /** Validates a block file through the loader's schema check and returns its plain-words preview without writing. */
   preview(ref: BlockRef, text: string): BlockPreviewResult;
-  /** Validates a block file through the loader's schema check and writes it with history for Undo. */
-  add(ref: BlockRef, text: string): Promise<BlockWrite>;
   close(): Promise<void>;
 }
 
@@ -159,6 +159,11 @@ export async function openBlocksService(options: BlocksServiceOptions): Promise<
       if (!entries.some(entry => entry.id === versionId)) return { ok: false, reason: GONE };
       return written(() => loader.undo(versionId));
     },
+    async save(ref, text) {
+      const check = checkBlockContent(ref.kind, text, commands);
+      if (!check.ok) return { ok: false, reason: `Not saved: ${check.reason}` };
+      return written(() => loader.save(ref, text));
+    },
     async compare(ref) {
       const path = (() => {
         try {
@@ -177,11 +182,6 @@ export async function openBlocksService(options: BlocksServiceOptions): Promise<
         return undefined;
       }),
     preview: (ref, text) => previewOf(ref, text, commands),
-    async add(ref, text) {
-      const check = checkBlockContent(ref.kind, text, commands);
-      if (!check.ok) return { ok: false, reason: check.reason };
-      return written(() => loader.save(ref, text));
-    },
     async close() {
       await loader.close();
       await queue;

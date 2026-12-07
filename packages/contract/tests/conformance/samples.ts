@@ -201,18 +201,18 @@ export const samples: Samples = {
     args: () => ({ ref: { kind: 'section', name: 'needsYou' } }),
     allow: ['unavailable'],
   },
+  'Blocks/save': {
+    args: () => ({
+      ref: { kind: 'treatment', name: 'shipping' },
+      text: '{ "match": { "kind": "shipping" }, "shape": "line" }\n',
+    }),
+    allow: ['unavailable'],
+  },
   'Blocks/restore': {
     args: () => ({ ref: { kind: 'section', name: 'needsYou' }, versionId: 'none' }),
     allow: ['unavailable'],
   },
   'Blocks/preview': {
-    args: () => ({
-      ref: { kind: 'section', name: 'Soccer' },
-      text: '{"title":"Soccer","match":{"sender":"coach@club.example"}}',
-    }),
-    allow: ['unavailable'],
-  },
-  'Blocks/add': {
     args: () => ({
       ref: { kind: 'section', name: 'Soccer' },
       text: '{"title":"Soccer","match":{"sender":"coach@club.example"}}',

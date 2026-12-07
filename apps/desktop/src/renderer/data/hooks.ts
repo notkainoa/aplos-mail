@@ -5,6 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { createBlocksSource } from './blocks-source';
+import { createKindsCalls } from './kinds-source';
 import type {
   AccountId,
   Event,
@@ -295,6 +296,18 @@ export function createHooks(layer: DataLayer): DataRuntime {
     return store.subscribe(notify);
   }
 
+  /** `state` frames that name `Record`; a listener's throw stays with it, as in subscribeOperation. */
+  function subscribeRecords(listener: () => void): () => void {
+    return layer.client.subscribe(frame => {
+      if (frame.frame !== 'state' || !('Record' in frame.types)) return;
+      try {
+        listener();
+      } catch {
+        /* the listener owns its errors */
+      }
+    });
+  }
+
   function useHold(scope: string) {
     const gate = layer.hold(scope);
     const version = () => gate.version;
@@ -400,6 +413,7 @@ export function createHooks(layer: DataLayer): DataRuntime {
   return {
     useOperation,
     subscribeOperation,
+    subscribeRecords,
     useView: useView as DataRuntime['useView'],
     useHome,
     useRow: useRow as DataRuntime['useRow'],
@@ -419,6 +433,7 @@ export function createHooks(layer: DataLayer): DataRuntime {
     useConsent: () => useSingleton('consent', readConsent),
     blocks: createBlocksSource(layer.client),
     client: layer.client,
+    kinds: createKindsCalls(layer.client),
     useFrames: useFrames as DataRuntime['useFrames'],
     useNow,
     getNow: () => layer.clock.now(),

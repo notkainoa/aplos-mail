@@ -23,6 +23,7 @@
 
 import type { BlocksSource } from '../screens/settings/blocks/source';
 import type { DataClient } from './client';
+import type { KindsCalls } from './kinds-source';
 import type {
   Account,
   AccountId,
@@ -114,6 +115,7 @@ export class DataLayerNotConnectedError extends NotImplementedError {
 export interface DataRuntime {
   readonly useOperation: typeof useOperation;
   readonly subscribeOperation: typeof subscribeOperation;
+  readonly subscribeRecords: typeof subscribeRecords;
   readonly useView: typeof useView;
   readonly useHome: typeof useHome;
   readonly useRow: typeof useRow;
@@ -142,6 +144,8 @@ export interface DataRuntime {
   readonly blocks?: BlocksSource;
   /** The connected engine client for live screens and sheets (`Record/*`, `Blocks/*`). */
   readonly client?: DataClient;
+  /** The first run's kinds review over the engine (`./kinds-source.ts`). */
+  readonly kinds?: KindsCalls;
 }
 
 let runtime: DataRuntime | null = null;
@@ -156,6 +160,10 @@ export function dataClient(): DataClient | undefined {
   return runtime?.client;
 }
 
+/** The kinds review's engine calls; undefined until a data layer is connected. */
+export function kindsCalls(): KindsCalls | undefined {
+  return runtime?.kinds;
+}
 /** Installs the data runtime (`connectDataLayer()` does this), or removes it with null. */
 export function installDataRuntime(next: DataRuntime | null): void {
   runtime = next;
@@ -283,6 +291,14 @@ export function subscribeOperation(
   listener: (view: OperationView | undefined) => void,
 ): () => void {
   return connected('subscribeOperation').subscribeOperation(opId, listener);
+}
+
+/**
+ * Hear that records changed: a `state` frame names `Record` (it carries no ids, so re-read `api.record.home`). The
+ * listener runs once per frame; the return unsubscribes.
+ */
+export function subscribeRecords(listener: () => void): () => void {
+  return connected('subscribeRecords').subscribeRecords(listener);
 }
 
 // ---------------------------------------------------------------------------
@@ -970,6 +986,13 @@ export const api: DataApi = {
     dismissFollowup: ((...args: unknown[]) =>
       forward('ai', 'dismissFollowup', args)) as DataApi['ai']['dismissFollowup'],
     cancel: ((...args: unknown[]) => forward('ai', 'cancel', args)) as DataApi['ai']['cancel'],
+  },
+  record: {
+    get: ((...args: unknown[]) => forward('record', 'get', args)) as DataApi['record']['get'],
+    home: ((...args: unknown[]) => forward('record', 'home', args)) as DataApi['record']['home'],
+    correct: ((...args: unknown[]) =>
+      forward('record', 'correct', args)) as DataApi['record']['correct'],
+    undo: ((...args: unknown[]) => forward('record', 'undo', args)) as DataApi['record']['undo'],
   },
   unsubscribe: {
     run: ((...args: unknown[]) =>

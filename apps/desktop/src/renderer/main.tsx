@@ -197,12 +197,14 @@ async function bootOnboarding(): Promise<void> {
     const { connectStandInDataLayer } = await import('./data/standin-layer');
     connectStandInDataLayer({ scenario: scenario ?? 'empty' });
   }
+  const kindsPorts = ports.dataKindsPorts();
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <OnboardingApp
         mode={onboardingMode(window.location.search)}
         ports={ports.dataWindowPorts}
         connectPorts={ports.dataConnectPorts}
+        {...(kindsPorts ? { kindsPorts } : {})}
       />
     </StrictMode>,
   );

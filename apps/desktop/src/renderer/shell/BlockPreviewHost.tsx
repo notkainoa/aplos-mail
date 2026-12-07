@@ -14,7 +14,7 @@ export function blockPreviewKey(args: BlockPreviewArgs): string {
 /**
  * Hosts Block preview on open (RETHINK.md Part 3 items 20 and 33) inside a Dialog sheet:
  * runs the real loader's schema check through `Blocks/preview`, writes on Add / Keep via
- * `Blocks/add`, and pushes the kept `.history/` version onto the app's Undo stack.
+ * `Blocks/save`, and pushes the kept `.history/` version onto the app's Undo stack.
  */
 export function BlockPreviewHost({ args }: { readonly args: BlockPreviewArgs }) {
   const client = dataClient();

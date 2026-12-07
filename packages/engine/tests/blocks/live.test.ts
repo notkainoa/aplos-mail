@@ -220,7 +220,7 @@ test('Blocks/compare answers notFound when you have no copy', async t => {
   );
 });
 
-test('Blocks/preview validates without writing, and Blocks/add writes with history and Undo', async t => {
+test('Blocks/preview validates without writing, and Blocks/save writes with history and Undo', async t => {
   const root = await userFolder(t);
   const { call, read } = await engineOver(t, root);
   const ref = { kind: 'section', name: 'Soccer' } as const;
@@ -244,14 +244,7 @@ test('Blocks/preview validates without writing, and Blocks/add writes with histo
   assert.equal(preview.speed, 'immediate');
   assert.equal(existsSync(join(root, 'sections/Soccer.json')), false);
 
-  const rejected = await call<{ ok: false; reason: string }>('Blocks/add', {
-    ref,
-    text: '{ not json',
-  });
-  assert.equal(rejected.ok, false);
-  assert.equal(existsSync(join(root, 'sections/Soccer.json')), false);
-
-  const added = await call<{ ok: true; kept?: string }>('Blocks/add', { ref, text: SOCCER });
+  const added = await call<{ ok: true; kept?: string }>('Blocks/save', { ref, text: SOCCER });
   assert.equal(added.ok, true);
   assert.ok(added.kept);
   assert.equal(existsSync(join(root, 'sections/Soccer.json')), true);
@@ -264,4 +257,47 @@ test('Blocks/preview validates without writing, and Blocks/add writes with histo
   assert.equal(undone.ok, true);
   assert.equal(existsSync(join(root, 'sections/Soccer.json')), false);
   assert.equal(named(await read(), 'Soccer'), undefined);
+});
+
+test('Blocks/save writes your copy of ours or a new block, and its kept version undoes it', async t => {
+  const root = await userFolder(t);
+  const { call, read } = await engineOver(t, root);
+  await read();
+  const shipping = { kind: 'treatment', name: 'shipping' };
+  const line = '{ "match": { "kind": "shipping" }, "shape": "line" }\n';
+  const saved = await call<{ ok: boolean; kept?: string }>('Blocks/save', {
+    ref: shipping,
+    text: line,
+  });
+  assert.equal(saved.ok, true);
+  assert.equal(await readFile(join(root, 'treatments/shipping.json'), 'utf8'), line);
+  assert.equal(named(await read(), 'shipping')?.origin, 'edited');
+  const promos = { kind: 'section', name: 'promos' };
+  const section = '{ "title": "Promos", "match": { "kind": "promo" } }\n';
+  const added = await call<{ ok: boolean; kept?: string }>('Blocks/save', {
+    ref: promos,
+    text: section,
+  });
+  assert.equal(added.ok, true);
+  assert.equal(named(await read(), 'promos')?.origin, 'yours');
+  assert.ok(saved.kept, 'the save can be undone');
+  const undone = await call<{ ok: boolean }>('Blocks/restore', {
+    ref: shipping,
+    versionId: saved.kept,
+  });
+  assert.equal(undone.ok, true);
+  assert.equal(named(await read(), 'shipping')?.origin, 'ours');
+});
+
+test('Blocks/save refuses a file that is not a block, with a plain reason, and writes nothing', async t => {
+  const root = await userFolder(t);
+  const { call } = await engineOver(t, root);
+  const ref = { kind: 'treatment', name: 'shipping' };
+  const refused = await call<{ ok: boolean; reason?: string }>('Blocks/save', {
+    ref,
+    text: '{ "shape": 3 }',
+  });
+  assert.equal(refused.ok, false);
+  assert.match(refused.reason ?? '', /^Not saved: /);
+  assert.equal(existsSync(join(root, 'treatments/shipping.json')), false);
 });

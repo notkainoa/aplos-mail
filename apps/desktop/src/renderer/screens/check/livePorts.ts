@@ -26,7 +26,7 @@ type EngineMethods =
   | 'Record/correct'
   | 'Record/undo'
   | 'Blocks/preview'
-  | 'Blocks/add'
+  | 'Blocks/save'
   | 'Blocks/restore';
 
 /** Narrow contract client surface used by the live Check and Block preview ports. */
@@ -206,7 +206,7 @@ function defaultFileName(ref: BlockRef): string {
 
 /**
  * Live `BlockPreviewPort` backed by `Blocks/preview` (real loader schema check + `previewBlock`),
- * `Blocks/add` (validated write via `loader.save` with `.history/`), and `Blocks/restore` (Undo).
+ * `Blocks/save` (validated write via `loader.save` with `.history/`), and `Blocks/restore` (Undo).
  */
 export function createLiveBlockPreviewPort(
   client: LiveCheckEngineClient,
@@ -218,7 +218,7 @@ export function createLiveBlockPreviewPort(
 
   async function writeBlock(): Promise<CheckActionResult> {
     try {
-      const result: BlockWrite = await client.call('Blocks/add', {
+      const result: BlockWrite = await client.call('Blocks/save', {
         ref: draft.ref,
         text: draft.text,
       });

@@ -1,9 +1,10 @@
 /**
  * The settings blocks the kinds review writes (RETHINK Part 2, Part 3 items 12 and 16): one treatment file per kind you
  * answered, and the promos answer. `SettingsBlockWriter` is the only door. A write is the agent's `write_block`
- * arguments without the action (packages/engine/src/ai/impl/block-tool/tool.ts): the engine side runs
- * `runBlockTool` with `create`, or `edit` when the file is already there, and a file that already says the same is a
- * success. Until that is wired to this window, tests and preview states use the fake in `fakeBlocks.ts`.
+ * arguments without the action (packages/engine/src/ai/impl/block-tool/tool.ts). In the app `live.ts` saves it
+ * through the engine's block loader, so it shows in Settings → Blocks with its history; tests and preview states use
+ * the fake in `fakeBlocks.ts`. A kind that has one of our default files is written under that name, so keeping our
+ * pick edits ours instead of adding a second treatment for the same mail.
  */
 
 export type Shape = 'line' | 'brief' | 'full' | 'hidden';
@@ -36,9 +37,9 @@ export type SettingsBlockWrite =
       readonly block: SectionBlockJson;
     };
 
-/** The core's answer. A refusal's reason is for logs, never shown. */
+/** The core's answer. `kept` is the history copy the write replaced, for Undo; a refusal's reason is never shown. */
 export type BlockWriteResult =
-  { readonly ok: true } | { readonly ok: false; readonly reason: string };
+  { readonly ok: true; readonly kept?: string } | { readonly ok: false; readonly reason: string };
 
 export interface SettingsBlockWriter {
   write(write: SettingsBlockWrite): Promise<BlockWriteResult>;
@@ -49,17 +50,31 @@ export const PROMO_KIND = 'promo';
 
 const NAME_MAX = 64;
 
-/** A file name the block tool accepts: letters, digits, - and _, starting with a letter or digit. */
-export function blockName(prefix: string, value: string): string {
-  const slug = value
+/** Our default treatment file for each job (packages/engine/src/blocks/defaults/treatments/). */
+const JOB_FILES: Readonly<Record<string, string>> = {
+  ask: 'needsYou',
+  update: 'updates',
+  newPerson: 'newPeople',
+  read: 'newsletters',
+  record: 'records',
+  other: 'everythingElse',
+};
+
+const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+/** A file name the block tool accepts, in our defaults' style: "sign-in codes" is `signInCodes`. */
+export function blockName(value: string): string {
+  const words = value
     .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return `${prefix}-${slug || 'mail'}`.slice(0, NAME_MAX);
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  const name = words.map((word, i) => (i === 0 ? word : capitalize(word))).join('');
+  return (name || 'mail').slice(0, NAME_MAX);
 }
 
 function matchName(match: BlockMatch): string {
-  return 'kind' in match ? blockName('kind', match.kind) : blockName('job', match.job);
+  if ('kind' in match) return blockName(match.kind);
+  return JOB_FILES[match.job] ?? blockName(match.job);
 }
 
 /** The treatment file for one kind you answered. */
