@@ -173,7 +173,8 @@ test('a fact not copied exactly from the email means it is not shortened', async
     const transport = fakeTransport(() => [sure({ facts })]);
     const write = await decide(item({ treatment: brief }), config, deps(transport));
     assert.equal(write?.treatment, 'full');
-    assert.equal(write?.facts, null);
+    assert.equal(write?.facts?.length, 2, 'the exact facts are kept, the changed one is not');
+    assert.ok(write?.facts?.every(f => SHIPPING.includes(f.value)));
     assert.equal(write?.short, null);
   }
 });
@@ -184,7 +185,85 @@ test('a missing named fact means it is not shortened', async () => {
   ]);
   const write = await decide(item({ treatment: brief }), config, deps(transport));
   assert.equal(write?.treatment, 'full');
-  assert.equal(write?.facts, null);
+  assert.deepEqual(write?.facts, [
+    { name: 'arrival date', value: '3 December' },
+    { name: 'carrier', value: 'Pelican Post' },
+  ]);
+});
+
+test('a fact cut short of its whole code is not copied, and a bad short version still keeps the exact facts', async () => {
+  const cut = fakeTransport(() => [
+    sure({ facts: { ...(sure().facts as object), 'tracking number': 'PP-48213' } }),
+  ]);
+  const write = await decide(item({ treatment: brief }), config, deps(cut));
+  assert.equal(write?.treatment, 'full');
+  assert.deepEqual(
+    write?.facts?.map(f => f.name),
+    ['arrival date', 'carrier'],
+  );
+  const badShort = fakeTransport(() => [sure({ short: 'Arrives 4 December with Pelican Post.' })]);
+  const kept = await decide(item({ treatment: brief }), config, deps(badShort));
+  assert.equal(kept?.treatment, 'full');
+  assert.equal(kept?.short, null);
+  assert.equal(kept?.facts?.length, 3);
+});
+
+test('a fact named like an object property the model left out is just missing', async () => {
+  const transport = fakeTransport(() => [sure()]);
+  const odd = { shape: 'brief' as const, facts: ['constructor', 'carrier'], required: ['carrier'] };
+  const write = await decide(item({ treatment: odd }), config, deps(transport));
+  assert.equal(write?.treatment, 'brief');
+  assert.deepEqual(write?.facts, [{ name: 'carrier', value: 'Pelican Post' }]);
+});
+
+test('a brief shows with an optional fact missing, but never without a required one, and is never hidden', async () => {
+  const partial = sure({ facts: { 'arrival date': '3 December', carrier: 'Pelican Post' } });
+  const transport = fakeTransport(() => [partial]);
+  const optional = { ...brief, required: ['arrival date', 'carrier'] };
+  const shown = await decide(item({ treatment: optional }), config, deps(transport));
+  assert.equal(shown?.treatment, 'brief');
+  assert.equal(shown?.facts?.length, 2);
+  const needed = { ...brief, required: ['tracking number'] };
+  const full = await decide(item({ treatment: needed }), config, deps(transport));
+  assert.equal(full?.treatment, 'full');
+  assert.equal(full?.facts?.length, 2);
+});
+
+test('with blocks, the job, kind and topics the model gives place the conversation after the call', async () => {
+  const seen: unknown[] = [];
+  const transport = fakeTransport(() => [
+    sure({ kind: 'shipping', topics: [{ topic: 'parcels', sure: true }] }),
+  ]);
+  const blocks: Partial<DeciderItem> = {
+    treatment: brief,
+    topics: [{ name: 'parcels', topic: 'parcels' }],
+    kinds: ['bills', 'shipping'],
+    place: decided => {
+      seen.push(decided);
+      return { section: 'deliveries', treatment: { shape: 'brief', facts: ['carrier'] } };
+    },
+  };
+  const write = await decide(item(blocks), config, deps(transport));
+  assert.match(userText(transport.calls[0]), /Listed kinds: bills; shipping/);
+  assert.deepEqual(seen, [
+    { job: 'update', mailKind: 'shipping', topics: [{ topic: 'parcels', sure: true }] },
+  ]);
+  assert.equal(write?.section, 'deliveries');
+  assert.equal(write?.treatment, 'brief');
+  assert.deepEqual(write?.facts, [{ name: 'carrier', value: 'Pelican Post' }]);
+});
+
+test('with blocks, no matching treatment is full, and an unsure answer stays on the visible side', async () => {
+  const none = { place: () => ({ section: 'updates', treatment: null }) };
+  const transport = fakeTransport(() => [sure()]);
+  assert.equal((await decide(item(none), config, deps(transport)))?.treatment, 'full');
+  const unsure = fakeTransport(() => [sure({ job: 'other', sure: false, confidence: 0.3 })]);
+  const hide = {
+    place: () => ({ section: 'everythingElse', treatment: { shape: 'hidden' as const } }),
+  };
+  const write = await decide(item(hide), config, deps(unsure));
+  assert.equal(write?.treatment, 'full');
+  assert.notEqual(write?.section, 'everythingElse');
 });
 
 test('a number in the short version that the email does not have means it is not shortened', async () => {
