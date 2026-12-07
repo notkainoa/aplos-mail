@@ -36,6 +36,15 @@ export function chordFor(keys: PanelKeys, command: string): string | null {
 }
 
 /** A keydown as a keys-file chord ("alt+ArrowDown"), or null for lone modifiers and IME composition. */
+const ACTIVATES = 'button, a[href], input, select, textarea, [contenteditable]';
+
+/** Space and Return on a focused control are the control's own: they press it, not the mail suggestion. */
+export function leftToControl(chord: string, target: EventTarget | null): boolean {
+  if (chord !== 'Space' && chord !== 'Enter') return false;
+  const element = target as { closest?: (selector: string) => unknown } | null;
+  return typeof element?.closest === 'function' && element.closest(ACTIVATES) !== null;
+}
+
 export function chordTextOf(event: KeyInput): string | null {
   const chord = chordFromEvent(event);
   return chord ? chordId(chord) : null;

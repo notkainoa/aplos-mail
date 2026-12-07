@@ -11,7 +11,7 @@ import { createPaperKit, themeTokensFrom } from '../../../ui/kit/panel';
 import { KitContext } from './KitPart';
 import { onPanelPort } from './panelPort';
 import { ReaderPanel } from './ReaderPanel';
-import { chordTextOf } from './readerKeys';
+import { chordTextOf, leftToControl } from './readerKeys';
 import { connectReaderPanel, type ReaderPanelClient } from './readerPanelClient';
 import type { ReaderState } from './readerPanelModel';
 
@@ -19,7 +19,8 @@ function listenForKeys(client: ReaderPanelClient) {
   document.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.isComposing) return;
     const chord = chordTextOf(event);
-    if (chord && client.press(chord)) event.preventDefault();
+    if (!chord || leftToControl(chord, event.target)) return;
+    if (client.press(chord)) event.preventDefault();
   });
 }
 
