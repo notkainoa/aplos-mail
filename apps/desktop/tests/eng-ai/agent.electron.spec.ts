@@ -338,15 +338,18 @@ test('with no AI key the sidebar says so plainly', async () => {
   try {
     const page = await aplos.app.firstWindow();
     await setUp(page);
-    const input = await openSidebar(page);
+    await ask(page, 'What is new today?');
+    await expect(page.getByText('Add an AI key in Settings → AI.')).toBeVisible();
     await expect(
       page.getByText(
-        'Ask needs an AI provider key to answer questions about your mail and calendar.',
+        "Aplos's agent needs an AI key. Add one in Settings → AI, or pick Claude Code or Codex.",
       ),
     ).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Add an AI key' })).toBeVisible();
     await expect(page.getByText(/Using Aplos with your/)).toHaveCount(0);
-    await expect(input).toHaveAttribute('placeholder', 'Add an AI key above to ask');
+    // The other agents stay one click away.
+    await expect(
+      page.getByRole('radiogroup', { name: 'Agent' }).getByRole('radio', { name: 'Codex' }),
+    ).toBeVisible();
   } finally {
     await aplos.cleanup();
   }
