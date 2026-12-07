@@ -77,6 +77,7 @@ import { AiContainer, type AiPorts } from './steps/Ai';
 import { KeysContainer } from './steps/Keys';
 import { FirstLookContainer } from './firstLook/FirstLook';
 import type { FirstLookPorts } from './firstLook/firstLook.model';
+import type { KindsPorts } from './kinds/useKindsReview';
 import { Welcome } from './steps/Welcome';
 
 /** What the first-sync screen (`onboarding/firstSync/`) gets from the window. */
@@ -113,6 +114,8 @@ export interface OnboardingAppProps {
   readonly aiPorts?: Partial<AiPorts>;
   /** The first look's reads of Home; a fake panel host in tests and previews until the real one lands. */
   readonly firstLookPorts?: FirstLookPorts;
+  /** The kinds review's reads and block writer during the first sync (`kinds/records.ts` in the app). */
+  readonly kindsPorts?: KindsPorts;
 }
 
 /* ---------- Focus (F12) ---------- */
@@ -137,7 +140,11 @@ export function accountRows(accounts: readonly Account[]): AccountRowData[] {
 
 const noop = () => {};
 
-const defaultFirstSync = (slot: FirstSyncSlotProps) => <FirstSyncContainer {...slot} />;
+function defaultFirstSync(kinds: KindsPorts | undefined) {
+  return (slot: FirstSyncSlotProps) => (
+    <FirstSyncContainer {...slot} {...(kinds ? { kinds } : {})} />
+  );
+}
 
 /** The steps that bind their own keys and focus: AI, the first look and the keys. */
 type OwnStepId = 'ai' | 'firstLook' | 'keys';
@@ -450,7 +457,7 @@ export function OnboardingApp(props: OnboardingAppProps) {
     // First sync names its own focus through `bindKeys` (FirstSyncSlotProps).
   });
 
-  const renderFirstSync = props.renderFirstSync ?? defaultFirstSync;
+  const renderFirstSync = props.renderFirstSync ?? defaultFirstSync(props.kindsPorts);
 
   return (
     <div className="onb-window" ref={rootRef}>

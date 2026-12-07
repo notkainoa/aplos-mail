@@ -5,6 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { createBlocksSource } from './blocks-source';
+import { createKindsCalls } from './kinds-source';
 import type {
   AccountId,
   Event,
@@ -418,6 +419,7 @@ export function createHooks(layer: DataLayer): DataRuntime {
     useSettings: () => useSingleton('settings', readSettings),
     useConsent: () => useSingleton('consent', readConsent),
     blocks: createBlocksSource(layer.client),
+    kinds: createKindsCalls(layer.client),
     useFrames: useFrames as DataRuntime['useFrames'],
     useNow,
     getNow: () => layer.clock.now(),
