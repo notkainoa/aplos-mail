@@ -9,6 +9,7 @@ import { DECIDER_SYSTEM, DEFAULT_DECIDER_CONFIG } from '../../src/ai/decider';
 import { localDay } from '../../src/ai/providers';
 import type { RecordWrite } from '../../src/ai/record';
 import { models, queueDecide } from '../../src/ai/impl/decide-queue';
+import { modelCanAnswer } from '../../src/ai/impl/gate';
 import type { BlockFiles } from '../../src/blocks/loader';
 import { runJobs } from '../../src/ai/impl/runner';
 import { ACCOUNT, accountWrite, folderWrites, msg, tempDb } from '../store/helpers';
@@ -279,6 +280,21 @@ test('changing Sorting asks for consent again; choosing its default does not', a
   assert.equal((await w.call('Consent/get', {})).needsReconsent, false);
   await sortWith(w, { provider: 'openai', model: 'gpt-5-mini' });
   assert.equal((await w.call('Consent/get', {})).needsReconsent, true);
+});
+
+test("topics wait for a sorter only when Sorting can answer, whatever Summaries' key", async () => {
+  const fake = fakeTransport({ keyed: provider => provider === 'openai' });
+  const w = await world(fake.transport);
+  const cur = (await w.call('Settings/get', {})).ai.features;
+  await w.call('Settings/set', {
+    opId: 'summaries-openai',
+    patch: { ai: { features: { ...cur, summaries: { provider: 'openai', model: 'gpt-5-mini' } } } },
+  });
+  await consentNow(w);
+  assert.equal(modelCanAnswer(w.services), false);
+  await sortWith(w, { provider: 'openai', model: 'gpt-5-mini' });
+  await consentNow(w);
+  assert.equal(modelCanAnswer(w.services), true);
 });
 
 test('a spent daily cap stops the queue and leaves the facts record', async () => {

@@ -116,9 +116,9 @@ export const keyed = (services: EngineServices, model: ModelRef) =>
   Boolean(providerRow(model.provider)?.keyOptional) ||
   services.ai.transport().keySource(model.provider as never) !== 'none';
 
-/** Background AI that can answer now: on, consented, a provider that may see the mail, with a key. */
+/** Sorting can answer now: on, consented, a provider that may see the mail, with a key. */
 export function modelCanAnswer(services: EngineServices) {
-  const gate = backgroundGate(services, 'summaries');
+  const gate = backgroundGate(services, 'sorting');
   return gate.ok && keyed(services, gate.model);
 }
 
