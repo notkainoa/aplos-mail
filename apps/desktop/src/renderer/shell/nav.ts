@@ -93,6 +93,7 @@ export function placeScreen(id: PlaceId): Screen {
 /** The place a screen belongs to, or null when no row stands for it (a placeholder another lane opened). */
 export function screenPlace(screen: Screen): PlaceId | null {
   if (typeof screen === 'string') return screen;
+  if (screen.panel) return null;
   const found = (Object.keys(LABEL_SCREENS) as PlaceId[]).find(
     id => LABEL_SCREENS[id] === screen.label,
   );
@@ -104,8 +105,9 @@ export function screenPlace(screen: Screen): PlaceId | null {
  * still says where you are; the walk through Home's one-by-one view counts as Home. Null when nothing recorded where from.
  */
 export function originPlace(screen: Screen, from: Screen | null): PlaceId | null {
-  if (typeof screen === 'string' || screen.label !== 'thread' || from === null) return null;
-  if (typeof from !== 'string' && from.label === 'one by one') return 'home';
+  if (typeof screen === 'string' || screen.panel || screen.label !== 'thread' || from === null)
+    return null;
+  if (typeof from !== 'string' && !from.panel && from.label === 'one by one') return 'home';
   return screenPlace(from);
 }
 

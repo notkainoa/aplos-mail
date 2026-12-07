@@ -2,7 +2,8 @@
  * Lane `eng-blocks`' module (seam 1): Settings blocks in the running engine (RETHINK.md Part 3 items 15 to 28). The
  * host hands it your block folder; the loader, its checks and our bundled defaults load on first use (`live/`), so the
  * core holds only this. Every compiled change goes to the record's `blocksChanged` hook and every change on disk
- * reaches Settings as a `Blocks/changed` frame.
+ * reaches Settings as a `Blocks/changed` frame. The sidebar agent's block tool and the decider read the running loader
+ * through `services.blocks` themselves.
  */
 import type { CommitExtension } from '../store/port';
 import type { EngineServices, LaneModule } from '../runtime/services';
@@ -57,7 +58,6 @@ async function openService(services: EngineServices, folders: BlockFolders) {
       services.blocksChanged?.onBlocksChanged(compiled).catch(() => undefined);
     },
   });
-  // TODO(S7c): useBlockTool(services, { loader: service.loader, user: folders.user }) once eng-ai's seam lands.
   return service;
 }
 

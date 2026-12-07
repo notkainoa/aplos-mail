@@ -48,9 +48,9 @@ export function attachPanelInstalls(deps: PanelInstallDeps): () => void {
     await deps.store.revoke(String(name));
     return changed();
   });
-  deps.ipcMain.handle(PANEL_RESTORE_CHANNEL, async (event, name: unknown) => {
+  deps.ipcMain.handle(PANEL_RESTORE_CHANNEL, async (event, name: unknown, grant: unknown) => {
     guard(event);
-    await deps.store.restore(String(name));
+    await deps.store.restore(String(name), grant);
     return changed();
   });
   return deps.store.watch(() => void changed().catch(() => undefined));

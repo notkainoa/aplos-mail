@@ -1,5 +1,5 @@
 import * as z from 'zod/mini';
-import { choice, Count, EpochMs, line, text } from './common';
+import { choice, Count, EpochMs, line, messages, text } from './common';
 
 /**
  * Settings blocks as Settings → Blocks reads them (RETHINK.md Part 3 items 15 to 22 and 28): the engine's block loader
@@ -30,9 +30,23 @@ export const BrokenBlock = z.object({
   versions: Count,
 });
 
+/** A theme's colours by token name (`--accent`: `#1f5f8b`); a token left out keeps Paper's. Open, so a newer engine can add tokens. */
+export const ThemeColours = z.record(
+  line(64).check(z.regex(/^--[a-z0-9-]+$/, messages.text)),
+  line(9).check(z.regex(/^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/, messages.text)),
+);
+
+/** The theme block the core and panels draw with (item 18): your own when one loads, otherwise absent for Paper. */
+export const ActiveTheme = z.object({
+  name: BlockName,
+  light: ThemeColours,
+  night: ThemeColours,
+});
+
 export const BlocksSnapshot = z.object({
   blocks: z.array(BlockEntry),
   broken: z.array(BrokenBlock),
+  theme: z.optional(ActiveTheme),
 });
 
 export const BlockVersion = z.object({
@@ -64,6 +78,7 @@ export const BlockPreviewResult = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(false), reason: Reason }),
 ]);
 
+export type ActiveTheme = z.infer<typeof ActiveTheme>;
 export type BlockRef = z.infer<typeof BlockRef>;
 export type BlockComparison = z.infer<typeof BlockComparison>;
 export type BlockPreviewSpeed = z.infer<typeof BlockPreviewSpeed>;

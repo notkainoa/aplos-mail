@@ -43,7 +43,7 @@ const requestStore = createStore<ComposeRequest | null>(null);
 let seq = 0;
 
 function onComposeScreen(screen: Screen = getScreen()): boolean {
-  return typeof screen !== 'string' && screen.label === COMPOSE_SCREEN.label;
+  return typeof screen !== 'string' && !screen.panel && screen.label === COMPOSE_SCREEN.label;
 }
 
 // Cleared on leave: any other screen showing means the page has gone.

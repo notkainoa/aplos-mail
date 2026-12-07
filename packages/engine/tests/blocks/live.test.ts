@@ -66,6 +66,7 @@ test('Blocks/read lists our defaults, read-only, when your folder is empty', asy
   assert.equal(named(snapshot, 'needsYou')?.origin, 'ours');
   assert.ok(named(snapshot, 'needsYou')?.summary);
   assert.deepEqual(snapshot.broken, []);
+  assert.equal(snapshot.theme, undefined, 'Paper, ours, runs: no theme colours cross');
   await assert.rejects(bundledDefaults().write('sections/x.json', '{}'), /readOnly/);
 });
 
@@ -143,6 +144,41 @@ test('broken files show their reasons and what runs instead, and Home keeps the 
   assert.match(broken.get('My Soccer')?.reason ?? '', /\S/);
   assert.equal(named(snapshot, 'needsYou')?.origin, 'ours');
   assert.equal(named(snapshot, 'Soccer'), undefined);
+});
+
+const THEME = {
+  light: { '--accent': '#1f5f8b', '--selection': '#1f5f8b2e' },
+  night: { '--accent': '#7fb6dd' },
+};
+
+test("Blocks/read carries your theme block's colours", async t => {
+  const root = await userFolder(t);
+  await put(root, 'themes/harbor.json', JSON.stringify(THEME));
+  const { read } = await engineOver(t, root);
+  assert.deepEqual((await read()).theme, { name: 'harbor', ...THEME });
+});
+
+test('a theme that fails the contrast check is not the active theme; its reason is in broken', async t => {
+  const root = await userFolder(t);
+  await put(
+    root,
+    'themes/low-ink.json',
+    JSON.stringify({ light: { '--keycap-ink': '#7a7a7a' }, night: {} }),
+  );
+  const { read } = await engineOver(t, root);
+  const snapshot = await read();
+  assert.equal(snapshot.theme, undefined);
+  const broken = snapshot.broken.find(b => b.name === 'low-ink');
+  assert.equal(broken?.kind, 'theme');
+  assert.match(broken?.reason ?? '', /contrast/);
+});
+
+test('with several themes of your own the first by name is the active one', async t => {
+  const root = await userFolder(t);
+  await put(root, 'themes/zinc.json', JSON.stringify({ light: {}, night: {} }));
+  await put(root, 'themes/harbor.json', JSON.stringify(THEME));
+  const { read } = await engineOver(t, root);
+  assert.equal((await read()).theme?.name, 'harbor');
 });
 
 test('without a block folder Blocks/* answer unavailable', async t => {
