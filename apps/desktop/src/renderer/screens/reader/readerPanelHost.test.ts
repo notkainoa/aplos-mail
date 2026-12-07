@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseChord } from '../../commands/keys';
-import { keyInitOf, panelKeysOf, refusalOf, runTriage } from './ReaderPanelHost';
+import { correctionLine, keyInitOf, panelKeysOf, refusalOf, runTriage } from './ReaderPanelHost';
 import type { ReaderActions } from './readerActions';
 
 const CONVERSATION = 'c-ada@example.test';
@@ -69,4 +69,12 @@ test('a key the panel hands back replays as the keydown the shell reads', () => 
   );
   assert.equal(keyInitOf('Space').key, ' ');
   assert.equal(keyInitOf('alt+ArrowUp').altKey, true);
+});
+
+test('a correction’s toast says where it went, else how it’s shown now', () => {
+  const at = { op: 'correct', conversationId: CONVERSATION } as const;
+  assert.equal(correctionLine({ ...at, section: 'updates' }), 'Moved to Updates');
+  assert.equal(correctionLine({ ...at, section: 'soccer' }), 'Moved to soccer');
+  assert.equal(correctionLine({ ...at, treatment: 'line' }), 'Shown as a line');
+  assert.equal(correctionLine({ ...at, treatment: 'hidden' }), 'Hidden');
 });

@@ -2,22 +2,28 @@
  * The reader panel in the running app (RETHINK Part 3 item 30): the bundled panel at `aplos-panel://reader/` sits in
  * its sandboxed frame above the letter, which stays in the core's safe mail frame. Its Done, Later and Trash run the
  * reader's own optimistic actions (one toast, Undo, a plain refusal), so the panel only hears confirmed or refused and
- * shows Retry. Reply and the rest come back as keys and run through the shell's key layer.
+ * shows Retry. The record is the engine's (`api.record`): a correction says so on the core's toast, with Undo, and
+ * a `Record` change re-reads the one on show. Reply and the rest come back as keys and run through the shell's key layer.
  */
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import type { PanelKeys } from '@aplos/contract/panels/protocol';
 import { chordId } from '../../commands/keys';
 import type { Registry } from '../../commands/registry';
-import { api, useRow, type ThreadAction, type ThreadRow } from '../../data';
-import { useShellRegistry } from '../../shell';
-import { createApiCore, type ApiCore, type Triage } from '../../shell/panels/api-core';
+import { api, subscribeRecords, type ThreadAction } from '../../data';
+import { dismissToast, pushToast, useShellRegistry } from '../../shell';
+import {
+  createApiCore,
+  type ApiCore,
+  type Correction,
+  type Triage,
+} from '../../shell/panels/api-core';
+import { apiRecordPort, type Corrected } from '../../shell/panels/api-records';
 import { grantFor } from '../../shell/panels/grant';
 import { PanelFrame } from '../../shell/panels/PanelFrame';
 import { liveTheme } from '../../shell/panels/theme';
-import { threadRecord, threadRecordPort } from '../../shell/panels/thread-records';
 import { failurePhrase } from '../home/homeRows';
-import type { MovableLane } from '../home/homeModel';
 import { READER_PANEL_MANIFEST } from './panel/manifest';
+import { SECTION_NAMES } from './panel/readerPanelModel';
 import type { ReaderActions } from './readerActions';
 
 const READER_GRANT = grantFor(READER_PANEL_MANIFEST);
@@ -92,6 +98,38 @@ export function keyInitOf(chord: string): KeyboardEventInit {
   };
 }
 
+const SHOWN_AS: Readonly<Record<string, string>> = {
+  line: 'Shown as a line',
+  brief: 'Shown as a brief',
+  full: 'Shown in full',
+  hidden: 'Hidden',
+};
+
+/** A correction's toast line: where it went, else how it's shown now. */
+export function correctionLine(correction: Correction): string {
+  if (correction.section)
+    return `Moved to ${SECTION_NAMES[correction.section] ?? correction.section}`;
+  return SHOWN_AS[correction.treatment ?? ''] ?? 'Changed';
+}
+
+/** One toast per correction, keyed by its opId; its Undo puts back the record the correction replaced. */
+export function toastCorrection(correction: Correction, result: Corrected): void {
+  const id = result.receipt.opId;
+  const undo = result.undo;
+  pushToast({
+    id,
+    kind: 'info',
+    message: correctionLine(correction),
+    undoable: undo !== null,
+    actions: undo ? [{ id: 'undo', label: 'Undo' }] : [],
+    onAction: actionId => {
+      if (actionId !== 'undo' || !undo) return;
+      dismissToast(id);
+      void api.record.undo({ undo }).catch(() => undefined);
+    },
+  });
+}
+
 function letterOf(root: HTMLElement | null, threadId: string): HTMLElement | null {
   return (
     root?.querySelector<HTMLElement>(
@@ -102,18 +140,13 @@ function letterOf(root: HTMLElement | null, threadId: string): HTMLElement | nul
 
 /** What the core reads at call time: J / K changes the thread under one core, so one frame serves the reading. */
 interface Current extends ReaderPanelHostProps {
-  readonly row: ThreadRow | undefined;
   readonly registry: Pick<Registry, 'bindingsFor'>;
 }
 
 function readerCore(current: { readonly current: Current }): ApiCore {
   const now = () => current.current;
   return createApiCore({
-    records: threadRecordPort({
-      row: id => (id === now().threadId ? now().row : undefined),
-      why: id => api.thread.why({ threadId: id }),
-      lane: (_id, lane) => now().actions.lane(lane as MovableLane) ?? null,
-    }),
+    records: apiRecordPort({ calls: api.record, corrected: toastCorrection }),
     act: action =>
       'conversationId' in action && action.conversationId === now().threadId
         ? runTriage(now().actions, now().threadId, action)
@@ -128,15 +161,21 @@ function readerCore(current: { readonly current: Current }): ApiCore {
 }
 
 export function ReaderPanelHost(props: ReaderPanelHostProps) {
-  const row = useRow('Thread', props.threadId);
   const { registry } = useShellRegistry();
-  const latest = useRef<Current>({ ...props, row, registry });
-  latest.current = { ...props, row, registry };
+  const latest = useRef<Current>({ ...props, registry });
+  latest.current = { ...props, registry };
   const core = useMemo(() => readerCore(latest), []);
-  // A row that changed under the panel (moved lane, read elsewhere) reaches it as a record change.
-  useEffect(() => {
-    if (row) core.emit([{ change: 'moved', record: threadRecord(row) }]);
-  }, [core, row]);
+  // A record that changed under the panel (a correction, a new decision) reaches it as a record change.
+  useEffect(
+    () =>
+      subscribeRecords(() => {
+        const id = latest.current.threadId;
+        void core.record(id).then(record => {
+          if (record && id === latest.current.threadId) core.emit([{ change: 'moved', record }]);
+        });
+      }),
+    [core],
+  );
   if (!READER_GRANT) return null;
   return (
     <div className="aplos-reader__panel">

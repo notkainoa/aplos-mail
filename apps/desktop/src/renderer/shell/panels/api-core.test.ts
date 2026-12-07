@@ -1,52 +1,74 @@
 /**
- * The running app's panel core, on made-up rows: triage goes through the screen's optimistic action and a refusal
- * comes back as a plain reason, corrections go through the record port, and the stand-in port fills a record from the
- * thread row until `mail.record` lands.
+ * The running app's panel core, on made-up records: triage goes through the screen's optimistic action and a refusal
+ * comes back as a plain reason, and records and corrections go through the engine's `api.record` calls.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { PanelAction } from '@aplos/contract/panels/protocol';
-import type { ThreadRow } from '../../data/contract-shapes';
-import { createApiCore, type ApiCoreDeps, type Triage } from './api-core';
+import type { PanelAction, PanelRecord } from '@aplos/contract/panels/protocol';
+import { createApiCore, type ApiCoreDeps, type Correction, type Triage } from './api-core';
+import { apiRecordPort, type Corrected, type RecordCalls } from './api-records';
 import { FAKE_KEYS, FAKE_THEME } from './fake-core';
-import { laneOfSection, threadRecord, threadRecordPort } from './thread-records';
 
-function row(extra: Partial<ThreadRow> = {}): ThreadRow {
-  return {
-    id: 't1',
-    accountId: 'acc-1',
-    rev: 1,
+const RECORD: PanelRecord = {
+  conversationId: 't1',
+  accountId: 'acc-1',
+  decidedFrom: 'm1',
+  job: 'ask',
+  section: 'needsYou',
+  treatment: 'brief',
+  short: 'Ada needs the Q3 invoice approved by Friday.',
+  why: 'Ada asked you a question.',
+  sure: false,
+  decidedBy: 'thinking',
+  decidedAt: 1_700_000_000_000,
+  headers: {
+    from: { name: 'Ada Example', address: 'ada@example.test' },
     subject: 'Q3 invoice',
-    snippet: 'Attached is the invoice.',
-    fromName: 'Ada Example',
-    participants: [{ name: 'Ada Example', address: 'ada@example.test' }],
-    lastDate: 1_700_000_000_000,
-    messageCount: 2,
-    unreadCount: 1,
-    partial: false,
+    date: 1_700_000_000_000,
     unread: true,
-    flagged: false,
-    hasAttachments: false,
-    labels: [],
-    workflow: { status: 'new' },
-    rank: { lane: 'do', importance: 'important', source: 'ai', dueBand: 3 },
-    summary: { state: 'ready', text: 'Ada needs the Q3 invoice approved by Friday.' },
-    fromLater: false,
-    unsubscribe: false,
-    ...extra,
-  } as ThreadRow;
+    messageCount: 2,
+  },
+};
+const LATER: PanelRecord = { ...RECORD, conversationId: 't2', section: 'updates' };
+
+interface Calls {
+  corrections: unknown[];
+  heard: [Correction, Corrected][];
 }
 
-function coreWith(act: ApiCoreDeps['act'], lanes: string[] = []) {
-  const rows = new Map([['t1', row()]]);
+function fakeCalls(calls: Calls, refuse = false): RecordCalls {
+  const records = new Map([
+    ['t1', RECORD],
+    ['t2', LATER],
+  ]);
+  return {
+    get: async ({ conversationId }) => {
+      const record = records.get(conversationId);
+      if (!record) throw new Error('That conversation has no record yet.');
+      return { record };
+    },
+    home: async () => ({ order: ['needsYou', 'updates'], records: [RECORD, LATER], next: 'p2' }),
+    correct: async args => {
+      calls.corrections.push(args);
+      if (refuse) throw new Error('offline');
+      return {
+        receipt: { opId: 'op-1', appliedState: 1 },
+        undo: { conversationId: args.conversationId, historyId: null, newest: 1 },
+        offers: [],
+      } as unknown as Corrected;
+    },
+  } as RecordCalls;
+}
+
+function coreWith(
+  act: ApiCoreDeps['act'],
+  calls: Calls = { corrections: [], heard: [] },
+  refuse = false,
+) {
   return createApiCore({
-    records: threadRecordPort({
-      row: id => rows.get(id),
-      why: async () => undefined,
-      lane: (_id, lane) => {
-        lanes.push(lane);
-        return Promise.resolve();
-      },
+    records: apiRecordPort({
+      calls: fakeCalls(calls, refuse),
+      corrected: (correction, result) => calls.heard.push([correction, result]),
     }),
     act,
     refusal: action => `Couldn’t ${action.op}.`,
@@ -78,36 +100,53 @@ test('a change with nothing to run on is refused plainly', async () => {
   assert.equal(answer.ok, false);
 });
 
-test('a section correction moves the lane; how it’s shown is refused until mail.correct lands', async () => {
-  const lanes: string[] = [];
-  const core = coreWith(() => Promise.resolve(), lanes);
+test('a correction keeps what it does not change, and the screen hears its undo', async () => {
+  const calls: Calls = { corrections: [], heard: [] };
+  const core = coreWith(() => Promise.resolve(), calls);
   const moved = await core.apply('c1', { op: 'correct', conversationId: 't1', section: 'updates' });
   assert.deepEqual(moved, { ok: true });
-  assert.deepEqual(lanes, ['update']);
   const shown = await core.apply('c2', { op: 'correct', conversationId: 't1', treatment: 'line' });
-  assert.equal(shown.ok, false);
+  assert.deepEqual(shown, { ok: true });
+  assert.deepEqual(calls.corrections, [
+    { conversationId: 't1', section: 'updates', treatment: 'brief' },
+    { conversationId: 't1', section: 'needsYou', treatment: 'line' },
+  ]);
+  assert.equal(calls.heard.length, 2);
+  assert.equal(calls.heard[0]?.[1].undo?.conversationId, 't1');
 });
 
-test('the stand-in record comes from the row: section, short version, headers', async () => {
-  const core = coreWith(() => Promise.resolve());
-  const record = await core.record('t1');
-  assert.equal(record?.section, 'needsYou');
-  assert.equal(record?.short, 'Ada needs the Q3 invoice approved by Friday.');
-  assert.equal(record?.decidedBy, 'thinking');
-  assert.equal(record?.sure, false);
-  assert.equal(record?.headers.from.address, 'ada@example.test');
-  assert.equal(await core.record('missing'), undefined);
-});
-
-test('a record names the "why it’s here" sentence when the engine has one', () => {
-  const record = threadRecord(row(), {
-    threadId: 't1',
-    sentence: 'Ada asked you a question.',
-    lane: 'do',
-    rankSource: 'ai',
+test('a refused correction, or one with no record, answers plainly and tells the screen nothing', async () => {
+  const calls: Calls = { corrections: [], heard: [] };
+  const refused = coreWith(() => Promise.resolve(), calls, true);
+  const answer = await refused.apply('c1', {
+    op: 'correct',
+    conversationId: 't1',
+    section: 'updates',
   });
-  assert.equal(record.why, 'Ada asked you a question.');
-  assert.equal(laneOfSection('newsletters'), 'low');
+  assert.deepEqual(answer, { ok: false, reason: 'Couldn’t change that.' });
+  const missing = await refused.apply('c2', {
+    op: 'correct',
+    conversationId: 'gone',
+    treatment: 'line',
+  });
+  assert.equal(missing.ok, false);
+  assert.equal(calls.corrections.length, 1);
+  assert.deepEqual(calls.heard, []);
+});
+
+test('the record is the engine’s, and a conversation with none yet reads as missing', async () => {
+  const core = coreWith(() => Promise.resolve());
+  assert.deepEqual(await core.record('t1'), RECORD);
+  assert.equal(await core.record('missing'), undefined);
+  assert.deepEqual(await core.text('t1'), []);
+});
+
+test('a section page keeps that section’s records and the feed’s cursor', async () => {
+  const core = coreWith(() => Promise.resolve());
+  assert.deepEqual(await core.readSection('updates', undefined, 10), {
+    records: [LATER],
+    next: 'p2',
+  });
 });
 
 test('emit reaches every listener until it unsubscribes', () => {

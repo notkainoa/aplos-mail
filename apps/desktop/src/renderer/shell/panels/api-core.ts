@@ -1,6 +1,6 @@
 /**
  * The core behind a panel in the running app (RETHINK Part 3 item 30). Records come through a `RecordPort` (the
- * engine's `mail.record` and `mail.correct`; `thread-records.ts` fills one from the thread row until they land), and
+ * engine's `api.record` calls, `api-records.ts`), and
  * every other change goes through the screen's own optimistic action, so its toast, Undo and refusal are the core's.
  * The panel hears back only "confirmed" or a plain reason, and shows Retry.
  */
@@ -17,7 +17,7 @@ import type { PanelAnswer, PanelCore } from './wall';
 
 type MessageText = z.infer<typeof PanelMessageText>;
 type Density = ReturnType<PanelCore['density']>;
-type Correction = Extract<PanelAction, { op: 'correct' }>;
+export type Correction = Extract<PanelAction, { op: 'correct' }>;
 
 /** The engine's record calls, behind one port so the stand-in and the real calls swap without the panel noticing. */
 export interface RecordPort {
