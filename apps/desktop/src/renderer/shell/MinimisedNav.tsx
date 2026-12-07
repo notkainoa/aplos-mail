@@ -1,6 +1,6 @@
 /**
  * The minimised sidebar (DESIGN 7.1, setting "Sidebar minimised"): a ☰ button top-left that opens a menu with the same
- * places, the current one checked. Navigation never moves into the pane header.
+ * places and code panels, the current one checked. Navigation never moves into the pane header.
  */
 import { useId, useRef, useState } from 'react';
 import { Button } from '../ui/buttons-keys';
@@ -17,6 +17,9 @@ import {
 } from './nav';
 import { selectPlace } from './Sidebar';
 import { useSettingsSection, type Screen } from './index';
+import { usePanels, type InstalledPanel } from './panels/installs';
+import { panelItems } from './panels/PanelPlaces';
+import { panelScreen, shownPanel } from './panels/open';
 
 const GROUPS: readonly (readonly Place[])[] = [TOP_PLACES, MAIL_PLACES, FOOTER_PLACES];
 
@@ -31,12 +34,50 @@ function entryFor(place: Place, count: number | undefined): MenuEntry {
   };
 }
 
-/** The menu's rows: the three sidebar groups with a separator between them. */
-export function minimisedEntries(counts: Readonly<Partial<Record<PlaceId, number>>>): MenuEntry[] {
-  return GROUPS.flatMap((places, index): MenuEntry[] => {
-    const rows = places.map(place => entryFor(place, counts[place.id]));
+const PANEL_PREFIX = 'panel:';
+
+/** The menu row id of a code panel; never a place id. */
+export function panelEntryId(name: string): string {
+  return `${PANEL_PREFIX}${name}`;
+}
+
+function panelEntries(panels: readonly InstalledPanel[]): MenuEntry[] {
+  const rows = panelItems(panels).map((item): MenuEntry => ({
+    kind: 'item',
+    id: panelEntryId(item.id),
+    label: item.label,
+    icon: item.icon,
+  }));
+  return rows.length === 0 ? [] : [{ kind: 'separator' }, ...rows];
+}
+
+/** The menu's rows: the three sidebar groups, then the panels that may load, with a separator between groups. */
+export function minimisedEntries(
+  counts: Readonly<Partial<Record<PlaceId, number>>>,
+  panels: readonly InstalledPanel[] = [],
+): MenuEntry[] {
+  const places = GROUPS.flatMap((group, index): MenuEntry[] => {
+    const rows = group.map(place => entryFor(place, counts[place.id]));
     return index === 0 ? rows : [{ kind: 'separator' }, ...rows];
   });
+  return [...places, ...panelEntries(panels)];
+}
+
+/** Opens what a menu row names: a code panel, or a place. */
+export function selectMinimised(
+  id: string,
+  panels: readonly InstalledPanel[],
+  onNavigate: (screen: Screen) => void,
+): void {
+  if (!id.startsWith(PANEL_PREFIX)) return selectPlace(id as PlaceId, onNavigate);
+  const panel = panels.find(p => panelEntryId(p.manifest.name) === id);
+  if (panel) onNavigate(panelScreen(panel));
+}
+
+function checkedEntry(screen: Screen, section: ReturnType<typeof useSettingsSection>) {
+  const panel = shownPanel(screen);
+  if (panel !== null) return panelEntryId(panel);
+  return currentPlace(screen, section) ?? undefined;
 }
 
 /** Props for `MinimisedNav`. */
@@ -51,7 +92,8 @@ export function MinimisedNav({ screen, counts, onNavigate }: MinimisedNavProps) 
   const menuId = useId();
   const trigger = useRef<HTMLButtonElement | null>(null);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const entries = minimisedEntries(counts);
+  const panels = usePanels();
+  const entries = minimisedEntries(counts, panels);
   const active = useMenuActive(entries);
   const close = () => {
     active.reset();
@@ -77,10 +119,10 @@ export function MinimisedNav({ screen, counts, onNavigate }: MinimisedNavProps) 
         entries={entries}
         activeId={active.activeId}
         onActiveChange={active.onActiveChange}
-        checkedId={currentPlace(screen, section) ?? undefined}
+        checkedId={checkedEntry(screen, section)}
         onSelect={id => {
           close();
-          selectPlace(id as PlaceId, onNavigate);
+          selectMinimised(id, panels, onNavigate);
         }}
         onClose={close}
       />

@@ -20,6 +20,8 @@ export interface SidebarAgentHostProps {
   onOpenSettings: () => void;
   /** Another agent picked in the sidebar; absent, the picker changes nothing. */
   onPowerChange?: (kind: AgentKind) => void;
+  /** Aplos's agent has no key for its model. */
+  keyMissing?: boolean;
 }
 
 function toggle(list: readonly string[], id: string): readonly string[] {
@@ -56,6 +58,7 @@ export function SidebarAgentHost(props: SidebarAgentHostProps) {
         expandedSteps={expanded}
         suggestions={props.suggestions}
         handlers={handlers}
+        keyMissing={props.keyMissing}
       />
     </div>
   );

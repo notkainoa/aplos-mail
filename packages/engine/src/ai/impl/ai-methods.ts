@@ -133,10 +133,23 @@ function cancel(args: Input<'Ai/cancel'>, ctx: MethodContext): Output<'Ai/cancel
   return { cancelled: ctx.services.ai.cancel(args.requestId) };
 }
 
+/** The key store's own refusal (a locked keychain, a line that is not a key) as the sentence the window shows. */
+async function keyStore<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof AiCallError && (error.code === 'unavailable' || error.code === 'invalid'))
+      throw new ContractError({ type: error.code, message: error.message });
+    throw error;
+  }
+}
+
 async function setKey(args: Input<'Ai/setKey'>, ctx: MethodContext): Promise<Output<'Ai/setKey'>> {
   if (!providerRow(args.provider))
     throw new ContractError({ type: 'invalid', message: 'Unknown AI provider.' });
-  const keySource = await ctx.services.ai.transport().setKey(args.provider, args.key);
+  const keySource = await keyStore(() =>
+    ctx.services.ai.transport().setKey(args.provider, args.key),
+  );
   // The method declares `audit: true`: the key event is logged (the key's characters never are).
   ctx.services.store.commit({
     opId: hexId(ctx.services.randomBytes, 'ai-key'),
@@ -154,7 +167,7 @@ async function removeKey(
 ): Promise<Output<'Ai/removeKey'>> {
   if (!providerRow(args.provider))
     throw new ContractError({ type: 'invalid', message: 'Unknown AI provider.' });
-  const keySource = await ctx.services.ai.transport().removeKey(args.provider);
+  const keySource = await keyStore(() => ctx.services.ai.transport().removeKey(args.provider));
   ctx.services.store.commit({
     opId: hexId(ctx.services.randomBytes, 'ai-key'),
     origin: 'local',

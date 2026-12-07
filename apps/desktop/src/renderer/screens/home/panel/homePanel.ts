@@ -11,7 +11,8 @@ import {
   type RecordChange,
 } from '@aplos/contract/panels/protocol';
 import type { KeyInput } from '../../../commands/types';
-import { homeKeymap, routeKey, type HomeCommand } from './homeKeys';
+import { motionMs } from '../../../ui/generated/motion';
+import { commandChords, homeKeymap, routeKey, type HomeCommand } from './homeKeys';
 import { HOME_PANEL_MANIFEST } from './homePanelManifest';
 import { laneFrom } from './homeSections';
 import * as store from './homeStore';
@@ -22,6 +23,11 @@ const v = PANEL_PROTOCOL_VERSION;
 export const PAGE = 500;
 /** A local read that is quicker than this shows no loading line (DESIGN.md §5 rule 12). */
 export const LOADING_GRACE_MS = 150;
+
+/** After the last key, new mail waits this long before it lands (DESIGN.md §5 rule 6). */
+export const HOLD_MS = motionMs('hold', 'base');
+/** However busy the hands are, waiting mail lands this long after it came, unless the pointer is over the list. */
+export const HOLD_CAP_MS = motionMs('hold', 'cap');
 
 export type Density = 'roomy' | 'comfortable' | 'compact';
 
@@ -41,6 +47,8 @@ export interface HomeViewState {
   readonly density: Density;
   /** Bring the cursor's row into view on this render (keys do; scrolling does not). */
   readonly reveal: boolean;
+  /** The chords for the focus letter's Later and Done, shown in their tooltips. */
+  readonly hints: { readonly later: readonly string[]; readonly done: readonly string[] };
 }
 
 export interface HomeView {
@@ -50,6 +58,7 @@ export interface HomeView {
 
 export interface HomePanelOptions {
   readonly setTimer?: (run: () => void, ms: number) => void;
+  readonly now?: () => number;
 }
 
 interface Pending {
@@ -74,6 +83,10 @@ export interface HomePanel {
   retrySection(section: string): void;
   open(conversationId: string): void;
   focus(conversationId: string): void;
+  /** A press on one of the focus letter's buttons: the same command its key runs, on that conversation. */
+  act(command: 'mail.done' | 'mail.later', conversationId: string): void;
+  /** The pointer came over the list (true) or left it; while it is over, new mail waits. */
+  hover(over: boolean): void;
   /** The view scrolled or resized; nothing in the store changed. */
   repaint(): void;
   readonly store: HomeStore;
@@ -86,11 +99,18 @@ export function createHomePanel(
   options: HomePanelOptions = {},
 ): HomePanel {
   const setTimer = options.setTimer ?? ((run, ms) => void setTimeout(run, ms));
+  const now = options.now ?? (() => Date.now());
   const data = store.createHomeStore();
   const pending = new Map<string, Pending>();
   const retries = new Map<string, Refused>();
   const reads = new Map<string, { section: string; first: boolean }>();
   const doneIds = new Set<string>();
+  /** Conversations Home took out itself; one coming back (Undo, a refusal) never waits under hold. */
+  const leftIds = new Set<string>();
+  let lastKeyAt = Number.NEGATIVE_INFINITY;
+  let heldSince = 0;
+  let hovering = false;
+  let releaseTimer = false;
   let keymap = new Map<string, HomeCommand>();
   let phase: HomeViewState['phase'] = 'starting';
   let graceOver = false;
@@ -100,8 +120,13 @@ export function createHomePanel(
   let nextId = 0;
 
   function render(reveal: boolean): void {
+    if (data.held.size > 0 && store.homeRows(data).length === 0) store.releaseHeld(data);
     const showLoading = phase !== 'ready' && graceOver;
-    view.render({ store: data, phase, showLoading, handled, why, density, reveal });
+    const hints = {
+      later: commandChords(keymap, 'mail.later'),
+      done: commandChords(keymap, 'mail.done'),
+    };
+    view.render({ store: data, phase, showLoading, handled, why, density, reveal, hints });
   }
 
   function newId(prefix: string): string {
@@ -182,14 +207,53 @@ export function createHomePanel(
     render(true);
   }
 
+  /** New mail from elsewhere waits while the hands are on the list, so the row under the cursor never moves. */
+  function shouldHold(change: RecordChange): boolean {
+    if (store.isHeld(data, change)) return true;
+    if (change.change !== 'added' || phase !== 'ready') return false;
+    if (leftIds.has(change.record.conversationId)) return false;
+    if (store.findRecord(data, change.record.conversationId)) return false;
+    return holding() && store.homeRows(data).length > 0;
+  }
+
+  function holding(): boolean {
+    const t = now();
+    if (hovering) return true;
+    if (data.held.size > 0 && t - heldSince >= HOLD_CAP_MS) return false;
+    return t - lastKeyAt < HOLD_MS;
+  }
+
+  function scheduleRelease(): void {
+    if (releaseTimer || hovering || data.held.size === 0) return;
+    releaseTimer = true;
+    const t = now();
+    const wait = Math.min(lastKeyAt + HOLD_MS, heldSince + HOLD_CAP_MS) - t;
+    setTimer(
+      () => {
+        releaseTimer = false;
+        if (holding()) return scheduleRelease();
+        if (store.releaseHeld(data)) render(false);
+      },
+      Math.max(0, wait),
+    );
+  }
+
   function onChanged(changes: readonly RecordChange[]): void {
     let shown = false;
     for (const change of changes) {
       if (change.change === 'added' && doneIds.delete(change.record.conversationId)) {
         handled = Math.max(0, handled - 1);
       }
+      if (shouldHold(change)) {
+        if (data.held.size === 0) heldSince = now();
+        store.holdChange(data, change);
+        shown = true;
+        continue;
+      }
+      if (change.change === 'added') leftIds.delete(change.record.conversationId);
       shown = store.applyChange(data, change) || shown;
     }
+    scheduleRelease();
     if (!shown) return;
     if (why && !store.findRecord(data, why.conversationId)) why = null;
     render(false);
@@ -255,6 +319,7 @@ export function createHomePanel(
     for (const row of taken) {
       const proposed = action(row.record.conversationId);
       retries.delete(row.record.conversationId);
+      leftIds.add(row.record.conversationId);
       if (proposed.op === 'done') {
         handled += 1;
         doneIds.add(row.record.conversationId);
@@ -380,6 +445,7 @@ export function createHomePanel(
   function key(event: KeyInput): boolean {
     if (phase === 'starting') return false;
     const route = routeKey(keymap, event);
+    if (route.to !== 'none') lastKeyAt = now();
     if (route.to === 'panel') return runCommand(route.command);
     if (route.to === 'core' && route.chord === 'Space' && retryByKey()) return true;
     if (route.to === 'core') port.post({ v, type: 'key', chord: route.chord });
@@ -422,9 +488,34 @@ export function createHomePanel(
     render(false);
   }
 
+  function act(command: 'mail.done' | 'mail.later', conversationId: string): void {
+    lastKeyAt = now();
+    store.setFocus(data, conversationId);
+    runCommand(command);
+  }
+
+  function hover(over: boolean): void {
+    hovering = over;
+    if (!over) {
+      lastKeyAt = Math.max(lastKeyAt, now());
+      heldSince = now();
+    }
+    scheduleRelease();
+  }
+
   port.listen(onMessage);
   port.post({ v, type: 'hello', panel: HOME_PANEL_MANIFEST.name });
-  return { key, retry, retrySection, open, focus, repaint: () => render(false), store: data };
+  return {
+    key,
+    retry,
+    retrySection,
+    open,
+    focus,
+    act,
+    hover,
+    repaint: () => render(false),
+    store: data,
+  };
 }
 
 function asDensity(value: string): Density {

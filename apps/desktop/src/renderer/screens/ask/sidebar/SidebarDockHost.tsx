@@ -3,9 +3,9 @@
  * on the model Settings → AI picks for Ask, and the dock width shared with `askStore`. Today left the default version
  * (RETHINK Part 2), so the dock shows the agent only.
  */
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { api, useSettings } from '../../../data';
-import { navigate } from '../../../shell';
+import { navigate, useAppRoute } from '../../../shell';
 import { FALLBACK_SUGGESTIONS } from '../ask.model';
 import { askStore, useDock } from '../askStore';
 import { bridgeRunner, bridgeWriter, refusingCore, type AgentClient } from './bridge';
@@ -18,6 +18,31 @@ import { SidebarAgentHost } from './SidebarAgentHost';
 export interface SidebarDockHostProps {
   client: AgentClient;
   onClose: () => void;
+}
+
+/**
+ * Whether Ask's model has what it needs (`Ai/status`), asked again when settings change, when you come back from
+ * another screen or window (as after adding a key in Settings → AI) and after each answer. Undefined until it answers.
+ */
+function useAskReady(settings: unknown, screen: unknown, working: boolean): boolean | undefined {
+  const [ready, setReady] = useState<boolean>();
+  useEffect(() => {
+    let live = true;
+    const load = () =>
+      void api.ai
+        .status()
+        .then(status => {
+          if (live) setReady(status.features.some(f => f.feature === 'ask' && f.ready));
+        })
+        .catch(() => undefined);
+    load();
+    window.addEventListener('focus', load);
+    return () => {
+      live = false;
+      window.removeEventListener('focus', load);
+    };
+  }, [settings, screen, working]);
+  return ready;
 }
 
 export function SidebarDockHost({ client, onClose }: SidebarDockHostProps) {
@@ -38,6 +63,7 @@ export function SidebarDockHost({ client, onClose }: SidebarDockHostProps) {
     [client, key],
   );
   const state = useSyncExternalStore(agent.subscribe, agent.get);
+  const askReady = useAskReady(settings, useAppRoute(), isWorking(state));
   // A replaced or closed conversation stops its run, so nothing it writes lands out of sight.
   useEffect(() => () => agent.stop(), [agent]);
   // The palette's Ask row: its question waits until an agent is ready and the last answer has finished.
@@ -58,6 +84,7 @@ export function SidebarDockHost({ client, onClose }: SidebarDockHostProps) {
       onClose={onClose}
       onWidthChange={width => askStore.update(s => ({ ...s, width }))}
       onOpenSettings={() => navigate('settings')}
+      keyMissing={power?.kind === 'aplos' && askReady === false}
       onPowerChange={(kind: AgentKind) =>
         void api.settings.set({ patch: { ai: { agent: kind } } }).catch(() => undefined)
       }

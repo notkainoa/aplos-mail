@@ -5,13 +5,22 @@
 import { useMemo } from 'react';
 import { NotAvailable } from '../parts';
 import type { SectionProps } from '../sections/types';
+import type { ThemePick } from './BlocksPage';
 import { BlocksSettings } from './BlocksSettings';
 import type { BlocksHost } from './controller';
-import { BLOCK_GROUPS } from './model';
+import { BLOCK_GROUPS, themeChoice } from './model';
 import { PanelsGroup } from './PanelsGroup';
 
-export function BlocksSection({ host }: SectionProps) {
+export function BlocksSection({ host, data, actions }: SectionProps) {
   const { blocks, panels, toast, pushUndo } = host;
+  const chosen = data.settings.appearance?.theme ?? null;
+  const theme = useMemo<ThemePick>(
+    () => ({
+      chosen,
+      use: name => void actions.set({ appearance: { theme: themeChoice(name) } }, 'use that theme'),
+    }),
+    [chosen, actions],
+  );
   const undoLine = useMemo<BlocksHost>(
     () => ({
       undoLine(message, undo) {
@@ -31,7 +40,7 @@ export function BlocksSection({ host }: SectionProps) {
     );
   return (
     <>
-      <BlocksSettings source={blocks} host={undoLine} />
+      <BlocksSettings source={blocks} host={undoLine} theme={theme} />
       {panelsGroup}
     </>
   );

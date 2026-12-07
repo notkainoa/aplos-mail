@@ -57,6 +57,8 @@ export interface SidebarAgentProps {
   expandedSteps: readonly string[];
   suggestions: readonly string[];
   handlers: SidebarHandlers;
+  /** Aplos's agent has no key for its model (`Ai/status`), so the power line says what to do. */
+  keyMissing?: boolean;
 }
 
 /** The answer as paragraphs; a blank line starts a new one. */
@@ -218,12 +220,12 @@ export function PowerPicker({
 }
 
 function Conversation(props: SidebarAgentProps & { power: AgentPower }) {
-  const { state, power, expandedSteps, handlers } = props;
+  const { state, power, expandedSteps, handlers, keyMissing } = props;
   const newestId = newestUndoable(state)?.id;
   return (
     <div className="sidebar-agent">
       <PowerPicker power={power} onPowerChange={handlers.onPowerChange} />
-      <p className="sidebar-agent__power">{powerLine(power)}</p>
+      <p className="sidebar-agent__power">{powerLine(power, keyMissing)}</p>
       {state.turns.map(turn => (
         <Turn
           key={turn.id}
