@@ -35,6 +35,8 @@ const WRITES_PER_COMMIT = 500;
 
 /** The decider's input for one conversation (its emails' text), read by the wiring. */
 export interface SlowSource {
+  /** False once newer blocks took over: this redo then asks and writes nothing more. Absent: always current. */
+  current?(): boolean;
   item(
     accountId: string,
     remoteThreadId: string,
@@ -178,11 +180,13 @@ function fastPass(deps: RedoDeps, compiled: CompiledBlocks, ai: boolean): Fast {
   const { changes, slow } = rematchFixed(compiled, items, { ai, now });
   const writes: RecordWrite[] = [];
   const shortless: SlowItem[] = [];
+  const asked = new Set(slow.map(item => item.id));
   for (const change of changes) {
     const s = byId.get(change.id);
     if (!s) continue;
     const next = moveOf(s, change);
-    if (ai && next.treatment !== (change.treatment?.shape ?? 'full'))
+    // A conversation already asked about its topics gets its short version from the same answer.
+    if (ai && !asked.has(s.id) && next.treatment !== (change.treatment?.shape ?? 'full'))
       shortless.push({ id: s.id, topics: [], facts: false });
     if (!unchanged(next, s.write)) writes.push(next);
   }
@@ -255,6 +259,7 @@ async function drainOnce(
 ) {
   const items = batch.flatMap(q => itemOf(q, slow.source));
   const results = await decideMany(items, slow.config, slow.decider);
+  if (slow.source.current?.() === false) return 0;
   const writes: RecordWrite[] = [];
   results.forEach((w, i) => {
     // The plain facts already had their say in the fast speed; a failed or capped call writes nothing.
@@ -274,7 +279,12 @@ async function drain(deps: RedoDeps, state: State) {
   let decided = 0;
   if (!slow || !state.compiled) return decided;
   const { config, decider } = slow;
-  while (state.queue.length > 0 && capOpen(config.dailyCap, decider.usage, decider.now())) {
+  const current = () => slow.source.current?.() !== false;
+  while (
+    state.queue.length > 0 &&
+    current() &&
+    capOpen(config.dailyCap, decider.usage, decider.now())
+  ) {
     const batch = state.queue.splice(0, Math.max(1, config.batchSize));
     decided += await drainOnce(deps, slow, state.compiled, batch);
   }

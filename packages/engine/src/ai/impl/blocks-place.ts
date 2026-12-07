@@ -24,9 +24,9 @@ function placingOf(services: EngineServices) {
   return p;
 }
 
-function place(p: Placing, compiled: CompiledBlocks) {
+function place(services: EngineServices, p: Placing, compiled: CompiledBlocks) {
   p.release?.();
-  p.release = useFactsPlacement(factsPlacement(compiled));
+  p.release = useFactsPlacement(factsPlacement(compiled, services));
 }
 
 /** At start: the blocks the engine opens with place new mail until the first change. */
@@ -35,7 +35,7 @@ export async function placeWithBlocks(services: EngineServices) {
   p.stopped = false;
   const at = p.generation;
   const { compiled } = await decideBlocks(services);
-  if (p.generation === at && !p.stopped) place(p, compiled);
+  if (p.generation === at && !p.stopped) place(services, p, compiled);
 }
 
 /** A block change: new mail is placed by `compiled`; undefined once the engine stopped. */
@@ -43,7 +43,7 @@ export function placeChanged(services: EngineServices, compiled: CompiledBlocks)
   const p = placingOf(services);
   if (p.stopped) return undefined;
   p.generation += 1;
-  place(p, compiled);
+  place(services, p, compiled);
   return { placing: p, at: p.generation };
 }
 

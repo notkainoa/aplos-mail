@@ -7,7 +7,7 @@ import { readBody } from '../../store/bodies';
 import { decisionInput } from '../../store/ingest';
 import { hexId } from '../../sync/connect-sessions';
 import { AiCallError } from '../host';
-import { localDay, providerRow } from '../providers';
+import { localDay } from '../providers';
 import { fromPerson, type RecordWrite } from '../record';
 import { decideMany, DEFAULT_DECIDER_CONFIG, sureJobOf } from '../decider';
 import type {
@@ -19,7 +19,7 @@ import type {
 } from '../decider/types';
 import { plain, rateLimitWait } from './execute';
 import { blocksPart, conversationFacts, decideBlocks, type DecideBlocks } from './decide-blocks';
-import { aiSettings, backgroundGate } from './gate';
+import { aiSettings, backgroundGate, keyed } from './gate';
 import { enqueue, type JobRow } from './jobs';
 import { meteredChat } from './runtime';
 import type { SlowDeps, SlowSource } from './redo';
@@ -55,10 +55,6 @@ function models(model: ModelRef): { decisions: ModelRef; thinking: ModelRef } {
     };
   return { decisions: model, thinking: model };
 }
-
-const keyed = (services: EngineServices, model: ModelRef) =>
-  Boolean(providerRow(model.provider)?.keyOptional) ||
-  services.ai.transport().keySource(model.provider as never) !== 'none';
 
 /** The config when background AI may read mail and the provider has a key; undefined means the facts stand. */
 export function deciderConfig(services: EngineServices): DeciderConfig | undefined {
@@ -302,11 +298,15 @@ function slowItem(q: StoreReader, accountId: string, remoteThreadId: string) {
 export function slowDeps(services: EngineServices): SlowDeps | undefined {
   const config = deciderConfig(services);
   if (!config) return undefined;
-  const { deps } = depsOf(services, { config, accounts: new Set() });
+  // Every account asked about is checked again before each call, as the queue's run does.
+  const accounts = new Set<string>();
+  const { deps } = depsOf(services, { config, accounts });
   const source: SlowSource = {
     item: (accountId, remoteThreadId) => {
       if (!backgroundGate(services, 'summaries', accountId).ok) return undefined;
-      return services.store.read(q => slowItem(q, accountId, remoteThreadId));
+      const item = services.store.read(q => slowItem(q, accountId, remoteThreadId));
+      if (item) accounts.add(accountId);
+      return item;
     },
   };
   return { config, decider: deps, source };

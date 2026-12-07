@@ -4,12 +4,13 @@ import { placeChanged, type Placing } from './blocks-place';
 import { slowDeps } from './decide-queue';
 import { blocksRedo, type RedoReport, type SlowDeps } from './redo';
 
-/** A newer block change takes over: an older redo still draining asks the model nothing more. */
+/** A newer block change takes over: an older redo still draining asks and writes nothing more. */
 function current(slow: SlowDeps | undefined, p: Placing, at: number): SlowDeps | undefined {
   if (!slow) return undefined;
+  const live = () => p.generation === at && !p.stopped;
   const item: SlowDeps['source']['item'] = (accountId, remoteThreadId) =>
-    p.generation === at && !p.stopped ? slow.source.item(accountId, remoteThreadId) : undefined;
-  return { ...slow, source: { item } };
+    live() ? slow.source.item(accountId, remoteThreadId) : undefined;
+  return { ...slow, source: { current: live, item } };
 }
 
 /**
