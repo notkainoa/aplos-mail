@@ -24,6 +24,8 @@ export interface HomeStore {
   readonly errors: Map<string, string>;
   /** Rows taken out and waiting for the core; they stay in `sections` but are not shown. */
   readonly taken: Set<string>;
+  /** New mail waiting under hold (DESIGN.md §5 rule 6), by conversation; it lands once hold lets go. */
+  readonly held: Map<string, RecordChange & { change: 'added' }>;
   focusId: string | null;
   anchorId: string | null;
   /** Bumped on every change to the rows, so the layout knows when to rebuild. */
@@ -40,6 +42,7 @@ export function createHomeStore(): HomeStore {
     selected: new Set(),
     errors: new Map(),
     taken: new Set(),
+    held: new Map(),
     focusId: null,
     anchorId: null,
     version: 0,
@@ -339,4 +342,27 @@ export function targets(store: HomeStore): string[] {
       .filter(id => store.selected.has(id));
   }
   return store.focusId ? [store.focusId] : [];
+}
+
+/** Whether a change is about mail that is already waiting under hold. */
+export function isHeld(store: HomeStore, change: RecordChange): boolean {
+  const id = change.change === 'removed' ? change.conversationId : change.record.conversationId;
+  return store.held.has(id);
+}
+
+/** Keeps a change for later: new mail waits, and a later change to waiting mail updates what will land. */
+export function holdChange(store: HomeStore, change: RecordChange): void {
+  if (change.change === 'removed') store.held.delete(change.conversationId);
+  else store.held.set(change.record.conversationId, { change: 'added', record: change.record });
+  changed(store);
+}
+
+/** Hold let go: the waiting mail lands. Returns whether anything did. */
+export function releaseHeld(store: HomeStore): boolean {
+  if (store.held.size === 0) return false;
+  const waiting = [...store.held.values()];
+  store.held.clear();
+  for (const change of waiting) applyChange(store, change);
+  changed(store);
+  return true;
 }
