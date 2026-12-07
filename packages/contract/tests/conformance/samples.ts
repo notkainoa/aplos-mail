@@ -337,7 +337,7 @@ export const samples: Samples = {
   'Record/undo': {
     args: async c => ({
       opId: opId(),
-      undo: { conversationId: await c.thread(), historyId: null },
+      undo: { conversationId: await c.thread(), historyId: null, newest: null },
     }),
     allow: ['notFound'],
   },

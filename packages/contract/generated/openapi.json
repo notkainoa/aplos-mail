@@ -12058,7 +12058,7 @@
                 "pattern": "^[^\\r\\n]*$"
               },
               {
-                "pattern": "^[a-z][a-zA-Z0-9-]*$"
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
               }
             ]
           },
@@ -12092,9 +12092,19 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "newest": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Count"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
-                "required": ["conversationId", "historyId"]
+                "required": ["conversationId", "historyId", "newest"]
               },
               {
                 "type": "null"
@@ -12122,7 +12132,7 @@
                       "pattern": "^[^\\r\\n]*$"
                     },
                     {
-                      "pattern": "^[a-z][a-zA-Z0-9-]*$"
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
                     }
                   ]
                 },
@@ -12188,7 +12198,7 @@
                     "pattern": "^[^\\r\\n]*$"
                   },
                   {
-                    "pattern": "^[a-z][a-zA-Z0-9-]*$"
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
                   }
                 ]
               },
@@ -12354,7 +12364,7 @@
                   "pattern": "^[^\\r\\n]*$"
                 },
                 {
-                  "pattern": "^[a-z][a-zA-Z0-9-]*$"
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
                 }
               ]
             }
@@ -12400,7 +12410,7 @@
                       "pattern": "^[^\\r\\n]*$"
                     },
                     {
-                      "pattern": "^[a-z][a-zA-Z0-9-]*$"
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
                     }
                   ]
                 },
@@ -12565,9 +12575,19 @@
                     "type": "null"
                   }
                 ]
+              },
+              "newest": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Count"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
-            "required": ["conversationId", "historyId"]
+            "required": ["conversationId", "historyId", "newest"]
           }
         },
         "required": ["opId", "undo"]

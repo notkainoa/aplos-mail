@@ -52,8 +52,15 @@ const keySource = z.object({
 
 const RecordJob = choice(['ask', 'update', 'read', 'newPerson', 'record', 'other']);
 const RecordTreatment = choice(['line', 'brief', 'full', 'hidden']);
-/** What `Record/undo` needs: the record the correction replaced (`historyId` null: the plain facts decide again). */
-const RecordUndo = z.object({ conversationId: Id, historyId: z.nullable(Count) });
+/**
+ * What `Record/undo` needs: the record the correction replaced (`historyId` null: the plain facts decide again), and the
+ * newest history row once it landed, so an undo after a later decision is a `conflict`, not an overwrite.
+ */
+const RecordUndo = z.object({
+  conversationId: Id,
+  historyId: z.nullable(Count),
+  newest: z.nullable(Count),
+});
 /** "Do this for all from this sender / of this kind": the block file a yes would write, as JSON text. */
 const BlockOffer = z.object({
   scope: choice(['sender', 'kind']),

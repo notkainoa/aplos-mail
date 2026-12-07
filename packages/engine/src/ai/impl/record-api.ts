@@ -4,9 +4,9 @@ import type { PanelRecord } from '@aplos/contract/panels/protocol';
 import { loadedBlocks } from '../../blocks/live/compiled';
 import { compileBlocks } from '../../blocks/resolve';
 import type { MethodContext } from '../../methods/types';
-import type { StorePort, StoreReader } from '../../store/port';
+import { StoreError, type StorePort, type StoreReader } from '../../store/port';
 import { splitId } from '../../views/compile';
-import type { DecidedBy, RecordWrite, Treatment } from '../record';
+import { newestHistory, type DecidedBy, type RecordWrite, type Treatment } from '../record';
 import { correct } from './correct';
 
 /*
@@ -113,6 +113,17 @@ function target(q: StoreReader, conversationId: string) {
   return parts;
 }
 
+function threadRow(q: StoreReader, accountId: string, remoteId: string): number {
+  const row = q.get<{ id: number }>(
+    'SELECT id FROM threads WHERE account_id = ? AND remote_id = ?',
+    accountId,
+    remoteId,
+  );
+  if (!row)
+    throw new ContractError({ type: 'notFound', message: 'That conversation is not in Aplos.' });
+  return row.id;
+}
+
 function readOne(q: StoreReader, conversationId: string) {
   const { accountId, remoteId } = target(q, conversationId);
   return q.get<Row>(`${SELECT} WHERE t.account_id = ? AND t.remote_id = ?`, accountId, remoteId);
@@ -141,7 +152,7 @@ interface Cursor {
   threadId: number;
 }
 
-/** `section|date|threadId`: section names are slugs, so `|` never appears in one. */
+/** `section|date|threadId`: a section name (`SectionName`) never holds a `|`. */
 const cursorText = (c: Cursor) => `${c.section}|${c.date}|${c.threadId}`;
 
 function cursorOf(text: string | undefined): Cursor | undefined {
@@ -241,11 +252,16 @@ export function recordCorrect(
   const undo = result.undo && {
     conversationId: args.conversationId,
     historyId: result.undo.historyId,
+    newest: store.read(q => newestHistory(q, threadRow(q, accountId, remoteId))),
   };
+  // A sender offer names an address: only for a caller that may read mail.
+  const offers = ctx.caller?.scopes.includes('read')
+    ? result.offers
+    : result.offers.filter(o => o.scope !== 'sender');
   return {
     receipt: receiptOf(store, args.opId, result.seq, undo !== null),
     undo,
-    offers: result.offers.map(o => ({
+    offers: offers.map(o => ({
       scope: o.scope,
       kind: o.file.kind as 'section' | 'treatment',
       name: o.file.name,
@@ -257,17 +273,21 @@ export function recordCorrect(
 export function recordUndo(args: Input<'Record/undo'>, ctx: MethodContext): Output<'Record/undo'> {
   const store = ctx.services.store;
   const { accountId, remoteId } = store.read(q => target(q, args.undo.conversationId));
-  const { seq } = store.commit({
-    opId: args.opId,
-    origin: 'local',
-    writes: [
-      {
-        kind: 'recordRestore',
-        accountId,
-        remoteThreadId: remoteId,
-        historyId: args.undo.historyId,
-      },
-    ],
-  });
-  return { receipt: receiptOf(store, args.opId, seq, false) };
+  const write = {
+    kind: 'recordRestore',
+    accountId,
+    remoteThreadId: remoteId,
+    historyId: args.undo.historyId,
+    newest: args.undo.newest,
+  } as const;
+  try {
+    const { seq } = store.commit({ opId: args.opId, origin: 'local', writes: [write] });
+    return { receipt: receiptOf(store, args.opId, seq, false) };
+  } catch (error) {
+    if (!(error instanceof StoreError && error.code === 'conflict')) throw error;
+    throw new ContractError({
+      type: 'conflict',
+      message: 'This conversation changed after that correction, so it was not undone.',
+    });
+  }
 }

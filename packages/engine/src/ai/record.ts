@@ -85,6 +85,8 @@ export interface RecordRestoreWrite {
   accountId: string;
   remoteThreadId: string;
   historyId: number | null;
+  /** The thread's newest history row once the correction landed: a decision since makes the undo stale (`conflict`). */
+  newest?: number | null;
 }
 
 export const CORRECTION_WHY = 'You moved it.';
@@ -308,6 +310,8 @@ function applyRestore(w: RecordRestoreWrite, tx: CommitExtensionTx) {
   if (!w.accountId || !w.remoteThreadId) invalid('A restore needs an account and a thread');
   const threadId = threadOf(tx, w.accountId, w.remoteThreadId);
   if (threadId === undefined) return;
+  if (w.newest !== undefined && newestHistory(tx, threadId) !== w.newest)
+    throw new StoreError('conflict', 'The record changed after that correction');
   const stored = storedRow(tx, threadId);
   if (w.historyId === null) return unrecord(tx, { ...w, threadId }, stored);
   const before = tx.get<StoredRow>(
@@ -318,6 +322,14 @@ function applyRestore(w: RecordRestoreWrite, tx: CommitExtensionTx) {
   if (!before)
     throw new StoreError('notFound', `Record history ${w.historyId} is not in the store`);
   put(tx, { ...w, threadId }, stored, before);
+}
+
+export function newestHistory(q: Pick<CommitExtensionTx, 'get'>, threadId: number): number | null {
+  const row = q.get<{ id: number | null }>(
+    'SELECT MAX(id) AS id FROM thread_record_history WHERE thread_id = ?',
+    threadId,
+  );
+  return row?.id ?? null;
 }
 
 /** Undo of a first record: the correction moves to history and the plain facts decide again. */

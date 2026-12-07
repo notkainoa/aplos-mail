@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nodeBlockFiles } from '../../../../apps/desktop/src/host/blocks/files';
 import { testEngine } from '../runtime.helpers';
-import { getMethod, type Output } from '@aplos/contract';
+import { ContractError, getMethod, type Output } from '@aplos/contract';
+import { SectionName } from '@aplos/contract/panels/manifest';
+import { BLOCK_NAME } from '../../src/blocks/folders';
 import { openStore, type StorePort } from '../../src/store';
 import { laneExtensions } from '../../src/index';
 import type { MethodContext } from '../../src/methods/types';
@@ -46,7 +48,8 @@ async function withStoreAsync(fn: (store: StorePort) => Promise<void>) {
   }
 }
 
-const ctxOf = (store: StorePort) => ({ services: { store } }) as unknown as MethodContext;
+const ctxOf = (store: StorePort, scopes = ['read', 'triage']) =>
+  ({ services: { store }, caller: { kind: 'window', scopes } }) as unknown as MethodContext;
 
 const id = (thread: string) => `${ACCOUNT}:${thread}`;
 
@@ -274,5 +277,70 @@ test('Record/correct fixes one conversation and returns its undo and offers; Rec
     parses('Record/undo', undone);
     const back = recordGet({ conversationId: id('t1') }, ctxOf(store)).record;
     assert.deepEqual({ ...back, decidedAt: 0 }, { ...before, decidedAt: 0 });
+    assert.deepEqual(recordUndo({ opId: 'undo-1', undo: out.undo }, ctxOf(store)), undone);
+  });
+});
+
+test('an undo after a later correction is a conflict and leaves the later one', () => {
+  withStore(store => {
+    seed(store, [['t1', 'updates']]);
+    const fix = (opId: string, section: string) =>
+      recordCorrect({ opId, conversationId: id('t1'), section, treatment: 'full' }, ctxOf(store));
+    const first = fix('fix-1', 'everythingElse');
+    const second = fix('fix-2', 'needsYou');
+    assert.ok(first.undo && second.undo);
+    assert.throws(
+      () => recordUndo({ opId: 'undo-1', undo: first.undo! }, ctxOf(store)),
+      (e: unknown) => e instanceof ContractError && e.type === 'conflict',
+    );
+    assert.equal(recordGet({ conversationId: id('t1') }, ctxOf(store)).record.section, 'needsYou');
+    recordUndo({ opId: 'undo-2', undo: second.undo }, ctxOf(store));
+    assert.equal(
+      recordGet({ conversationId: id('t1') }, ctxOf(store)).record.section,
+      'everythingElse',
+    );
+  });
+});
+
+test('a caller without read gets no sender offer', () => {
+  withStore(store => {
+    seed(store, [['t1', 'updates']]);
+    const out = recordCorrect(
+      { opId: 'fix-1', conversationId: id('t1'), section: 'everythingElse', treatment: 'hidden' },
+      ctxOf(store, ['triage']),
+    );
+    assert.ok(out.offers.length > 0);
+    assert.ok(out.offers.every(o => o.scope === 'kind'));
+  });
+});
+
+test('the contract takes every section name the block loader takes, and only those', () => {
+  const names = [
+    'needsYou',
+    'Soccer',
+    '2026',
+    'my_list',
+    'a-b',
+    '_list',
+    '-list',
+    'a.b',
+    'a|b',
+    '',
+    'x'.repeat(64),
+    'x'.repeat(65),
+  ];
+  for (const name of names)
+    assert.equal(SectionName.safeParse(name).success, BLOCK_NAME.test(name), name);
+});
+
+test('Record/home lists a section whose name has an underscore or a capital first letter', async () => {
+  await withStoreAsync(async store => {
+    seed(store, [
+      ['t1', 'My_list'],
+      ['t2', 'Soccer'],
+    ]);
+    const out = await recordHome({}, ctxOf(store));
+    parses('Record/home', out);
+    assert.deepEqual(out.records.map(r => r.section).sort(), ['My_list', 'Soccer']);
   });
 });
