@@ -8,8 +8,17 @@ import type { Caller } from '../methods/types';
  */
 const COUNTS_TYPES = ' Thread Message Folder Draft Submission Account Settings ';
 
+/** The contract's `RECORD_CHANGED_MAX` (a value import would bring zod into the core). */
+export const RECORD_CHANGED_MAX = 1_000;
+
 /** `state` frames coalesce over this long (ARCH 9.2: 50 to 250 ms). */
 export const STATE_COALESCE_MS = 100;
+
+/** `Record` change rows by id: a conversation id, or an account id for a coarse (`*`) row. */
+export interface RecordsTouched {
+  conversationIds: readonly string[];
+  accountIds: readonly string[];
+}
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -32,8 +41,11 @@ export type ResetReason = Extract<Frame, { frame: 'reset' }>['reason'];
 export interface FrameBus {
   /** Stamps one frame and sends it to every open connection, or only to `to` (a `MethodContext.connectionId`). */
   emit(frame: EngineFrame, to?: string): void;
-  /** Types a commit touched, with the seq that touched each; they leave as one coalesced `state` frame. */
-  changed(types: Readonly<Record<string, number>>): void;
+  /**
+   * Types a commit touched, with the seq that touched each; they leave as one coalesced `state` frame. The records it
+   * touched leave in the same window as one `Record/changed` frame, just before it.
+   */
+  changed(types: Readonly<Record<string, number>>, records?: RecordsTouched): void;
   /** Voids every window. Drops a pending `state` frame, since clients re-read everything after a reset. */
   reset(reason: ResetReason): void;
 }
@@ -94,6 +106,7 @@ function frameScope(frame: StampedFrame): Scope | null | undefined {
     case 'Draft/changed':
       return 'draft';
     case 'Blocks/changed':
+    case 'Record/changed':
       return 'read';
     case 'connect':
       return 'admin';
@@ -141,6 +154,7 @@ export function createFrameHub(deps: { store: StorePort; clock: Clock }): FrameH
     { deliver: (frame: StampedFrame) => void; accepts: (frame: StampedFrame) => boolean }
   >();
   const pending = new Map<string, number>();
+  const records = { conversations: new Set<string>(), accounts: new Set<string>() };
   let timer: Timer | undefined;
   let closed = false;
 
@@ -162,12 +176,18 @@ export function createFrameHub(deps: { store: StorePort; clock: Clock }): FrameH
     if (!pending.size) return;
     const types = Object.fromEntries(pending);
     pending.clear();
+    if (records.conversations.size || records.accounts.size)
+      send(stamp({ frame: 'Record/changed', ...recordsFrame(deps.store, records) }));
+    records.conversations.clear();
+    records.accounts.clear();
     send(stamp({ frame: 'state', types }));
   };
   const cancel = () => {
     timer?.cancel();
     timer = undefined;
     pending.clear();
+    records.conversations.clear();
+    records.accounts.clear();
   };
 
   return {
@@ -177,8 +197,10 @@ export function createFrameHub(deps: { store: StorePort; clock: Clock }): FrameH
         throw new Error(`The frame bus sends ${String(frame.frame)} frames itself`);
       if (!closed) send(stamp(frame), to);
     },
-    changed(types) {
+    changed(types, touched) {
       if (closed) return;
+      for (const id of touched?.conversationIds ?? []) records.conversations.add(id);
+      for (const id of touched?.accountIds ?? []) records.accounts.add(id);
       for (const [type, seq] of Object.entries(types))
         pending.set(type, Math.max(seq, pending.get(type) ?? 0));
       if (pending.size && !timer)
@@ -199,6 +221,27 @@ export function createFrameHub(deps: { store: StorePort; clock: Clock }): FrameH
 }
 
 /**
+ * The `Record/changed` body: past `RECORD_CHANGED_MAX` conversations, each one's account stands in for it (an account id
+ * is the longest account prefix of the conversation id, as `splitId` reads it).
+ */
+function recordsFrame(
+  store: Pick<StorePort, 'read'>,
+  records: { conversations: ReadonlySet<string>; accounts: ReadonlySet<string> },
+) {
+  const accountIds = new Set(records.accounts);
+  if (records.conversations.size <= RECORD_CHANGED_MAX)
+    return { conversationIds: [...records.conversations], accountIds: [...accountIds] };
+  const known = store.read(q => q.all<{ id: string }>('SELECT id FROM accounts').map(a => a.id));
+  for (const id of records.conversations) {
+    const account = known
+      .filter(a => id.startsWith(`${a}:`))
+      .sort((a, b) => b.length - a.length)[0];
+    if (account !== undefined) accountIds.add(account);
+  }
+  return { conversationIds: [], accountIds: [...accountIds] };
+}
+
+/**
  * The store every service sees: the same port, except that a commit which landed tells the bus which types it touched.
  * A replayed or empty commit leaves `seq` where it was and sends nothing.
  */
@@ -212,9 +255,9 @@ export function observeCommits(
       const before = store.seq();
       const result = store.commit(input);
       if (store.seq() > before) {
-        const types = touchedSince(store, before);
+        const touched = touchedSince(store, before);
         // The change log could not say what this commit touched: windows cannot trust their view, so they re-open.
-        if (types) bus.changed(types);
+        if (touched) bus.changed(touched.types, touched.records);
         else bus.reset('cannotCalculateChanges');
       }
       return result;
@@ -223,18 +266,20 @@ export function observeCommits(
   return observed;
 }
 
-function touchedSince(store: StorePort, from: number): Record<string, number> | undefined {
+function touchedSince(store: StorePort, from: number) {
   const types: Record<string, number> = {};
+  const records = { conversationIds: [] as string[], accountIds: [] as string[] };
   let since = from;
   for (;;) {
     const page = store.changesSince(since);
     if (page.status !== 'ok') return undefined;
-    for (const { type, seq } of page.changes) {
+    for (const { type, seq, id, op } of page.changes) {
       const put = (t: string) => (types[t] = Math.max(seq, types[t] ?? 0));
       put(type);
       if (COUNTS_TYPES.includes(` ${type} `)) put('Counts');
+      if (type === 'Record') (op === '*' ? records.accountIds : records.conversationIds).push(id);
     }
-    if (!page.hasMore || page.toSeq <= since) return types;
+    if (!page.hasMore || page.toSeq <= since) return { types, records };
     since = page.toSeq;
   }
 }
