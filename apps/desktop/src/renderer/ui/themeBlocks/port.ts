@@ -6,7 +6,11 @@
  */
 import type { PaperColorToken } from '@aplos/contract/panels/kit';
 
-export type ThemeColours = Readonly<Partial<Record<PaperColorToken, string>>>;
+/** Every colour a theme block may set on the core: the panels' Paper tokens plus the core-only `--selection`. */
+export const CORE_ONLY_TOKENS = ['--selection'] as const;
+export type ThemeToken = PaperColorToken | (typeof CORE_ONLY_TOKENS)[number];
+
+export type ThemeColours = Readonly<Partial<Record<ThemeToken, string>>>;
 
 /** One theme block's colours; a token it leaves out keeps Paper's value for that scheme. */
 export interface ThemeBlockView {

@@ -56,6 +56,7 @@ test('your theme block sets the core tokens and goes to every panel', () => {
   const { root, driver, sent } = setup();
   driver.offer(HARBOR_STATE);
   assert.equal(root.props.get('--accent'), HARBOR.light['--accent']);
+  assert.equal(root.props.get('--selection'), HARBOR.light['--selection']);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].scheme, 'light');
   assert.equal(sent[0].colors['--accent'], HARBOR.light['--accent']);
@@ -69,6 +70,7 @@ test('night swaps in the night colours live and tells the panels', () => {
   driver.offer(HARBOR_STATE);
   setScheme('dark');
   assert.equal(root.props.get('--accent'), HARBOR.night['--accent']);
+  assert.equal(root.props.get('--selection'), HARBOR.night['--selection']);
   assert.equal(sent.at(-1)?.scheme, 'night');
   assert.equal(sent.at(-1)?.colors['--accent'], HARBOR.night['--accent']);
 });

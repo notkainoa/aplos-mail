@@ -13,7 +13,15 @@ import {
 import type { PanelTheme } from '@aplos/contract/panels/protocol';
 import { themeHooks } from '../generated/motion';
 import { isSafeColor } from '../kit/theme';
-import type { ThemeBlockState, ThemeBlockView, ThemeSkip } from './port';
+import {
+  CORE_ONLY_TOKENS,
+  type ThemeBlockState,
+  type ThemeBlockView,
+  type ThemeSkip,
+} from './port';
+
+/** The core root takes every colour a theme block sets; panels get the contract's Paper tokens only. */
+const CORE_TOKENS = [...PAPER_COLOR_TOKENS, ...CORE_ONLY_TOKENS] as const;
 
 /** The part of the core's root element the driver writes. */
 export interface ThemeDriverRoot {
@@ -61,7 +69,7 @@ function writeColours(
   scheme: ThemeScheme,
 ): void {
   const colours = theme?.[scheme === 'night' ? 'night' : 'light'] ?? {};
-  for (const token of PAPER_COLOR_TOKENS) {
+  for (const token of CORE_TOKENS) {
     const value = colours[token];
     if (typeof value === 'string' && isSafeColor(value)) root.style.setProperty(token, value);
     else root.style.removeProperty(token);
