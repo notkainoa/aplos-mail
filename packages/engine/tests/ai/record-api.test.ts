@@ -135,7 +135,6 @@ test('Record/home groups records in home order, newest first, then other section
 /** The real engine over a block folder of yours, through the real loader. */
 async function engineWithHome(t: TestContext, home: string) {
   const root = await mkdtemp(join(tmpdir(), 'aplos-record-home-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, 'home.json'), home);
   await mkdir(join(root, 'sections'));
   await writeFile(
@@ -148,6 +147,7 @@ async function engineWithHome(t: TestContext, home: string) {
   t.after(async () => {
     await rig.cleanup();
     file.cleanup();
+    await rm(root, { recursive: true, force: true });
   });
   return { store, session: rig.engine.connect() };
 }
