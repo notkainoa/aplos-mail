@@ -5,7 +5,7 @@
  * registry's. R, ⇧R, hold R, a Reply suggestion and the Reply stub open the inline reply under the thread (the composer's
  * `InlineReplyHost`, mounted by `ReaderLetter`); Pop out opens the compose page.
  */
-import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { api, useRow, type ThreadRow } from '../../data';
 import {
   clearPendingReply,
@@ -51,6 +51,7 @@ import {
 } from './readerUi';
 import { useCardStyle, type CardStyle } from '../cardStyle';
 import { ReaderLetter, type LetterControls, type PopOut } from './ReaderLetter';
+import { ReaderPanelHost } from './ReaderPanelHost';
 import { useLetterBuffer, useLetterController, usePrefetchAround } from './useLetterBuffer';
 import { useHomeOrder, useReaderList } from './useReaderList';
 
@@ -250,6 +251,7 @@ function OpenReader(props: OpenProps & { readonly source: readonly string[] }) {
   const row = useRow('Thread', shown ?? undefined);
   const wantedRow = useRow('Thread', open);
   const [ui, send] = useReducer(reduceFor, freshUi(null));
+  const [panelUp, setPanelUp] = useState(false);
   const dispatchShown = useCallback(
     (event: UiEvent) => {
       if (shown !== null) send({ threadId: shown, event });
@@ -309,11 +311,15 @@ function OpenReader(props: OpenProps & { readonly source: readonly string[] }) {
   return (
     <div className="aplos-reader" data-keyctx="reader" data-cards={cards} tabIndex={-1} ref={root}>
       {buffer.loadingLine ? <LoadingLine label={loadingLabel(wantedRow) ?? LOADING_COPY} /> : null}
+      {shown !== null ? (
+        <ReaderPanelHost threadId={shown} actions={actions} root={root} onUp={setPanelUp} />
+      ) : null}
       {letters.map(id => (
         <ReaderLetter
           key={id}
           threadId={id}
           paper={id === shown}
+          panel={id === shown && panelUp}
           cards={cards}
           topBarMore
           ui={uiFor(ui, id)}
