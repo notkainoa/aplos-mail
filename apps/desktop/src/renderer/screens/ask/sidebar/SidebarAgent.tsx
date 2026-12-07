@@ -14,6 +14,7 @@ import {
   nextAgent,
   actionRefusedLine,
   panelCopy,
+  writeCopy,
   powerLine,
   powerName,
   refusedLine,
@@ -86,6 +87,7 @@ function stepLog(
 export function cardCopy(card: GrantCard): CardCopy {
   const { request } = card;
   if (request.kind === 'action') return actionCopy(request);
+  if (request.kind === 'write') return writeCopy(request.write, request.preview);
   return panelCopy(request.manifest.title, request.asked);
 }
 

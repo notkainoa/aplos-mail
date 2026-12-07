@@ -154,3 +154,100 @@ test('the writer maps a Retry onto Agent/write, and panels are refused plainly',
   const panel = await writer.write({ kind: 'panel', name: 'p', change: 'create' } as never);
   assert.deepEqual(panel, { ok: false, reason: PANELS_NOT_YET });
 });
+
+test('a confirm frame shows a settings card; your yes sends the block through Agent/write', async () => {
+  const { client, calls } = fakeClient(() => [
+    {
+      kind: 'confirm',
+      confirm: {
+        kind: 'section',
+        name: 'soccer',
+        title: 'Soccer',
+        change: 'create',
+        block: { title: 'Soccer', match: { topic: 'soccer' } },
+      },
+    },
+    { kind: 'done' },
+  ]);
+  const agent = createSidebarAgent({
+    runner: bridgeRunner(client),
+    writer: bridgeWriter(client),
+    core: fakeCore(),
+    power,
+  });
+  await agent.ask('Sort the league mail');
+  const card = agent.get().turns[0]!.grants[0]!;
+  assert.equal(card.request.kind, 'write');
+  assert.equal(card.state, 'pending');
+  assert.ok(!calls.some(c => c.method === 'write'), 'nothing is written before your yes');
+  agent.decide(card.id, true);
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(calls.find(c => c.method === 'write')?.args, {
+    action: 'create',
+    kind: 'section',
+    name: 'soccer',
+    block: { title: 'Soccer', match: { topic: 'soccer' } },
+  });
+  assert.equal(agent.get().turns[0]!.writes[0]?.undoId, 'undo-9');
+});
+
+test('two confirm frames open one card at a time, each with its own yes', async () => {
+  const held = (name: string) => ({
+    kind: 'confirm',
+    confirm: {
+      kind: 'section',
+      name,
+      change: 'create',
+      preview: [`Shows mail about ${name}`],
+      block: {},
+    },
+  });
+  const { client, calls } = fakeClient(() => [held('soccer'), held('chess'), { kind: 'done' }]);
+  const agent = createSidebarAgent({
+    runner: bridgeRunner(client),
+    writer: bridgeWriter(client),
+    core: fakeCore(),
+    power,
+  });
+  await agent.ask('Sort the club mail');
+  const grants = () => agent.get().turns[0]!.grants;
+  assert.equal(grants().length, 1, 'the second card waits for the first');
+  const first = grants()[0]!.request;
+  assert.deepEqual(first.kind === 'write' && first.preview, ['Shows mail about soccer']);
+  agent.decide(grants()[0]!.id, true);
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(grants().length, 2);
+  assert.equal(grants()[1]!.state, 'pending');
+  agent.decide(grants()[1]!.id, false);
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(
+    calls.filter(c => c.method === 'write').map(c => (c.args as { name: string }).name),
+    ['soccer'],
+  );
+});
+
+test('Stop with a card queued behind the open one answers both no: nothing from the stopped run is written', async () => {
+  const held = (name: string) => ({
+    kind: 'confirm',
+    confirm: { kind: 'section', name, change: 'create', block: {} },
+  });
+  const { client, calls } = fakeClient(() => [held('soccer'), held('chess')]);
+  const agent = createSidebarAgent({
+    runner: bridgeRunner(client),
+    writer: bridgeWriter(client),
+    core: fakeCore(),
+    power,
+  });
+  const asked = agent.ask('Sort the club mail');
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(agent.get().turns[0]!.grants.length, 1, 'the run is still going, one card open');
+  agent.stop();
+  await asked;
+  await new Promise(r => setTimeout(r, 0));
+  const grants = agent.get().turns[0]!.grants;
+  assert.ok(
+    grants.every(g => g.state !== 'pending'),
+    'no card from the stopped run waits for Apply',
+  );
+  assert.ok(!calls.some(c => c.method === 'write'));
+});

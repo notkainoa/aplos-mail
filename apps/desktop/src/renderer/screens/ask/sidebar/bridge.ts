@@ -9,6 +9,7 @@ import type {
   AgentRunInput,
   AgentRunner,
   AgentTools,
+  BlockWrite,
   BlockKind,
   BlockWriter,
   IrreversibleCore,
@@ -39,6 +40,14 @@ type AgentProgress = {
     name: string;
     title?: string;
     change: string;
+  };
+  confirm?: {
+    kind: string;
+    name: string;
+    title?: string;
+    change: string;
+    preview?: string[];
+    block?: unknown;
   };
   request?: IrreversibleRequest;
   problem?: { reasonCode: string; message?: string };
@@ -77,12 +86,36 @@ function frameQueue<T>() {
   };
 }
 
-function eventOf(p: AgentProgress, tools: AgentTools): AgentEvent | null {
+/** A held write as the card and `Agent/write` need it. */
+function confirmed(c: NonNullable<AgentProgress['confirm']>): BlockWrite {
+  return {
+    kind: c.kind as Exclude<BlockKind, 'panel'>,
+    name: c.name,
+    change: c.change as WriteChange,
+    ...(c.title ? { title: c.title } : {}),
+    ...(c.block === undefined ? {} : { body: c.block }),
+  };
+}
+
+/** Opens one card after the one before it is answered, so every card gets its own yes or no. */
+type CardQueue = (open: () => Promise<unknown>) => void;
+
+function cardQueue(): CardQueue {
+  let last: Promise<unknown> = Promise.resolve();
+  return open => {
+    last = last.then(open, open);
+  };
+}
+
+function eventOf(p: AgentProgress, tools: AgentTools, cards: CardQueue): AgentEvent | null {
   if (p.kind === 'step' && p.step) return { type: 'step', text: p.step.text };
   if (p.kind === 'text' && p.delta) return { type: 'text', text: p.delta };
   if (p.kind === 'error' && p.problem)
     return { type: 'text', text: p.problem.message ?? 'Aplos could not answer that.' };
-  if (p.kind === 'request' && p.request) void tools.requestAction(p.request);
+  const { request, confirm } = p;
+  if (p.kind === 'request' && request) cards(() => tools.requestAction(request));
+  if (p.kind === 'confirm' && confirm)
+    cards(() => tools.confirmWrite(confirmed(confirm), confirm.preview));
   if (p.kind !== 'wrote' || !p.wrote) return null;
   const { line, undoId, kind, name, title, change } = p.wrote;
   if (!undoId) return { type: 'text', text: line };
@@ -101,6 +134,7 @@ async function* runOverBridge(
   tools: AgentTools,
 ): AsyncIterable<AgentEvent> {
   const queue = frameQueue<AgentProgress>();
+  const cards = cardQueue();
   const early: AgentProgress[] = [];
   let runId: string | undefined;
   const unsubscribe = client.subscribe(frame => {
@@ -124,7 +158,7 @@ async function* runOverBridge(
     if (input.signal.aborted) stop();
     for await (const p of queue) {
       if (p.kind === 'done') break;
-      const event = eventOf(p, tools);
+      const event = eventOf(p, tools, cards);
       if (event) yield event;
     }
   } finally {
