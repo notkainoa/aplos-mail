@@ -34,6 +34,7 @@ export const CORE_COMMANDS: readonly CommandEntry[] = [
   { id: 'nav.trash', label: 'Trash', contexts: ['global'] },
   { id: 'nav.spam', label: 'Spam', contexts: ['global'] },
   { id: 'nav.done', label: 'Done', contexts: ['global'] },
+  { id: 'nav.check', label: 'Check my work', contexts: ['global'] },
   { id: 'nav.skipToList', label: 'Skip to the list', contexts: ['global'] },
   { id: 'nav.skipToReader', label: 'Skip to the reader', contexts: ['global'] },
   { id: 'nav.back', label: 'Go back', contexts: ['global'] },
