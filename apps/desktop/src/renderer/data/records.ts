@@ -6,7 +6,7 @@
  */
 import { useMemo, useSyncExternalStore } from 'react';
 import type { PanelRecord } from '@aplos/contract/panels/protocol';
-import { api, subscribeRecords } from './index';
+import { api, dataClient, subscribeRecords } from './index';
 
 /** One page of `Record/home`. */
 export interface RecordPage {
@@ -163,10 +163,22 @@ export function recordCounts(records: readonly PanelRecord[], accountId?: string
 let shared: RecordStore | undefined;
 
 /** The app's one store over `api.record.home` and `subscribeRecords`, made on first use. */
+/** `Record` changes, and `Account` ones: removing an account deletes its records without naming `Record`. */
+export function subscribeRecordsAndAccounts(listener: () => void): () => void {
+  const stopRecords = subscribeRecords(listener);
+  const stopAccounts = dataClient()?.subscribe(frame => {
+    if (frame.frame === 'state' && 'Account' in frame.types) listener();
+  });
+  return () => {
+    stopRecords();
+    stopAccounts?.();
+  };
+}
+
 export function recordStore(): RecordStore {
   return (shared ??= createRecordStore({
     home: args => api.record.home(args),
-    subscribe: subscribeRecords,
+    subscribe: subscribeRecordsAndAccounts,
   }));
 }
 
