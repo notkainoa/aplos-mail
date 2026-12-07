@@ -155,10 +155,12 @@ export function panelCopy(title: string, asked: PanelGrant): CardCopy {
   };
 }
 
-/** `Using your Claude Code`. */
-export function powerLine(power: AgentPower): string {
+/** `Using your Claude Code`; for Aplos's agent with no key for its model, what to do instead. */
+export function powerLine(power: AgentPower, keyMissing = false): string {
   if (power.kind === 'claudeCode') return 'Using your Claude Code';
   if (power.kind === 'codex') return 'Using your Codex';
+  if (keyMissing)
+    return "Aplos's agent needs an AI key. Add one in Settings → AI, or pick Claude Code or Codex.";
   const model = power.model ? ` · ${power.model}` : '';
   return `Using Aplos with your ${power.provider} key${model}`;
 }
