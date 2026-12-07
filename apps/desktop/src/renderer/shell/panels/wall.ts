@@ -20,7 +20,7 @@ import {
 import type { z } from 'zod/mini';
 import { sectionGranted } from './grant';
 
-type MessageText = z.infer<typeof PanelMessageText>;
+export type MessageText = z.infer<typeof PanelMessageText>;
 type FromPanel = PanelToCore;
 type ToPanel = CoreToPanel;
 type Density = 'roomy' | 'comfortable' | 'compact';
@@ -194,7 +194,8 @@ export function createPanelWall(options: WallOptions): PanelWall {
       return send({ v, type: 'readRefused', req, reason: REFUSALS.depth });
     if (!(await visible(conversationId)))
       return send({ v, type: 'readRefused', req, reason: REFUSALS.outside });
-    const messages = await core.text(conversationId);
+    const messages = await core.text(conversationId).catch(() => undefined);
+    if (!messages) return send({ v, type: 'readRefused', req, reason: REFUSALS.failed });
     return send({ v, type: 'text', req, conversationId, messages });
   }
 

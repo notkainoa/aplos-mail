@@ -75,3 +75,11 @@ export function routeKey(keymap: ReadonlyMap<string, HomeCommand>, event: KeyInp
   if (command) return { to: 'panel', command };
   return { to: 'core', chord: id };
 }
+
+/** The chords that run `command` in Home, for the hints on the focus letter's buttons. */
+export function commandChords(
+  keymap: ReadonlyMap<string, HomeCommand>,
+  command: HomeCommand,
+): string[] {
+  return [...keymap].filter(([, bound]) => bound === command).map(([chord]) => chord);
+}

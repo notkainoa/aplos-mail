@@ -75,6 +75,21 @@ export function blocksOf(snapshot: BlocksSnapshot, kind: BlockKind): readonly Bl
     .sort((a, b) => blockLabel(a).localeCompare(blockLabel(b)));
 }
 
+/** Our theme, the one that runs when you pick none or yours does not load. */
+export const PAPER_THEME = 'paper';
+
+/** The theme in use: your pick (`appearance.theme`) when it loads, else Paper. */
+export function themeInUse(snapshot: BlocksSnapshot, chosen: string | null): string {
+  const loads = snapshot.blocks.some(b => b.kind === 'theme' && b.name === chosen);
+  return chosen && loads ? chosen : PAPER_THEME;
+}
+
+/** `appearance.theme` for a theme row: Paper is no pick. */
+export const themeChoice = (name: string): string | null => (name === PAPER_THEME ? null : name);
+
+export const THEME_IN_USE = 'In use';
+export const USING_PAPER = 'Using Paper';
+
 /** A change drawn before the engine confirms it. */
 export type Optimistic =
   | { readonly op: 'reset'; readonly ref: BlockRef }
@@ -105,7 +120,7 @@ function applyOne(snapshot: BlocksSnapshot, change: Optimistic): BlocksSnapshot 
     if (change.op === 'keep') return { ...entry, originalUpdated: false };
     return restoreEntry(entry, change.op === 'restore' ? change.version : undefined);
   });
-  return { blocks, broken };
+  return { ...snapshot, blocks, broken };
 }
 
 /** The snapshot as drawn: the engine's, with every change still waiting on its answer laid over it. */

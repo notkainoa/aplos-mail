@@ -67,9 +67,8 @@ const settings = el('p', 'tb__settings');
 settings.setAttribute('role', 'status');
 const showSkip = () => {
   const skip = driver.skipped();
-  const kept = driver.active()?.name ?? 'paper';
   settings.textContent = skip
-    ? `Skipped theme “${skip.name}”: ${skip.reason} Still using “${kept}”.`
+    ? `Skipped theme “${skip.name}”: ${skip.reason} Using “${driver.active()?.name ?? 'paper'}”.`
     : '';
 };
 driver.subscribeSkipped(showSkip);
