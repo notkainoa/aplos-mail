@@ -10,6 +10,8 @@ import { localDay } from '../../src/ai/providers';
 import type { RecordWrite } from '../../src/ai/record';
 import { models, queueDecide } from '../../src/ai/impl/decide-queue';
 import { modelCanAnswer } from '../../src/ai/impl/gate';
+import { consentKey } from '../../src/ai/consent';
+import { defaultSettings } from '../../src/runtime/settings';
 import type { BlockFiles } from '../../src/blocks/loader';
 import { runJobs } from '../../src/ai/impl/runner';
 import { ACCOUNT, accountWrite, folderWrites, msg, tempDb } from '../store/helpers';
@@ -280,6 +282,19 @@ test('changing Sorting asks for consent again; choosing its default does not', a
   assert.equal((await w.call('Consent/get', {})).needsReconsent, false);
   await sortWith(w, { provider: 'openai', model: 'gpt-5-mini' });
   assert.equal((await w.call('Consent/get', {})).needsReconsent, true);
+});
+
+test("a grant from before Sorting covers it only where mail already went: Summaries' provider, or the pair on Groq", () => {
+  const ai = defaultSettings().ai;
+  const local = { provider: 'ollama', model: 'llama3.2' };
+  const parts = (features: Partial<typeof ai.features>) =>
+    consentKey({ ...ai, features: { ...ai.features, ...features } }).split('\u0001');
+  assert.equal(parts({ sorting: undefined }).length, 3);
+  assert.equal(parts({}).length, 3);
+  assert.equal(parts({ summaries: local, sorting: local }).length, 3);
+  const moved = parts({ summaries: local, sorting: undefined });
+  assert.equal(moved.length, 4);
+  assert.ok(moved[3]!.startsWith('groq\u0000openai/gpt-oss-20b'));
 });
 
 test("topics wait for a sorter only when Sorting can answer, whatever Summaries' key", async () => {
