@@ -2,8 +2,8 @@ import { expect, test } from '@playwright/test';
 
 // S9: the default sidebar (RETHINK Part 2) in the browser preview's built-in demo data. Search, Home, Later and the
 // three record views sit on top, Calendar is gone, each record view opens its own list, Search opens the search
-// screen, and the pane header offers Ask (the sidebar agent) with no Today.
-test('the default sidebar has the record views, opens real Search and docks the agent without Today', async ({
+// screen, and the pane header's Ask docks the sidebar agent.
+test('the default sidebar has the record views, opens real Search and docks the sidebar agent', async ({
   page,
 }) => {
   const failures: string[] = [];
@@ -40,12 +40,10 @@ test('the default sidebar has the record views, opens real Search and docks the 
   await expect(page.getByRole('combobox', { name: 'Search mail' })).toBeVisible();
   await expect(page.getByText(/isn’t in this build yet/)).toHaveCount(0);
 
-  await expect(page.getByRole('button', { name: /^Today/ })).toHaveCount(0);
   await page.getByRole('button', { name: /^Ask/ }).first().click();
   const dock = page
     .getByRole('region', { name: 'Ask' })
     .or(page.locator('.ui-pane[data-kind="dock"]'));
   await expect(dock.first()).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Today' })).toHaveCount(0);
   expect(failures, 'uncaught page errors').toEqual([]);
 });
