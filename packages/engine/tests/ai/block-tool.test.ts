@@ -207,3 +207,50 @@ test('the tool offers every settings kind and never panels', () => {
   assert.deepEqual(props.kind.enum, ['section', 'treatment', 'rule', 'theme', 'keys', 'home']);
   assert.deepEqual(props.action.enum, ['create', 'edit', 'delete']);
 });
+
+test('Undo of an older edit is refused once the block changed again, so the newer edit stays', async t => {
+  const r = await rig(t);
+  done(await r.run({ action: 'create', kind: 'section', name: 'Soccer', block: SOCCER }));
+  const first = { ...SOCCER, title: 'Soccer team' };
+  const second = { ...SOCCER, title: 'Soccer club' };
+  const one = await r.run({ action: 'edit', kind: 'section', name: 'Soccer', block: first });
+  const two = await r.run({ action: 'edit', kind: 'section', name: 'Soccer', block: second });
+  const stale = await undoBlockWrite(undoOf(one), r.deps);
+  assert.deepEqual(stale, {
+    ok: false,
+    reason:
+      'Section Soccer changed again since, so this was not undone. Undo the newer change first.',
+  });
+  assert.deepEqual(parsed(r.read(r.mine, 'sections/Soccer.json')), second);
+  done(await undoBlockWrite(undoOf(two), r.deps));
+  assert.deepEqual(parsed(r.read(r.mine, 'sections/Soccer.json')), first);
+  done(await undoBlockWrite(undoOf(one), r.deps));
+  assert.deepEqual(parsed(r.read(r.mine, 'sections/Soccer.json')), SOCCER);
+});
+
+test('Undo is refused after an editor changed the block, even before the loader noticed', async t => {
+  const r = await rig(t);
+  const made = await r.run({ action: 'create', kind: 'section', name: 'Soccer', block: SOCCER });
+  const mine = `${JSON.stringify({ ...SOCCER, title: 'Mine' })}\n`;
+  writeFileSync(join(r.mine, 'sections', 'Soccer.json'), mine);
+  const result = await undoBlockWrite(undoOf(made), r.deps);
+  assert.equal(result.ok, false);
+  assert.equal(r.read(r.mine, 'sections/Soccer.json'), mine);
+});
+
+test('a theme or keys file the loader would skip is refused with its reason and not kept', async t => {
+  const r = await rig(t);
+  const plain = { light: {}, night: {} };
+  done(await r.run({ action: 'create', kind: 'theme', name: 'Calm', block: plain }));
+  const unreadable = { light: { '--ink': '#ffffff', '--paper': '#ffffff' }, night: {} };
+  const theme = await r.run({ action: 'edit', kind: 'theme', name: 'Calm', block: unreadable });
+  assert.match(toolReply(theme), /^Refused\. Not saved: Theme Calm would be skipped: Light: --ink/);
+  assert.deepEqual(parsed(r.read(r.mine, 'themes/Calm.json')), plain);
+  const block = { bindings: { global: { x: 'mail.nothing' } } };
+  const keys = await r.run({ action: 'create', kind: 'keys', name: 'Mine', block });
+  assert.match(
+    toolReply(keys),
+    /^Refused\. Not saved: Keys Mine would be skipped: .*unknown command/,
+  );
+  assert.equal(r.read(r.mine, 'keys/Mine.json'), undefined);
+});
