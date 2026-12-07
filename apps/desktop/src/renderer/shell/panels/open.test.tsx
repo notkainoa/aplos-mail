@@ -11,7 +11,8 @@ import {
   syncPanelCommands,
   type InstalledPanel,
 } from './installs';
-import { attachPanelCommands } from './PanelInstalls';
+import { attachPanelCommands, connectPanelCommands } from './PanelInstalls';
+import { openCompose, COMPOSE_SCREEN } from '../store-compose';
 import { PanelPlaces, panelItems } from './PanelPlaces';
 import {
   loadablePanel,
@@ -126,5 +127,32 @@ test('the registry runs a panel command whether or not the panel is mounted, and
   detach();
   syncPanelCommands(registry, [] as InstalledPanel[], synced);
   assert.equal(registry.get('triage.markSeen'), undefined);
+  setScreen('home');
+});
+
+const CLASHING = {
+  ...ADDED!,
+  manifest: {
+    ...ADDED!.manifest,
+    name: 'mail',
+    title: 'compose',
+    commands: [{ id: 'moveToLabel', label: 'Move it' }],
+  },
+} as InstalledPanel;
+
+test('a panel whose command id is the core’s gets no commands, and the core’s command is left alone', () => {
+  const registry = wiredRegistry();
+  const builtIn = registry.get('mail.moveToLabel');
+  assert.ok(builtIn);
+  const { synced, detach } = connectPanelCommands(registry, [CLASHING], new Set());
+  assert.equal(synced.has('mail'), false);
+  assert.equal(registry.get('mail.moveToLabel')?.handlers, builtIn.handlers);
+  detach();
+});
+
+test('a panel titled like a core screen is still a panel: New message leaves it for compose', () => {
+  setScreen(panelScreen(CLASHING));
+  openCompose();
+  assert.deepEqual(getScreen(), COMPOSE_SCREEN);
   setScreen('home');
 });
