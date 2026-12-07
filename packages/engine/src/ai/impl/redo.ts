@@ -294,14 +294,22 @@ async function drainOnce(
   const results = await decideMany(items, slow.config, slow.decider);
   if (slow.source.current?.() === false) return 0;
   const writes: RecordWrite[] = [];
+  const capped = !capOpen(slow.config.dailyCap, slow.decider.usage, slow.decider.now());
+  const unasked: Queued[] = [];
   results.forEach((w, i) => {
-    // The plain facts already had their say in the fast speed; a failed or capped call writes nothing.
-    if (!w || w.decidedBy === 'facts') return;
     const q = batch.find(
       b => b.remoteThreadId === items[i].remoteThreadId && b.accountId === items[i].accountId,
     );
-    if (q) writes.push(placed(compiled, q, w, deps.now()));
+    if (!w || !q) return;
+    // The plain facts already had their say in the fast speed; a failed call writes nothing, and one the cap
+    // refused (such as when new mail spent it meanwhile) stays queued for the next day.
+    if (w.decidedBy === 'facts') {
+      if (capped) unasked.push(q);
+      return;
+    }
+    writes.push(placed(compiled, q, w, deps.now()));
   });
+  state.queue.unshift(...unasked);
   commitAll(deps.store, [...writes, ...saveWrites(deps, state)]);
   return writes.length;
 }

@@ -418,3 +418,49 @@ test('saved work resumes when the engine starts again on a new day', async () =>
   await until(() => metaOf(again, BLOCKS_REDO_KEY) === undefined);
   await again.engine.close();
 });
+
+test('a call the cap refuses partway stays saved: new mail spent the day meanwhile', async () => {
+  const fake = fakeTransport();
+  let spendFirst: (() => void) | undefined;
+  const transport: AiTransport = {
+    ...fake.transport,
+    chat: req => {
+      const spend = spendFirst;
+      spendFirst = undefined;
+      if (isDecider(req) && spend) {
+        spend();
+        return Promise.reject(new Error('the day is spent'));
+      }
+      return fake.transport.chat(req);
+    },
+  };
+  const w = await world(transport, userFiles(PARCEL_FILES).files);
+  await w.call('Settings/set', {
+    opId: 'cap',
+    patch: { ai: { dailyCap: { enabled: true, tokens: 50 } } },
+  });
+  await consentNow(w);
+  seed(w, [shipping('m1', 'T-recent', 5)]);
+  spendFirst = () =>
+    w.services.store.commit({
+      opId: 'spent',
+      origin: 'system',
+      writes: [
+        {
+          kind: 'aiUsage',
+          day: localDay(w.clock.now()),
+          provider: 'groq',
+          model: 'openai/gpt-oss-20b',
+          lane: 'background',
+          requests: 1,
+          tokensIn: 60,
+        },
+      ],
+    });
+  const { compiled } = await decideBlocks(w.services);
+  const report = (await w.services.blocksChanged!.onBlocksChanged(compiled)) as RedoReport;
+  assert.deepEqual(report, { moved: 0, decided: 0, left: 1 });
+  assert.equal(savedBlocks(w) !== undefined, true);
+  assert.equal(metaOf(w, BLOCKS_REDO_AT_KEY), String(nextDayStart(w.clock.now())));
+  await w.engine.close();
+});
