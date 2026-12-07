@@ -1,7 +1,7 @@
-// Live Home: the panel, the real wall and the core over a fake of the record API (it has not landed on next yet).
+// Live Home: the panel, the real wall and the core over Home's feed, on a fake of the engine's record calls.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { setImmediate as tick } from 'node:timers/promises';
+import { setImmediate as tick, setTimeout as delay } from 'node:timers/promises';
 import { PAPER_COLOR_TOKENS } from '@aplos/contract/panels/kit';
 import type { PanelAction, PanelTheme } from '@aplos/contract/panels/protocol';
 import { createHomePanel } from '../../../src/renderer/screens/home/panel/homePanel';
@@ -11,7 +11,8 @@ import { grantFor } from '../../../src/renderer/shell/panels/grant';
 import { createPanelWall, type PanelAnswer } from '../../../src/renderer/shell/panels/wall';
 import { FAKE_KEYS } from '../panel/fakeHomeHost';
 import { homeRecord, largeHome, sampleHome } from '../panel/homeFixtures';
-import { createFakeRecordPort } from './fakeRecordPort';
+import { createHomeFeed } from '../../../src/renderer/screens/home/live/homeFeed';
+import { createFakeRecordApi } from './fakeRecordApi';
 import { createLiveCore } from './liveCore';
 
 const theme: PanelTheme = {
@@ -26,11 +27,13 @@ function key(k: string) {
 }
 
 async function settle() {
-  for (let i = 0; i < 20; i += 1) await tick();
+  for (let i = 0; i < 20; i += 1) await (i % 2 ? tick() : delay(0));
 }
 
 function start(seed = sampleHome(), refuse?: (action: PanelAction) => string | null) {
-  const port = createFakeRecordPort(seed);
+  const port = createFakeRecordApi(seed);
+  const feed = createHomeFeed(port, 0);
+  port.onFrame(() => feed.changed());
   const acted: PanelAction[] = [];
   const opened: string[] = [];
   const handed: string[] = [];
@@ -41,7 +44,7 @@ function start(seed = sampleHome(), refuse?: (action: PanelAction) => string | n
     if (action.op === 'done' || action.op === 'trash') port.remove(action.conversationId);
     return { ok: true };
   };
-  const core = createLiveCore(port, {
+  const core = createLiveCore(feed, {
     act,
     open: id => void opened.push(id),
     key: chord => void handed.push(chord),
@@ -73,10 +76,7 @@ test('live Home reads every section through the wall and keeps each record whole
   const { port, panel, ids } = start();
   await settle();
   assert.deepEqual(ids(), ['c0', 'c1', 'c2', 'c3', 'c4', 'c6', 'c7']);
-  assert.deepEqual(
-    [...new Set(port.reads.map(read => read.section))],
-    ['needsYou', 'updates', 'newPeople', 'waitingOn'],
-  );
+  assert.equal(port.pages.length, 1, 'one read of the feed fills every section');
   const shown = homeRows(panel.store).find(row => row.record.conversationId === 'c1')!.record;
   assert.deepEqual(
     shown,
@@ -92,7 +92,7 @@ test('10,000 conversations arrive in pages', async () => {
     ids().length,
     [...port.records.values()].filter(r => r.treatment !== 'hidden').length,
   );
-  assert.ok(port.reads.every(read => read.limit <= 500));
+  assert.equal(port.pages.length, 10, 'the feed is read in pages of 1,000');
 });
 
 test('a record the engine changes moves on Home', async () => {

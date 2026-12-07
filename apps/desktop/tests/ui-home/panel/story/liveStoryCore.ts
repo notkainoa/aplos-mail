@@ -1,6 +1,5 @@
-// The live path's story: Home in its sandboxed frame behind the real wall, which reads through the core over a fake
-// of the record API (`mail.record`, the feed, `mail.correct`) until it lands on next. Done and Trash leave the fake
-// the way the engine's records would.
+// The live path's story: Home in its sandboxed frame behind the real wall, which reads Home's feed over a fake of the
+// engine's record calls. Done and Trash leave the fake the way the engine's records would.
 import '../../../../src/renderer/ui/generated/tokens.css';
 import type { PanelAction } from '@aplos/contract/panels/protocol';
 import { PANEL_PORT_MESSAGE } from '../../../../src/renderer/shell/panels/frame';
@@ -10,7 +9,8 @@ import { createPanelWall } from '../../../../src/renderer/shell/panels/wall';
 import { HOME_PANEL_MANIFEST } from '../../../../src/renderer/screens/home/panel/homePanelManifest';
 import { FAKE_KEYS } from '../fakeHomeHost';
 import { largeHome, sampleHome } from '../homeFixtures';
-import { createFakeRecordPort } from '../../live/fakeRecordPort';
+import { createHomeFeed } from '../../../../src/renderer/screens/home/live/homeFeed';
+import { createFakeRecordApi } from '../../live/fakeRecordApi';
 import { createLiveCore } from '../../live/liveCore';
 
 const params = new URLSearchParams(location.search);
@@ -23,7 +23,9 @@ function storyRecords() {
   return sampleHome();
 }
 
-const port = createFakeRecordPort(storyRecords());
+const port = createFakeRecordApi(storyRecords());
+const feed = createHomeFeed(port);
+port.onFrame(() => feed.changed());
 
 async function act(action: PanelAction) {
   if (params.has('refuse') && action.op === 'done')
@@ -32,7 +34,7 @@ async function act(action: PanelAction) {
   return { ok: true } as const;
 }
 
-const core = createLiveCore(port, {
+const core = createLiveCore(feed, {
   act,
   open: () => {},
   key: () => {},
