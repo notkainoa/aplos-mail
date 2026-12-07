@@ -8,6 +8,7 @@ import type { BlockFileKind } from '../types';
 
 type Entry = BlocksSnapshot['blocks'][number];
 type Broken = BlocksSnapshot['broken'][number];
+type Theme = NonNullable<BlocksSnapshot['theme']>;
 
 /** The block a path names even when its file name cannot be a block's, so Settings can list the file. */
 export function refOfPath(path: string): BlockRef | undefined {
@@ -51,6 +52,16 @@ function fallbackOf(set: BlockSet, skipped: SkippedBlock): Broken['fallback'] {
   return ours ? 'ours' : 'none';
 }
 
+/** Your own theme when one loads (the first by name if you keep several); none means Paper, ours. */
+export function activeThemeOf(set: BlockSet): Theme | undefined {
+  const yours = set.blocks
+    .filter(block => block.file.kind === 'theme' && block.source === 'user')
+    .sort((a, b) => (a.file.name < b.file.name ? -1 : a.file.name > b.file.name ? 1 : 0));
+  const file = yours[0]?.file;
+  if (file?.kind !== 'theme') return undefined;
+  return { name: file.name, light: { ...file.block.light }, night: { ...file.block.night } };
+}
+
 export async function snapshotOf(
   loader: BlockLoader,
   set: BlockSet,
@@ -74,5 +85,6 @@ export async function snapshotOf(
       versions: kept,
     });
   }
-  return { blocks, broken };
+  const theme = activeThemeOf(set);
+  return theme ? { blocks, broken, theme } : { blocks, broken };
 }
