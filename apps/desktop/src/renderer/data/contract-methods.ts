@@ -70,6 +70,14 @@ export const CONTRACT_METHODS = {
     gaps: ['F9-8', 'F9-9'],
     notes: 'opId minted; one SubmissionAction per intent; Submission.queuedAt drives the drain bar',
   },
+  'view.query': {
+    method: 'View/query',
+    kind: 'call',
+    gaps: [],
+    notes: 'a code panel reads one thread’s message ids',
+  },
+  'message.get': { method: 'Message/get', kind: 'call', gaps: [], notes: '' },
+  'draft.get': { method: 'Draft/get', kind: 'call', gaps: [], notes: '' },
   'draft.set': {
     method: 'Draft/set',
     kind: 'call',

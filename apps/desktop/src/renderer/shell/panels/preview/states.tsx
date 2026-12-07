@@ -3,7 +3,7 @@
  * the real wall and frame, over a fake core, with the core's real palette and toast stack drawn above the frame.
  * The real Paper kit and the engine's panel calls are not on next yet.
  */
-import { useMemo, type ReactElement } from 'react';
+import { useEffect, useMemo, type ReactElement } from 'react';
 import { PanelManifest } from '@aplos/contract/panels/manifest';
 import { createAppRegistry, DEFAULT_KEY_PREFS, type CommandContext } from '../../../commands';
 import { openPalette, paletteView } from '../../../screens/palette/palette.model';
@@ -15,6 +15,8 @@ import { createFakeCore, fakeRecord } from '../fake-core';
 import { grantFor } from '../grant';
 import { PanelFrame } from '../PanelFrame';
 import { AccessSheetView } from '../AccessSheet';
+import { askOwner, type PanelAsk } from '../confirm';
+import { PanelConfirm } from '../PanelConfirm';
 import { panelCommandSpecs } from '../installs';
 import { PanelsGroupView } from '../../../screens/settings/blocks/PanelsGroup';
 import { liveTheme } from '../theme';
@@ -142,6 +144,27 @@ const UNDO_TOAST = {
   persistent: true,
 };
 
+/** The panel's request, waiting on the core's card above the frame. */
+function Asking({ ask }: { ask: PanelAsk }) {
+  useEffect(() => {
+    void askOwner(ask);
+  }, [ask]);
+  return (
+    <>
+      <Panel script="list" />
+      <PanelConfirm />
+    </>
+  );
+}
+
+const FORWARD: PanelAsk = {
+  op: 'forward',
+  panel: 'Triage',
+  subject: 'October illustrations',
+  to: ['sam@team.example'],
+};
+const DELETE: PanelAsk = { op: 'deleteForever', panel: 'Triage', subject: 'Invoice 0412', to: [] };
+
 export interface StateEntry {
   readonly title: string;
   readonly render: () => ReactElement;
@@ -199,6 +222,14 @@ export const states: Record<string, StateEntry> = {
         onRevoke={noop}
       />
     ),
+  },
+  'panel-forward': {
+    title: "A panel asks to forward: the core's own card above the frame, nothing sent until yes",
+    render: () => <Asking ask={FORWARD} />,
+  },
+  'panel-delete': {
+    title: 'A panel asks to delete forever: the card defaults to Keep it',
+    render: () => <Asking ask={DELETE} />,
   },
   'panel-toast': {
     title: 'The core Undo toast drawn above the panel frame',

@@ -13,6 +13,13 @@ html:has(> .hp) {
   --hp-fact: var(--space-5);
   --hp-brief-end: var(--space-3);
   --hp-notice: var(--row);
+  /* The focus letter's slot: the card plus its air (4 px above, 8 px below). With no summary coming, the card fits
+     the meta line, one line of subject at summary size and the buttons; `1lh` is that line, on the element using it. */
+  --hp-letter: calc(var(--focus-letter) + var(--space-3));
+  --hp-letter-fit: calc(
+    var(--space-3) + var(--space-5) + var(--control-xs) + var(--space-2) + 1lh + var(--space-4) +
+      var(--control-md) + var(--space-4)
+  );
   position: relative;
   box-sizing: border-box;
   height: 100%;
@@ -25,9 +32,11 @@ html:has(> .hp) {
 }
 .hp[data-density='roomy'] {
   --hp-row: var(--row-roomy);
+  --hp-letter: calc(var(--focus-letter-roomy) + var(--space-3));
 }
 .hp[data-density='compact'] {
   --hp-row: var(--row-compact);
+  --hp-letter: calc(var(--focus-letter-compact) + var(--space-3));
 }
 
 .hp-probe {
@@ -52,6 +61,13 @@ html:has(> .hp) {
 }
 .hp-probe__notice {
   height: var(--hp-notice);
+}
+.hp-probe__letter {
+  height: var(--hp-letter);
+}
+.hp-probe__letter-fit {
+  height: var(--hp-letter-fit);
+  font: var(--type-summary);
 }
 
 .hp-scroll {
@@ -94,6 +110,12 @@ html:has(> .hp) {
 .hp-header__count {
   color: var(--dim);
   font-variant-numeric: tabular-nums;
+}
+/* New mail waiting under hold: a quiet count, never a jump. */
+.hp-header__new {
+  color: var(--accent);
+  font: var(--type-small);
+  letter-spacing: var(--track-small);
 }
 
 .hp-row {
@@ -202,4 +224,105 @@ html:has(> .hp) {
 }
 .hp-why[hidden] {
   display: none;
+}
+
+/* The focus letter (DESIGN.md §4.6, §7.2): a card in the cursor row's place, fixed height per density. */
+.hp-row.hp-letter-slot {
+  height: calc(var(--hp-letter) + var(--hp-facts, 0) * var(--hp-fact));
+}
+.hp-row.hp-letter-slot[data-fit='content'] {
+  height: calc(var(--hp-letter-fit) + var(--hp-facts, 0) * var(--hp-fact));
+  font: var(--type-summary);
+}
+.hp-letter {
+  position: absolute;
+  inset: var(--space-1) 0 var(--space-2);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  /* The text starts where a row's sender starts and the date ends where a row's date ends. */
+  padding: var(--space-5) var(--space-3) var(--space-4) var(--space-5);
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background-color: var(--paper);
+  box-shadow: var(--elev-card);
+  color: var(--ink);
+  font: var(--type-base);
+  letter-spacing: var(--track-base);
+  cursor: default;
+}
+.hp-letter__meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--control-xs);
+}
+.hp-letter__sender {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hp-letter__date {
+  flex: none;
+  margin-left: auto;
+  color: var(--dim);
+  font: var(--type-small);
+  letter-spacing: var(--track-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hp-letter__summary,
+.hp-letter__subject {
+  display: -webkit-box;
+  flex: none;
+  margin: var(--space-2) 0 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--ink);
+  font: var(--type-summary);
+  letter-spacing: var(--track-summary);
+}
+/* No AI: the subject at summary size in SF, one line, and no error anywhere. */
+.hp-letter__subject {
+  -webkit-line-clamp: 1;
+  font-family: var(--font-sans);
+  letter-spacing: var(--track-base);
+}
+.hp-letter[data-state='refused'] .hp-letter__summary {
+  -webkit-line-clamp: 1;
+}
+.hp-letter .hp-brief__facts {
+  flex: none;
+  padding: 0;
+}
+.hp-letter__error {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-top: var(--space-1);
+  font: var(--type-small);
+  letter-spacing: var(--track-small);
+}
+.hp-letter__reason {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hp-letter__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  min-width: 0;
+  margin-top: auto;
 }

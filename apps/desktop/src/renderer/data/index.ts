@@ -890,7 +890,14 @@ export const api: DataApi = {
     set: ((...args: unknown[]) =>
       forward('submission', 'set', args)) as DataApi['submission']['set'],
   },
+  view: {
+    query: ((...args: unknown[]) => forward('view', 'query', args)) as DataApi['view']['query'],
+  },
+  message: {
+    get: ((...args: unknown[]) => forward('message', 'get', args)) as DataApi['message']['get'],
+  },
   draft: {
+    get: ((...args: unknown[]) => forward('draft', 'get', args)) as DataApi['draft']['get'],
     set: ((...args: unknown[]) => forward('draft', 'set', args)) as DataApi['draft']['set'],
     destroy: ((...args: unknown[]) =>
       forward('draft', 'destroy', args)) as DataApi['draft']['destroy'],
