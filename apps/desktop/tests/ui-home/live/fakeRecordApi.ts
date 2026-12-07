@@ -15,6 +15,8 @@ export interface FakeRecordApi extends RecordCalls {
   readonly pages: { after?: string; limit: number }[];
   readonly fixes: RecordFix[];
   refuseFixes: boolean;
+  /** `Record/home` fails while set, as when the engine is away. */
+  failHome: boolean;
   write(record: PanelRecord): void;
   remove(conversationId: string): void;
   /** The `Record` state frame: it names no ids. */
@@ -52,8 +54,10 @@ export function createFakeRecordApi(
     pages: [],
     fixes: [],
     refuseFixes: false,
+    failHome: false,
     async home({ after, limit }): Promise<HomeFeedPage> {
       api.pages.push({ ...(after === undefined ? {} : { after }), limit });
+      if (api.failHome) throw new Error('engine away');
       const order = feedOrder(api.order, records.values());
       const list = feedList(order, records.values());
       const start = after === undefined ? 0 : Number(after);
