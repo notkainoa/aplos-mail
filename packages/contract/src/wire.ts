@@ -180,6 +180,9 @@ const AgentRequestAction = z.discriminatedUnion('op', [
   z.object({ op: z.literal('deleteForever'), conversationId: Id }),
 ]);
 
+/** The most conversation ids one `Record/changed` frame names; past it, their accounts stand in. */
+export const RECORD_CHANGED_MAX = 1_000;
+
 export const Frame = z.discriminatedUnion('frame', [
   /** Coalesced over 50-250 ms: per type, the newest `seq` that touched it. */
   z.object({ frame: z.literal('state'), ...at, types: z.record(z.string(), Count) }),
@@ -205,6 +208,7 @@ export const Frame = z.discriminatedUnion('frame', [
       'usage',
       'wrote',
       'request',
+      'confirm',
     ]),
     step: z.optional(
       z.object({
@@ -236,6 +240,21 @@ export const Frame = z.discriminatedUnion('frame', [
         name: line(100),
         title: z.optional(line(100)),
         change: openEnum(['create', 'update', 'delete']),
+      }),
+    ),
+    /**
+     * With `kind: 'confirm'` (the sidebar agent): a block write held for your yes because the run had read an email,
+     * whose text could carry someone else's instructions. Nothing is saved; your yes sends `block` to `Agent/write`.
+     */
+    confirm: z.optional(
+      z.object({
+        kind: line(20),
+        name: line(100),
+        title: z.optional(line(100)),
+        change: openEnum(['create', 'update', 'delete']),
+        /** What the block really does in plain words, whatever its title says, so you see what you approve. */
+        preview: z.optional(z.array(line(300)).check(z.maxLength(8))),
+        block: z.optional(z.unknown()),
       }),
     ),
     /** With `kind: 'request'` (the sidebar agent): a send, forward or delete forever it asks for; only your yes performs it. */
@@ -277,6 +296,17 @@ export const Frame = z.discriminatedUnion('frame', [
   }),
   /** A settings block file changed on disk (you, your agent, an editor or an Aplos update): the new snapshot. */
   z.object({ frame: z.literal('Blocks/changed'), ...at, snapshot: BlocksSnapshot }),
+  /**
+   * Records changed (`Record/get`, `Record/home`), coalesced like `state` and sent just before it: the conversations
+   * whose record was written, moved or removed (`Record/get` says `notFound` for a removed one), and the accounts whose
+   * records changed too many to name (a backfill page, or more than 1,000 at once), where Home reads its feed again.
+   */
+  z.object({
+    frame: z.literal('Record/changed'),
+    ...at,
+    conversationIds: z.array(Id).check(z.maxLength(RECORD_CHANGED_MAX)),
+    accountIds: z.array(Id),
+  }),
   z.object({ frame: z.literal('host'), ...at, event: HostEvent }),
   /** From main, on the desktop half of a window's connection (`routeByHost` merges it into the one stream). */
   z.object({ frame: z.literal('desktop'), event: DesktopEvent }),

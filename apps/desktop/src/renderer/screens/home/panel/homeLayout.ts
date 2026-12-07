@@ -1,6 +1,6 @@
 // Home's rows as fixed-height items (DESIGN.md §5 rule 13): each height follows from the treatment and the density,
 // never from measuring the row, so 10,000 conversations scroll by arithmetic.
-import { HOME_SECTIONS, sectionLabel } from './homeSections';
+import { sectionLabel } from './homeSections';
 import type { HomeRow, HomeStore } from './homeStore';
 import { homeRows } from './homeStore';
 
@@ -54,7 +54,7 @@ export function itemHeight(item: HomeItem, metrics: HomeMetrics): number {
 function sectionItems(store: HomeStore, rows: readonly HomeRow[]): HomeItem[] {
   const items: HomeItem[] = [];
   let rowIndex = 0;
-  for (const { name } of HOME_SECTIONS) {
+  for (const name of store.order) {
     let count = 0;
     while (rowIndex + count < rows.length && rows[rowIndex + count].section === name) count += 1;
     const reason = store.readErrors.get(name);

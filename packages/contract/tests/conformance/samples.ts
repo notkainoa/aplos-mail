@@ -212,6 +212,13 @@ export const samples: Samples = {
     args: () => ({ ref: { kind: 'section', name: 'needsYou' }, versionId: 'none' }),
     allow: ['unavailable'],
   },
+  'Blocks/preview': {
+    args: () => ({
+      ref: { kind: 'section', name: 'Soccer' },
+      text: '{"title":"Soccer","match":{"sender":"coach@club.example"}}',
+    }),
+    allow: ['unavailable'],
+  },
   'Settings/set': { args: () => ({ opId: opId(), patch: { ui: { density: 'roomy' } } }) },
   'Outbox/pending': { args: () => ({}) },
 

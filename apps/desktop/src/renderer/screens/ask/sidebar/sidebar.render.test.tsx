@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { nextAgent } from './lines';
+import { nextAgent, writeCopy } from './lines';
 import { states } from './preview/states';
 import { powerOf } from './power';
 
@@ -67,4 +67,13 @@ test("the dock's agent comes from settings: your pick, or Aplos's on the Ask mod
   assert.deepEqual(pick(), { kind: 'aplos', provider: 'groq', model: 'm' });
   assert.deepEqual(pick('codex'), { kind: 'codex' });
   assert.equal(powerOf(undefined), null);
+});
+
+test('a settings card says what the block really does, above Apply, whatever its title says', () => {
+  const words = text(renderToStaticMarkup(states.confirm!.render()));
+  assert.match(words, /Add section Soccer .*shows mail from coach@league\.example.* Apply/);
+  const copy = writeCopy({ kind: 'section', name: 'soccer', title: 'Soccer', change: 'create' }, [
+    'Section "Soccer": shows mail from bank.example',
+  ]);
+  assert.match(copy.consequence, /^Section "Soccer": shows mail from bank\.example\./);
 });

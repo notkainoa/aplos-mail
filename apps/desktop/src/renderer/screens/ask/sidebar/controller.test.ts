@@ -21,6 +21,13 @@ const SOCCER: BlockWrite = {
   change: 'create',
   body: { match: { from: ['coach@league.example'] } },
 };
+const SHIPPING: BlockWrite = {
+  kind: 'treatment',
+  name: 'shipping',
+  title: 'Shipping',
+  change: 'update',
+  body: { match: { topic: 'shipping' }, treatment: 'line' },
+};
 const SEND: IrreversibleRequest = {
   action: { op: 'send', draftId: 'draft-1' },
   target: 'Reply to Jordan Park',
@@ -219,4 +226,47 @@ test('Esc stops, then clears the field, then closes', async () => {
     closed += 1;
   });
   assert.equal(closed, 1);
+});
+
+test('a write held after reading mail waits for your yes; yes writes it with Undo, no writes nothing', async () => {
+  const { writer, agent } = setup(async function* (_input, tools) {
+    const first = await tools.confirmWrite(SOCCER);
+    yield { type: 'text', text: first.ok ? 'Added.' : 'Left it.' };
+    const second = await tools.confirmWrite(SHIPPING);
+    yield { type: 'text', text: second.ok ? 'Changed.' : 'Left it.' };
+  });
+  const run = agent.ask('Sort the league mail');
+  await until(() => pendingGrant(agent.get()) !== undefined);
+  assert.equal(writer.files.size, 0, 'nothing is written before your yes');
+  acceptPending(agent);
+  await until(() => agent.get().turns[0]?.grants.length === 2);
+  escape(agent, () => undefined);
+  await run;
+  const turn = agent.get().turns[0]!;
+  assert.deepEqual(
+    turn.grants.map(g => [g.request.kind, g.state]),
+    [
+      ['write', 'granted'],
+      ['write', 'declined'],
+    ],
+  );
+  assert.deepEqual(lines(agent), ['New section Soccer.']);
+  assert.ok(writer.files.has('section/soccer'));
+  assert.equal(writer.files.has('treatment/shipping'), false);
+  await agent.undoNewest();
+  assert.equal(writer.files.has('section/soccer'), false);
+});
+
+test('stopping the turn answers an open settings card with no', async () => {
+  let outcome: unknown;
+  const { writer, agent } = setup(async function* (_input, tools) {
+    outcome = await tools.confirmWrite(SOCCER);
+    yield { type: 'text', text: 'Left it.' };
+  });
+  const run = agent.ask('Sort the league mail');
+  await until(() => pendingGrant(agent.get()) !== undefined);
+  agent.stop();
+  await run;
+  assert.deepEqual(outcome, { ok: false, reason: 'stopped' });
+  assert.equal(writer.files.size, 0);
 });
