@@ -13,6 +13,7 @@ import {
   type BlockFiles,
 } from '@aplos/engine/blocks/loader';
 import type { BlockFolders } from '@aplos/engine';
+import { livePanelCommands } from '../panels/commands';
 
 /** Your block folder: `<userData>/blocks`. */
 export const blocksFolder = (dataDir: string) => join(dataDir, 'blocks');
@@ -109,7 +110,20 @@ export function nodeBlockFiles(root: string, options: { readOnly?: boolean } = {
   };
 }
 
-/** The host port: your folder under userData; the defaults are the engine's own. */
+/**
+ * The host port: your folder under userData; the defaults are the engine's own. A keys file may also name the commands
+ * of the panels you added (`<userData>/panels`), so a panel added or revoked rechecks the keys files.
+ */
 export function hostBlockFolders(dataDir: string): BlockFolders {
-  return { user: nodeBlockFiles(blocksFolder(dataDir)) };
+  const files = nodeBlockFiles(blocksFolder(dataDir));
+  const panels = livePanelCommands(join(dataDir, 'panels'));
+  const watchBoth: BlockFiles['watch'] = changed => {
+    const stopFiles = files.watch(changed);
+    const stopPanels = panels.watch(() => changed('keys/'));
+    return () => {
+      stopFiles();
+      stopPanels();
+    };
+  };
+  return { user: { ...files, watch: watchBoth }, commands: panels.commands };
 }

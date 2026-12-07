@@ -8,9 +8,10 @@ import type { SectionProps } from '../sections/types';
 import { BlocksSettings } from './BlocksSettings';
 import type { BlocksHost } from './controller';
 import { BLOCK_GROUPS } from './model';
+import { PanelsGroup } from './PanelsGroup';
 
 export function BlocksSection({ host }: SectionProps) {
-  const { blocks, toast, pushUndo } = host;
+  const { blocks, panels, toast, pushUndo } = host;
   const undoLine = useMemo<BlocksHost>(
     () => ({
       undoLine(message, undo) {
@@ -20,7 +21,18 @@ export function BlocksSection({ host }: SectionProps) {
     }),
     [toast, pushUndo],
   );
+  const panelsGroup = panels ? <PanelsGroup panels={panels} host={undoLine} /> : null;
   if (!blocks)
-    return <NotAvailable section="blocks" anchor={BLOCK_GROUPS[0]!.anchor} label="Blocks" />;
-  return <BlocksSettings source={blocks} host={undoLine} />;
+    return (
+      <>
+        <NotAvailable section="blocks" anchor={BLOCK_GROUPS[0]!.anchor} label="Blocks" />
+        {panelsGroup}
+      </>
+    );
+  return (
+    <>
+      <BlocksSettings source={blocks} host={undoLine} />
+      {panelsGroup}
+    </>
+  );
 }

@@ -1,4 +1,5 @@
-import { app, BrowserWindow, nativeTheme, session } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeTheme, session } from 'electron';
+import type { IpcMainInvokeEvent } from 'electron';
 import { join } from 'node:path';
 import { DraftOwnership } from './desktop-policy';
 import type { Listener } from '../shared/native-bridge';
@@ -36,6 +37,9 @@ import type { FrameLinkSinks } from '../host/protocol/frame-links';
 import { isPanelDocumentUrl } from '../host/panels/scheme';
 import { installPanelProtocol } from '../host/panels/protocol';
 import { attachPanelKeyRelay } from '../host/panels/keys';
+import { attachPanelInstalls } from '../host/panels/install';
+import { openPanelStore, type PanelStore } from '../host/panels/store';
+import { PANELS_CHANNEL, type PanelInstalls } from '../shared/panel-install';
 
 const windows = new Set<BrowserWindow>();
 const claims = new DraftOwnership();
@@ -144,9 +148,26 @@ const panelRoots = () => [
   join(dataDirOverride ?? app.getPath('userData'), 'panels'),
   join(__dirname, '..', 'panels'),
 ];
-/** The `aplos-panel://` handler, once, before the first window can frame a panel. */
+let panelStore: PanelStore | undefined;
+const panels = () => {
+  const [user, defaults] = panelRoots();
+  return (panelStore ??= openPanelStore({ user, defaults }));
+};
+/** Only the app's own page asks to list, grant or revoke a panel. */
+function fromAppPage(event: IpcMainInvokeEvent): boolean {
+  const frame = event.senderFrame;
+  return !!frame && frame === event.sender.mainFrame && trustedURL(frame.url);
+}
+function sendPanels(installs: PanelInstalls) {
+  for (const win of BrowserWindow.getAllWindows())
+    if (!win.isDestroyed()) win.webContents.send(PANELS_CHANNEL, installs);
+}
+/** The `aplos-panel://` handler, once, before the first window can frame a panel: yours load only once granted. */
 function installPanels() {
-  if (installPanelProtocol(session.defaultSession, panelRoots)) allowPanelFrames();
+  if (!installPanelProtocol(session.defaultSession, panelRoots, name => panels().allowed(name)))
+    return;
+  allowPanelFrames();
+  attachPanelInstalls({ ipcMain, store: panels(), trusted: fromAppPage, broadcast: sendPanels });
 }
 /** The app's own data directory: the oauth-return nonce registry the utility process writes lives under it. */
 const oauthReturnsDir = () => join(dataDirOverride ?? app.getPath('userData'), 'oauth-returns');
