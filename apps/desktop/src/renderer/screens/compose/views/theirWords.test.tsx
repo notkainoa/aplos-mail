@@ -24,6 +24,11 @@ test('their own words are shown in full, without the quoted history under them',
   assert.equal(got, WORDS);
 });
 
+test('a `>` quote the engine did not mark is left out too, and an all-quote body shows nothing', () => {
+  assert.equal(theirText(body(`${WORDS}\n\n> Here are the plans.\n> Alex`), 'Could you…'), WORDS);
+  assert.equal(theirText(body('> Here are the plans.\n> Alex'), 'Here are'), '');
+});
+
 test('until the body is in, the snippet stands in', () => {
   assert.equal(theirText(undefined, ' Could you send the photos '), 'Could you send the photos');
 });

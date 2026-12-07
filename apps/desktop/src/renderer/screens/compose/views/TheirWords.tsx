@@ -1,14 +1,16 @@
 /**
  * The words you are answering (RETHINK.md Part 1 item 7): on the compose page a reply shows the message it replies
  * to as the person wrote it, never Aplos's short version, in the quiet quote style under the text. Their own words
- * only: the quoted history in it is left out, and until the body is in, the message's snippet stands in.
+ * only: the quoted history in it (the engine's ranges, else the reader's `>` rule) is left out, a body that is all
+ * quote shows nothing, and until the body is in, the message's snippet stands in.
  */
 import { useMessageBody, useRow, type Message, type MessageBody } from '../../../data';
+import { quotedRangesFor } from '../../../mailframe';
 
 /** The body's text without its quoted history; the snippet when there is no body (yet). */
 export function theirText(body: MessageBody | undefined, snippet: string): string {
   if (!body) return snippet.trim();
-  const ranges = [...body.quoted].sort((a, b) => a.start - b.start);
+  const ranges = quotedRangesFor(body.text, body.quoted).sort((a, b) => a.start - b.start);
   let kept = '';
   let at = 0;
   for (const range of ranges) {
@@ -16,7 +18,7 @@ export function theirText(body: MessageBody | undefined, snippet: string): strin
     at = Math.max(at, range.end);
   }
   kept += body.text.slice(at);
-  return kept.trim() || body.text.trim() || snippet.trim();
+  return kept.trim();
 }
 
 /** "Jordan Park wrote". */
