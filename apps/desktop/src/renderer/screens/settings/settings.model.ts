@@ -33,6 +33,8 @@ import type {
 import { envKeyReason, FEATURE_COPY, keySourceText, PROVIDER_NAMES } from '../../ui/settings/names';
 import { statusCopy, syncedLine } from '../../ui/status';
 import { accountLabel } from '../../ui/accountLabel';
+import { choiceOf } from './sorting';
+export { choiceOf, DEFAULT_SORTING } from './sorting';
 
 export type { SettingSection } from '../../commands';
 
@@ -551,7 +553,14 @@ export function leaseLine(
 
 /* ───────────────────────── AI ───────────────────────── */
 
-export const AI_FEATURES: readonly AiFeature[] = ['ask', 'summaries', 'drafts', 'plans', 'voice'];
+export const AI_FEATURES: readonly AiFeature[] = [
+  'ask',
+  'summaries',
+  'sorting',
+  'drafts',
+  'plans',
+  'voice',
+];
 export const HOSTED_ORDER: readonly ProviderId[] = [
   'groq',
   'openai',
@@ -708,7 +717,7 @@ export function modelNames(
   return names;
 }
 
-/** The Features table: Ask, Summaries, Drafts, Plans, Voice, each with the providers it may use and their models. */
+/** The Features table: Ask, Summaries, Sorting, Drafts, Plans, Voice, each with the providers it may use and their models. */
 export function featureRows(
   settings: Pick<Settings, 'ai'>,
   providers: readonly AiProvider[],
@@ -716,7 +725,7 @@ export function featureRows(
 ): Extract<ProviderTableProps, { kind: 'features' }>['rows'] {
   const order = [...HOSTED_ORDER, ...LOCAL_ORDER] as readonly ProviderId[];
   return AI_FEATURES.map(feature => {
-    const choice = settings.ai.features[feature];
+    const choice = choiceOf(settings.ai.features, feature);
     const options = order.filter(id => {
       const p = byId(providers, id);
       return p && usableFor(p, feature);
@@ -746,7 +755,7 @@ export function cascadeChoice(
   return first ? { provider: choice.provider, model: first } : null;
 }
 
-/** The patch for one feature's choice. `features` is replaced whole, so the other four are carried along. */
+/** The patch for one feature's choice. `features` is replaced whole, so the others are carried along. */
 export function featurePatch(
   settings: Pick<Settings, 'ai'>,
   feature: AiFeature,
@@ -961,7 +970,9 @@ export * from './settings.tools.model';
 
 /** The features that use a provider, so a key's removal can say what will stop. */
 export function featuresUsing(settings: Pick<Settings, 'ai'>, provider: string): string[] {
-  return AI_FEATURES.filter(f => settings.ai.features[f].provider === provider).map(featureLabel);
+  return AI_FEATURES.filter(f => choiceOf(settings.ai.features, f).provider === provider).map(
+    featureLabel,
+  );
 }
 
 /** "Ask and Summaries" / "Ask, Drafts and Voice". */

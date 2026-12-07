@@ -12,6 +12,7 @@ import {
   backgroundPlan,
   capPatch,
   cascadeChoice,
+  choiceOf,
   featureLabel,
   featurePatch,
   mailAllowedLabel,
@@ -243,12 +244,12 @@ export function createController(deps: ControllerDeps) {
 
   /* Feature choices the engine has not echoed back yet. `ai.features` is written whole, so a feature write built
    * on the stale read would silently revert a change that is still on its way (or just landed). */
-  type FeatureChoice = Settings['ai']['features'][AiFeature];
+  type FeatureChoice = NonNullable<Settings['ai']['features'][AiFeature]>;
   const pendingFeatures = new Map<AiFeature, FeatureChoice>();
   const featuresNow = (settings: Settings): Settings['ai']['features'] => {
     const stored = settings.ai.features;
     for (const [feature, choice] of [...pendingFeatures]) {
-      const s = stored[feature];
+      const s = choiceOf(stored, feature);
       if (s.provider === choice.provider && s.model === choice.model)
         pendingFeatures.delete(feature);
     }
@@ -433,7 +434,7 @@ export function createController(deps: ControllerDeps) {
     async changeFeature(feature: AiFeature, choice: { provider: ProviderId; model: string }) {
       const d = data();
       const features = featuresNow(d.settings);
-      const current = features[feature];
+      const current = choiceOf(features, feature);
       let models = d.models;
       if (choice.provider !== current.provider && !models?.[choice.provider]?.length) {
         try {

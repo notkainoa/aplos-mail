@@ -1,4 +1,5 @@
 import type { Settings } from '@aplos/contract';
+import { defaultSettings } from '../runtime/settings';
 import type { CommitExtension, CommitExtensionTx } from '../store/port';
 import { StoreError } from '../store/port';
 
@@ -12,12 +13,20 @@ import { StoreError } from '../store/port';
 /** The features background jobs run on: summaries, plans, and drafts for follow-ups (R2B-4). */
 const backgroundFeatures = ['summaries', 'plans', 'drafts'] as const;
 
+/** Sorting's default (the DECISIONS.md pair on Groq); kept out of the key, so a grant from before Sorting stays current. */
+const SORTING_DEFAULT = defaultSettings().ai.features.sorting!;
+
 /** What a grant covers: each background feature's provider, model and that provider's address ORIGIN+path
  * (a scheme flip on one host, or a different path on a shared gateway, re-asks). */
 export function consentKey(ai: Settings['ai']): string {
-  return backgroundFeatures
+  const sorting = ai.features.sorting;
+  const custom =
+    sorting &&
+    (sorting.provider !== SORTING_DEFAULT.provider || sorting.model !== SORTING_DEFAULT.model);
+  const features = custom ? [...backgroundFeatures, 'sorting' as const] : backgroundFeatures;
+  return features
     .map(feature => {
-      const { provider, model } = ai.features[feature];
+      const { provider, model } = ai.features[feature]!;
       const address = ai.providers[provider]?.address;
       let where = '';
       try {

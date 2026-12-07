@@ -7,6 +7,7 @@ import type { AiFeature } from '../../ui/props';
 import {
   AI_FEATURES,
   byId,
+  choiceOf,
   featureLabel,
   joinWords,
   providerName,
@@ -48,7 +49,7 @@ function blockedFeatures(
 ): Blocked[] {
   const out: Blocked[] = [];
   for (const feature of AI_FEATURES) {
-    const choice = settings.ai.features[feature];
+    const choice = choiceOf(settings.ai.features, feature);
     const p = byId(providers, choice.provider);
     if (!p || usableFor(p, feature)) continue;
     out.push({ feature, provider: choice.provider, reason: reasonOf(p, feature) });

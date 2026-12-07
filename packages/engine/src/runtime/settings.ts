@@ -54,6 +54,7 @@ export function defaultSettings(): Settings {
       features: {
         ask: groq('openai/gpt-oss-120b'),
         summaries: groq('openai/gpt-oss-120b'),
+        sorting: groq('openai/gpt-oss-20b'),
         drafts: groq('openai/gpt-oss-120b'),
         plans: groq('openai/gpt-oss-120b'),
         voice: groq('whisper-large-v3-turbo'),

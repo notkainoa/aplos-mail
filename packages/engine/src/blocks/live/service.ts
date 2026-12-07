@@ -3,7 +3,13 @@
  * snapshot to read and one after every change on disk, each version's summary, Reset to default and restore, and the
  * compiled blocks after every change.
  */
-import type { BlockComparison, BlocksSnapshot, BlockVersion, BlockWrite } from '@aplos/contract';
+import type {
+  BlockChange,
+  BlockComparison,
+  BlocksSnapshot,
+  BlockVersion,
+  BlockWrite,
+} from '@aplos/contract';
 import { blockPath } from '../loader/paths';
 import type { Clock } from '../../ports/time';
 import type { CommandRegistry } from '../check/commands';
@@ -29,8 +35,8 @@ export interface BlocksServiceOptions {
   defaults: BlockFiles;
   clock: Pick<Clock, 'now'>;
   commands?: CommandRegistry;
-  /** After every change, whoever made it. */
-  onSnapshot?(snapshot: BlocksSnapshot): void;
+  /** After every change, whoever made it; `outside` holds the lines of changes made outside Aplos (item 27). */
+  onSnapshot?(snapshot: BlocksSnapshot, outside: readonly BlockChange[]): void;
   /** After every change: what Home and the record run on now, and the blocks it was compiled from (the decider reads their kinds). */
   onCompiled?(compiled: CompiledBlocks, loaded: LoadedBlocks): void;
 }
@@ -84,15 +90,21 @@ function summaryOf(ref: BlockRef, text: string | undefined, commands?: CommandRe
   return previewBlock(file as Parameters<typeof previewBlock>[0], { commands }).summary;
 }
 
+const changeOf = ({ line, ref, undo }: ChangeLine): BlockChange => ({
+  line,
+  ...(ref ? { ref } : {}),
+  ...(undo ? { undo } : {}),
+});
+
 export async function openBlocksService(options: BlocksServiceOptions): Promise<BlocksService> {
   const { user, commands } = options;
   let queue = Promise.resolve();
-  const changed = (set: BlockSet) => {
+  const changed = (set: BlockSet, outside: readonly BlockChange[]) => {
     queue = queue
       .then(async () => {
         const loaded = loadedBlocks(set);
         options.onCompiled?.(compileBlocks(loaded), loaded);
-        options.onSnapshot?.(await snapshotOf(loader, set, commands));
+        options.onSnapshot?.(await snapshotOf(loader, set, commands), outside);
       })
       .catch(() => undefined);
   };
@@ -101,7 +113,7 @@ export async function openBlocksService(options: BlocksServiceOptions): Promise<
     defaults: options.defaults,
     clock: options.clock,
     commands,
-    onChange: (_lines, set) => changed(set),
+    onChange: (lines, set, outside) => changed(set, outside ? lines.map(changeOf) : []),
   });
   const versionOf = async (ref: BlockRef, entry: HistoryEntry): Promise<BlockVersion> => {
     const text = await readVersion(user, entry).catch(() => undefined);

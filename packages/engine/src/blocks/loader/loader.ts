@@ -31,8 +31,8 @@ export interface BlockLoaderOptions {
   clock: Pick<Clock, 'now'>;
   /** Every command a keys file may name. Default: the core registry; panels add theirs. */
   commands?: CommandRegistry;
-  /** Every change, whoever made it, with the set it produced. */
-  onChange?: (lines: readonly ChangeLine[], set: BlockSet) => void;
+  /** Every change, whoever made it, with the set it produced; `outside` when the watcher found it, not a call here. */
+  onChange?: (lines: readonly ChangeLine[], set: BlockSet, outside: boolean) => void;
 }
 
 export interface BlockLoader {
@@ -154,14 +154,15 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
   };
 
   let opened = false;
-  async function rebuild(lines: ChangeLine[]): Promise<ChangeLine[]> {
+  /** `outside`: the lines are changes the watcher found, made by someone other than this loader. */
+  async function rebuild(lines: ChangeLine[], outside = false): Promise<ChangeLine[]> {
     await syncEditedFrom(state, user);
     const before = shapeOf(state.set);
     state.set = await buildSet(state.user, state.defaults, state.editedFrom, options.commands);
     // A live `commands` map can change with no file changing (a panel added or revoked): a keys file then loads or is
     // skipped, and that is a change too.
     const reshaped = opened && shapeOf(state.set) !== before;
-    if (lines.length > 0 || reshaped) options.onChange?.(lines, state.set);
+    if (lines.length > 0 || reshaped) options.onChange?.(lines, state.set, outside);
     return lines;
   }
 
@@ -278,7 +279,7 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
       if (known !== undefined) next.texts.set(path, known);
     }
     state.user = next;
-    return rebuild(lines);
+    return rebuild(lines, true);
   }
 
   let refreshQueued = false;
@@ -339,7 +340,7 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
         state.editedFrom.set(path, await contentHash(ours));
         await writeEditedFrom(state, user);
         await rebuild([]);
-        options.onChange?.([], state.set);
+        options.onChange?.([], state.set, false);
       }),
     undo,
     history: ref => serial(() => listHistory(user, ref)),

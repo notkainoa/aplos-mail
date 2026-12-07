@@ -287,6 +287,24 @@ describe('AI: key source, Remove, providers', () => {
     assert.deepEqual([...voice.modelOptions], ['whisper-large-v3-turbo', 'whisper-large-v3']);
   });
 
+  test('Sorting sits after Summaries and is Groq when Settings has no choice; a pick writes it', () => {
+    const settings = baseSettings();
+    assert.equal(settings.ai.features.sorting, undefined);
+    const rows = featureRows(settings, providers(), models());
+    assert.deepEqual(
+      rows.map(r => r.feature),
+      ['ask', 'summaries', 'sorting', 'drafts', 'plans', 'voice'],
+    );
+    const sorting = rows.find(r => r.feature === 'sorting')!;
+    assert.equal(sorting.provider, 'groq');
+    assert.equal(sorting.model, 'openai/gpt-oss-20b');
+    assert.ok(!sorting.modelOptions.includes('whisper-large-v3-turbo'), 'no speech models');
+    const choice = { provider: 'openai' as const, model: 'gpt-5-mini' };
+    const patch = featurePatch(settings, 'sorting', choice);
+    assert.deepEqual(patch.ai?.features?.sorting, choice);
+    assert.deepEqual(patch.ai?.features?.summaries, settings.ai.features.summaries);
+  });
+
   test('changing a provider resets the model to its first one and writes both fields; no model means no change', () => {
     const settings = baseSettings();
     const next = cascadeChoice(
@@ -352,7 +370,7 @@ describe('AI: key source, Remove, providers', () => {
 
   test('removing a key names the features that will stop', () => {
     const c = removeKeyConfirm(baseSettings(), 'groq');
-    assert.match(c.consequence, /Ask, Summaries, Drafts, Plans and Voice will stop/);
+    assert.match(c.consequence, /Ask, Summaries, Sorting, Drafts, Plans and Voice will stop/);
     assert.match(removeKeyConfirm(baseSettings(), 'openai').consequence, /^The key is deleted/);
   });
 });
@@ -612,7 +630,7 @@ test('modelNames: the catalogue name for an id, nothing for an id that is its ow
 });
 
 describe('one setup notice per blocking provider', () => {
-  test('five features on a provider with no key make one neutral line with Add key', () => {
+  test('six features on a provider with no key make one neutral line with Add key', () => {
     const settings = baseSettings();
     const mixed = providers().map(p =>
       p.id === 'groq' ? { ...p, status: 'missingKey', keySource: 'none' } : p,
@@ -622,9 +640,16 @@ describe('one setup notice per blocking provider', () => {
     assert.equal(notices[0]?.addKeyFor, 'groq');
     assert.match(
       notices[0]!.text,
-      /^Ask, Summaries, Drafts, Plans and Voice use Groq, which needs a key\.$/,
+      /^Ask, Summaries, Sorting, Drafts, Plans and Voice use Groq, which needs a key\.$/,
     );
-    assert.deepEqual(notices[0]?.features, ['ask', 'summaries', 'drafts', 'plans', 'voice']);
+    assert.deepEqual(notices[0]?.features, [
+      'ask',
+      'summaries',
+      'sorting',
+      'drafts',
+      'plans',
+      'voice',
+    ]);
   });
 
   test('a stopped local server says it is not running and never asks for a key', () => {

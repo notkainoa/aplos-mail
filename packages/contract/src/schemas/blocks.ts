@@ -61,11 +61,23 @@ export const BlockWrite = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(false), reason: Reason }),
 ]);
 
+/**
+ * A change made outside Aplos (an editor, Finder, a coding agent) that the loader noticed, as its one plain line
+ * ("New section Soccer.") and, when it can be undone, the history version that puts the file back (RETHINK.md Part 3
+ * item 27). A file whose name cannot be a block's has no `ref`.
+ */
+export const BlockChange = z.object({
+  line: Reason,
+  ref: z.optional(BlockRef),
+  undo: z.optional(line(500)),
+});
+
 /** An edited default beside our updated original, each as the file's text (item 28 "compare"). */
 export const BlockComparison = z.object({ mine: text(100_000), ours: text(100_000) });
 
 export type ActiveTheme = z.infer<typeof ActiveTheme>;
 export type BlockRef = z.infer<typeof BlockRef>;
+export type BlockChange = z.infer<typeof BlockChange>;
 export type BlockComparison = z.infer<typeof BlockComparison>;
 export type BlocksSnapshot = z.infer<typeof BlocksSnapshot>;
 export type BlockVersion = z.infer<typeof BlockVersion>;

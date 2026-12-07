@@ -6,7 +6,7 @@ import { ConnectMode, ConnectState } from './schemas/account';
 import { Draft } from './schemas/compose';
 import { NotificationItem } from './schemas/session';
 import { Citation, Proposal } from './schemas/ai';
-import { BlocksSnapshot } from './schemas/blocks';
+import { BlockChange, BlocksSnapshot } from './schemas/blocks';
 
 /** The contract's major version. Additive changes only within it (ARCH 9.5); a breaking change bumps `v`. */
 export const apiVersion = 1;
@@ -294,8 +294,16 @@ export const Frame = z.discriminatedUnion('frame', [
     conflict: z.boolean(),
     draft: z.optional(Draft),
   }),
-  /** A settings block file changed on disk (you, your agent, an editor or an Aplos update): the new snapshot. */
-  z.object({ frame: z.literal('Blocks/changed'), ...at, snapshot: BlocksSnapshot }),
+  /**
+   * A settings block file changed on disk (you, your agent, an editor or an Aplos update): the new snapshot, and the
+   * changes made outside Aplos with their lines and Undo (absent when Aplos made the change itself).
+   */
+  z.object({
+    frame: z.literal('Blocks/changed'),
+    ...at,
+    snapshot: BlocksSnapshot,
+    changes: z.optional(z.array(BlockChange)),
+  }),
   /**
    * Records changed (`Record/get`, `Record/home`), coalesced like `state` and sent just before it: the conversations
    * whose record was written, moved or removed (`Record/get` says `notFound` for a removed one), and the accounts whose

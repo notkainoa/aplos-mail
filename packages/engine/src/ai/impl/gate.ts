@@ -2,7 +2,7 @@ import type { ModelRef, Settings } from '@aplos/contract';
 import { ContractError } from '@aplos/contract/contract-error';
 import type { EngineServices } from '../../runtime/services';
 import { CONSENT_KEY_META, consentKey } from '../consent';
-import { parseStored, withDefaults } from '../../runtime/settings';
+import { defaultSettings, parseStored, withDefaults } from '../../runtime/settings';
 import { providerRow, trainsOnInputs } from '../providers';
 
 /**
@@ -16,7 +16,7 @@ import { providerRow, trainsOnInputs } from '../providers';
  * A refusal names a `reasonCode`, never provider text.
  */
 
-export type AiFeature = 'ask' | 'summaries' | 'drafts' | 'plans' | 'voice';
+export type AiFeature = 'ask' | 'summaries' | 'sorting' | 'drafts' | 'plans' | 'voice';
 
 export function aiSettings(services: EngineServices): Settings['ai'] {
   return services.store.read(
@@ -73,8 +73,11 @@ export function allowedAccounts(
   return { allowed, excluded };
 }
 
+/** Sorting is optional in Settings: absent is the default (Groq, the DECISIONS.md pair). */
+export const DEFAULT_SORTING = defaultSettings().ai.features.sorting as ModelRef;
+
 function featureModel(ai: Settings['ai'], feature: AiFeature): ModelRef {
-  return ai.features[feature] as ModelRef;
+  return (ai.features[feature] ?? DEFAULT_SORTING) as ModelRef;
 }
 
 /** One sentence per refusal; `reasonCode` is the copy key. */

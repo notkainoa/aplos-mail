@@ -106,6 +106,40 @@ test('an external edit reaches subscribe as a Blocks/changed frame', async t => 
   assert.equal(named(changed.snapshot, 'Soccer')?.title, 'Soccer');
 });
 
+type BlocksFrame = Extract<Frame, { frame: 'Blocks/changed' }>;
+const blocksFrames = (frames: readonly Frame[]) =>
+  frames.filter((f): f is BlocksFrame => f.frame === 'Blocks/changed');
+
+test("an outside edit's frame carries its line and Undo; Aplos's own writes carry none", async t => {
+  const root = await userFolder(t);
+  const { session, call, read } = await engineOver(t, root);
+  const frames: Frame[] = framesOf(session);
+  await read();
+  await put(root, 'sections/Soccer.json', SOCCER);
+  const added = await until(() => blocksFrames(frames).find(f => f.changes?.length));
+  const soccer = { kind: 'section', name: 'Soccer' };
+  assert.deepEqual(
+    added.changes?.map(c => [c.line, c.ref]),
+    [['New section Soccer.', soccer]],
+  );
+  const undo = added.changes?.[0]?.undo;
+  assert.ok(undo, 'a new file can be undone');
+  const seen = blocksFrames(frames).length;
+  const undone = await call<{ ok: boolean }>('Blocks/restore', { ref: soccer, versionId: undo });
+  assert.equal(undone.ok, true);
+  assert.equal(existsSync(join(root, 'sections/Soccer.json')), false, 'Undo removes the new file');
+  await call('Blocks/save', { ref: soccer, text: SOCCER });
+  await until(async () => (named(await read(), 'Soccer') ? true : undefined));
+  await new Promise(r => setTimeout(r, 300));
+  const own = blocksFrames(frames).slice(seen);
+  assert.ok(own.length >= 2, 'the restore and the save each sent a frame');
+  assert.deepEqual(
+    own.filter(f => f.changes),
+    [],
+    'no line for what Aplos wrote itself',
+  );
+});
+
 test('Reset restores the default and keeps your copy for restore', async t => {
   const root = await userFolder(t);
   const { call, read } = await engineOver(t, root);

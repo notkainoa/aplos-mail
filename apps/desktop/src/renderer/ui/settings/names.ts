@@ -16,6 +16,10 @@ export const PROVIDER_NAMES: Record<ProviderId, string> = {
 export const FEATURE_COPY: Record<AiFeature, { label: string; description: string }> = {
   ask: { label: 'Ask', description: 'Answers about your mail and calendar.' },
   summaries: { label: 'Summaries', description: 'One-line digests on Home and in the reader.' },
+  sorting: {
+    label: 'Sorting',
+    description: 'Puts new mail in its Home section. With no key, the sender and headers decide.',
+  },
   drafts: { label: 'Drafts', description: 'First drafts of replies, for you to edit.' },
   plans: { label: 'Plans', description: 'Finds plans in mail and proposes events.' },
   voice: { label: 'Voice', description: 'Turns speech into text for dictation.' },
