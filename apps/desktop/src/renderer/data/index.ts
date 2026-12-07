@@ -24,6 +24,7 @@
 import type { BlocksSource } from '../screens/settings/blocks/source';
 import type { DataClient } from './client';
 import type { KindsCalls } from './kinds-source';
+import type { LearnOffer, LearnSignal, OffersListener } from './learn';
 import type {
   Account,
   AccountId,
@@ -76,6 +77,7 @@ import type { DataApi } from './data-api';
 
 export type * from './contract-shapes';
 export type * from './ui-types';
+export type { LearnedOffers, LearnOffer, LearnSignal, OffersListener } from './learn';
 
 // ---------------------------------------------------------------------------
 // Lane marker and the not-implemented error
@@ -116,6 +118,8 @@ export interface DataRuntime {
   readonly useOperation: typeof useOperation;
   readonly subscribeOperation: typeof subscribeOperation;
   readonly subscribeRecords: typeof subscribeRecords;
+  readonly learn: typeof learn;
+  readonly subscribeOffers: typeof subscribeOffers;
   readonly useView: typeof useView;
   readonly useHome: typeof useHome;
   readonly useRow: typeof useRow;
@@ -299,6 +303,20 @@ export function subscribeOperation(
  */
 export function subscribeRecords(listener: () => void): () => void {
   return connected('subscribeRecords').subscribeRecords(listener);
+}
+
+/**
+ * Tell the engine what the user did with one conversation (`Record/learn`, RETHINK Part 1 item 8): `seeFull` for a
+ * "See full email" press. Done on unread mail is told by `api.thread.act` itself. Best effort: settles with the offers,
+ * empty when the call failed or no data layer is connected, and never rejects.
+ */
+export function learn(conversationId: Id, signal: LearnSignal): Promise<readonly LearnOffer[]> {
+  return runtime ? runtime.learn(conversationId, signal) : Promise.resolve([]);
+}
+
+/** Hear each `Record/learn` answer that carries offers ("always show these in full?"); the return unsubscribes. */
+export function subscribeOffers(listener: OffersListener): () => void {
+  return connected('subscribeOffers').subscribeOffers(listener);
 }
 
 // ---------------------------------------------------------------------------

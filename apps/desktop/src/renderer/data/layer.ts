@@ -12,6 +12,7 @@ import { ClockStore } from './clock';
 import { createEmitter, FAILURES_TOPIC, OVERLAY_TOPIC, rowTopic, type Emitter } from './emitter';
 import { FrameBus, streamFrame } from './frames';
 import { buildApi } from './layer-api';
+import { createLearner, type Learner } from './learn';
 import { createHoldGate, type HoldGate } from './holds';
 import {
   OperationFailedError,
@@ -66,6 +67,8 @@ export interface DataLayer {
   readonly operations: Operations;
   readonly undoStack: UndoStackStore;
   readonly api: DataApi;
+  /** "See full email" and Done on unread mail, told to the engine; the offers it answers with. */
+  readonly learner: Learner;
   /** Rows whose last write failed, by thread id. */
   readonly failures: ReadonlyMap<Id, RowFailure>;
   /** The hold controller for one list scope. */
@@ -100,6 +103,7 @@ export function createDataLayer(options: DataLayerOptions): DataLayer {
     options.mintId ? { mintId: options.mintId } : {},
   );
   const mint = (prefix: string) => client.mintId(prefix);
+  const learner = createLearner({ call: args => client.call('Record/learn', args), mint });
   const emitter = createEmitter();
   const order = new StateOrder();
   const rows = new RowCache(order, emitter);
@@ -437,6 +441,7 @@ export function createDataLayer(options: DataLayerOptions): DataLayer {
       });
       if (!args.quiet) undoStack.pushOperation(opId);
     });
+    learner.acted(action, effect.before);
     const wire = args.ids?.length
       ? { opId, ids: [...args.ids], action }
       : { opId, selector: selector!, action };
@@ -721,6 +726,7 @@ export function createDataLayer(options: DataLayerOptions): DataLayer {
     operations,
     undoStack,
     api,
+    learner,
     get failures() {
       return failures;
     },

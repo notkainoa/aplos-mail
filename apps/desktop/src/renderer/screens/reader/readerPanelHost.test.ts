@@ -6,19 +6,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseChord } from '../../commands/keys';
-import type { PanelGrant } from '@aplos/contract/panels/protocol';
+import type { PanelGrant, PanelRecord } from '@aplos/contract/panels/protocol';
 import type { InstalledPanel } from '../../shell/panels/installs';
 import {
   correctionLine,
   keyInitOf,
+  learnSeeFull,
   panelKeysOf,
   panelShows,
   readerGrantOf,
   refusalOf,
   replayChord,
   runTriage,
+  type SeeFullCalls,
 } from './ReaderPanelHost';
-import { BRIEF_RECORD } from './panel/fixtures';
+import { BRIEF_RECORD, FULL_RECORD, LINE_RECORD } from './panel/fixtures';
 import { READER_PANEL_MANIFEST } from './panel/manifest';
 import { leftToControl } from './panel/readerKeys';
 import type { ReaderActions } from './readerActions';
@@ -130,4 +132,43 @@ test('Space and Return on a focused button press the button, not the mail sugges
   assert.equal(leftToControl('Space', page as unknown as EventTarget), false);
   assert.equal(leftToControl('e', button as unknown as EventTarget), false);
   assert.equal(leftToControl('Space', null), false);
+});
+
+function seeFullCalls(record: PanelRecord | undefined | Error, learnFails = false) {
+  const learned: string[] = [];
+  const calls: SeeFullCalls = {
+    record: async () => {
+      if (record instanceof Error) throw record;
+      return record;
+    },
+    learn: async (id, signal) => {
+      learned.push(`${id}:${signal}`);
+      if (learnFails) throw new Error('engine away');
+    },
+  };
+  return { calls, learned };
+}
+
+test('opening the email while its short version stands is a See full press, told to the engine', async () => {
+  const brief = seeFullCalls(BRIEF_RECORD);
+  await learnSeeFull(brief.calls, BRIEF_RECORD.conversationId);
+  assert.deepEqual(brief.learned, [`${BRIEF_RECORD.conversationId}:seeFull`]);
+  const line = seeFullCalls(LINE_RECORD);
+  await learnSeeFull(line.calls, LINE_RECORD.conversationId);
+  assert.deepEqual(line.learned, [`${LINE_RECORD.conversationId}:seeFull`]);
+});
+
+test('the email the panel opens by itself (shown in full, or no record) is not a press', async () => {
+  const full = seeFullCalls(FULL_RECORD);
+  await learnSeeFull(full.calls, FULL_RECORD.conversationId);
+  const none = seeFullCalls(undefined);
+  await learnSeeFull(none.calls, 'c-none');
+  assert.deepEqual([...full.learned, ...none.learned], []);
+});
+
+test('a failed record read or learn call is dropped, never thrown', async () => {
+  await learnSeeFull(seeFullCalls(new Error('offline')).calls, 'c-x');
+  const failing = seeFullCalls(BRIEF_RECORD, true);
+  await learnSeeFull(failing.calls, BRIEF_RECORD.conversationId);
+  assert.equal(failing.learned.length, 1);
 });
