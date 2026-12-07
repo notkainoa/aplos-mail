@@ -65,6 +65,7 @@ import type {
   HomeSection,
   KnownValues,
   OperationState,
+  RecordsChanged,
   RowTypeMap,
   StreamFrameMap,
   StreamKind,
@@ -287,10 +288,11 @@ export function subscribeOperation(
 }
 
 /**
- * Hear that records changed: a `state` frame names `Record` (it carries no ids, so re-read `api.record.home`). The
- * listener runs once per frame; the return unsubscribes.
+ * Hear which records changed: the conversation ids to read again with `api.record.get`, and the accounts (or `all`)
+ * whose records to read again with `api.record.home`. The listener runs once per engine frame window; the return
+ * unsubscribes.
  */
-export function subscribeRecords(listener: () => void): () => void {
+export function subscribeRecords(listener: (changed: RecordsChanged) => void): () => void {
   return connected('subscribeRecords').subscribeRecords(listener);
 }
 

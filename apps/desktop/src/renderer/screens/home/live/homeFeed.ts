@@ -1,9 +1,12 @@
 /**
  * Home's records from the engine's `Record/home` feed: one record per conversation, in the `home` block's section
- * order. The feed is read whole into sections, served to the panel a page at a time, and read again when a `Record`
- * change arrives (the state frame names no ids); the difference reaches the panel as added, moved and removed.
+ * order. The feed is read whole into sections and served to the panel a page at a time. A records change that names
+ * conversations reads only those again (`Record/get`, plus a one-record page for the order); one that names an
+ * account, or can't say, or comes with a new order, reads the whole feed.
+ * The difference reaches the panel as added, moved and removed.
  */
 import type { PanelAction, PanelRecord, RecordChange } from '@aplos/contract/panels/protocol';
+import type { RecordsChanged } from '../../../data';
 import type { PanelAnswer } from '../../../shell/panels/wall';
 
 /** One page of `Record/home`. */
@@ -39,15 +42,18 @@ export interface HomeFeed {
   readSection(section: string, after: string | undefined, limit: number): Promise<SectionPage>;
   record(conversationId: string): Promise<PanelRecord | undefined>;
   correct(correction: Correction): Promise<PanelAnswer>;
-  /** A `Record` change arrived: read the feed again; changes that land while it reads are read once more after. */
-  changed(): void;
+  /**
+   * Records changed: read again the conversations it names, or the whole feed when it names an account, says `all`, or
+   * is absent. Changes that land while it reads are read once more after.
+   */
+  changed(changed?: RecordsChanged): void;
   onChange(listener: (changes: RecordChange[]) => void): () => void;
   /** The `home` order from the last read, or undefined before the first. */
   sections(): readonly string[] | undefined;
   onSections(listener: (sections: readonly string[]) => void): () => void;
 }
 
-interface Snapshot {
+export interface Snapshot {
   readonly order: readonly string[];
   readonly sections: ReadonlyMap<string, readonly PanelRecord[]>;
   readonly byId: ReadonlyMap<string, PanelRecord>;
@@ -104,6 +110,82 @@ export function diffFeed(before: Snapshot, after: Snapshot): RecordChange[] {
   return changes;
 }
 
+/** Conversations read again at once with `Record/get`. */
+const GET_BATCH = 50;
+
+/** Each conversation's record now, or undefined when it has none. */
+async function readRecords(calls: RecordCalls, ids: readonly string[]) {
+  const found = new Map<string, PanelRecord | undefined>();
+  for (let i = 0; i < ids.length; i += GET_BATCH) {
+    const batch = ids.slice(i, i + GET_BATCH);
+    const records = await Promise.all(batch.map(id => calls.get(id)));
+    batch.forEach((id, j) => found.set(id, records[j]));
+  }
+  return found;
+}
+
+/** Newest first, as `Record/home` orders a section. */
+const newer = (a: PanelRecord, b: PanelRecord) =>
+  a.headers.date > b.headers.date ||
+  (a.headers.date === b.headers.date && a.conversationId.localeCompare(b.conversationId) > 0);
+
+function place(list: PanelRecord[], record: PanelRecord): void {
+  const at = list.findIndex(other => newer(record, other));
+  if (at === -1) list.push(record);
+  else list.splice(at, 0, record);
+}
+
+/**
+ * The snapshot with these records put in place, or undefined when the home order may have changed with them (a
+ * section it doesn't name, or one left empty): then only a whole read can say.
+ */
+export function applyRecords(
+  before: Snapshot,
+  found: ReadonlyMap<string, PanelRecord | undefined>,
+): Snapshot | undefined {
+  const byId = new Map(before.byId);
+  const sections = new Map(before.sections);
+  const copied = new Set<string>();
+  const edit = (section: string) => {
+    if (!copied.has(section)) sections.set(section, [...(sections.get(section) ?? [])]);
+    copied.add(section);
+    return sections.get(section) as PanelRecord[];
+  };
+  for (const [id, record] of found) {
+    const old = byId.get(id);
+    if (old) {
+      const list = edit(old.section);
+      list.splice(
+        list.findIndex(r => r.conversationId === id),
+        1,
+      );
+      byId.delete(id);
+    }
+    if (!record) continue;
+    if (!before.order.includes(record.section)) return undefined;
+    place(edit(record.section), record);
+    byId.set(id, record);
+  }
+  for (const section of copied) if (sections.get(section)!.length === 0) return undefined;
+  return { order: before.order, sections, byId };
+}
+
+/** What changed for these conversations, as the protocol's record changes. */
+function changesFor(
+  before: Snapshot,
+  found: ReadonlyMap<string, PanelRecord | undefined>,
+): RecordChange[] {
+  const changes: RecordChange[] = [];
+  for (const [conversationId, record] of found) {
+    const old = before.byId.get(conversationId);
+    const change = record
+      ? changeOf(old, record)
+      : old && { change: 'removed' as const, conversationId, section: old.section };
+    if (change) changes.push(change);
+  }
+  return changes;
+}
+
 /** A page of one section; the cursor is the last conversation's id. A cursor that has gone ends the section. */
 export function pageOf(
   list: readonly PanelRecord[],
@@ -136,7 +218,8 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
   const listeners = new Set<(changes: RecordChange[]) => void>();
   let current: Promise<Snapshot> | null = null;
   let reading = false;
-  let again = false;
+  let wholeAsked = false;
+  const asked = new Set<string>();
   let waiting: ReturnType<typeof setTimeout> | undefined;
   let order: readonly string[] | undefined;
   const orderListeners = new Set<(sections: readonly string[]) => void>();
@@ -163,14 +246,31 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
     return diffFeed(before, after);
   }
 
+  async function refresh(ids: readonly string[]): Promise<RecordChange[]> {
+    const before = await snapshot();
+    const [found, head] = await Promise.all([readRecords(calls, ids), calls.home({ limit: 1 })]);
+    const sameOrder = head.order.join('\n') === before.order.join('\n');
+    const after = sameOrder ? applyRecords(before, found) : undefined;
+    if (!after) return reread();
+    current = Promise.resolve(after);
+    return changesFor(before, found);
+  }
+
+  function nextRead(): Promise<RecordChange[]> {
+    const whole = wholeAsked;
+    const ids = [...asked];
+    wholeAsked = false;
+    asked.clear();
+    return whole ? reread() : refresh(ids);
+  }
+
   async function drain(): Promise<void> {
     reading = true;
     try {
-      do {
-        again = false;
-        const changes = await reread();
+      while (wholeAsked || asked.size > 0) {
+        const changes = await nextRead();
         if (changes.length) for (const listener of listeners) listener(changes);
-      } while (again);
+      }
     } catch {
       // The next `Record` change reads again; until then Home keeps what it has.
     } finally {
@@ -197,12 +297,14 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
       } catch {
         return { ok: false, reason: refusalOf(correction) };
       }
-      feed.changed();
+      feed.changed({ conversationIds: [correction.conversationId], accountIds: [] });
       return { ok: true };
     },
-    changed() {
-      if (reading) again = true;
-      else if (waiting === undefined) waiting = setTimeout(settle, quietMs);
+    changed(changed) {
+      if (!changed || changed.all || changed.accountIds.length > 0) wholeAsked = true;
+      else for (const id of changed.conversationIds) asked.add(id);
+      if (!reading && waiting === undefined && (wholeAsked || asked.size > 0))
+        waiting = setTimeout(settle, quietMs);
     },
     onChange(listener) {
       listeners.add(listener);

@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { PanelRecord, RecordChange } from '@aplos/contract/panels/protocol';
-import type { ThreadAction } from '../../data';
+import { PanelManifest } from '@aplos/contract/panels/manifest';
+import type { CoreToPanel, PanelRecord, RecordChange } from '@aplos/contract/panels/protocol';
+import type { RecordsChanged, ThreadAction } from '../../data';
 import { createAppPanelCore, NOT_YET, type AppPanelPorts, type HomePage } from './core';
+import { fakeRecord } from './fake-core';
+import { grantFor } from './grant';
+import { createPanelWall } from './wall';
 
 function rec(id: string, section: string, short = 'A note from test.example'): PanelRecord {
   return {
@@ -23,11 +27,11 @@ interface Fake extends AppPanelPorts {
   corrections: unknown[];
   homeCalls: unknown[];
   fail?: Error;
-  fire(): void;
+  fire(changed?: RecordsChanged): void;
 }
 
 function fakePorts(): Fake {
-  let listener: (() => void) | undefined;
+  let listener: ((changed: RecordsChanged) => void) | undefined;
   const fake: Fake = {
     pages: [],
     records: new Map(),
@@ -58,7 +62,7 @@ function fakePorts(): Fake {
       };
     },
     open: () => undefined,
-    fire: () => listener?.(),
+    fire: (changed = { conversationIds: [], accountIds: [], all: true }) => listener?.(changed),
   };
   return fake;
 }
@@ -171,4 +175,73 @@ test('a Record change pushes what moved or went among the records the panel has 
     ],
   ]);
   stop();
+});
+
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+
+test('a change reads only what it names: a new conversation comes as added, an account re-reads its seen records', async () => {
+  const ports = fakePorts();
+  ports.pages = [
+    { records: [rec('c1', 'Updates'), { ...rec('c2', 'Updates'), accountId: 'acct-2' }] },
+  ];
+  const core = createAppPanelCore(ports);
+  await core.readSection('Updates', undefined, 50);
+  const heard: RecordChange[][] = [];
+  core.onChange(changes => heard.push(changes));
+  const asked: string[] = [];
+  const get = ports.get;
+  ports.get = id => {
+    asked.push(id);
+    return get(id);
+  };
+  ports.records.set('c1', rec('c1', 'Updates', 'Changed at test.example'));
+  ports.records.set('c2', rec('c2', 'Updates'));
+  ports.records.set('c9', rec('c9', 'Updates'));
+  ports.fire({ conversationIds: ['c9'], accountIds: [] });
+  await tick();
+  assert.deepEqual(asked, ['c9']);
+  assert.deepEqual(heard.pop(), [{ change: 'added', record: rec('c9', 'Updates') }]);
+  asked.length = 0;
+  ports.fire({ conversationIds: [], accountIds: ['acct-1'] });
+  await tick();
+  assert.deepEqual(asked.sort(), ['c1', 'c9'], 'acct-2’s c2 is not read');
+  assert.deepEqual(heard.pop(), [
+    { change: 'moved', record: rec('c1', 'Updates', 'Changed at test.example') },
+  ]);
+});
+
+test('the wall forwards a record change only inside the panel’s grant', async () => {
+  const manifest = PanelManifest.parse({
+    name: 'triage',
+    title: 'Triage',
+    mail: ['Updates'],
+    depth: 'record',
+    commands: [],
+    irreversible: [],
+  });
+  const ports = fakePorts();
+  const core = createAppPanelCore(ports);
+  const posted: CoreToPanel[] = [];
+  const wall = createPanelWall({
+    manifest,
+    grant: grantFor(manifest)!,
+    core,
+    post: message => posted.push(message),
+  });
+  await wall.receive({ v: 1, type: 'hello', panel: 'triage' });
+  ports.records.set('c-in', fakeRecord('c-in', 'Updates'));
+  ports.records.set('c-out', fakeRecord('c-out', 'Receipts'));
+  ports.fire({ conversationIds: ['c-in', 'c-out'], accountIds: [] });
+  await tick();
+  ports.fire({ conversationIds: ['c-out'], accountIds: [] });
+  await tick();
+  const changed = posted.filter(m => m.type === 'changed');
+  assert.deepEqual(changed, [
+    {
+      v: 1,
+      type: 'changed',
+      changes: [{ change: 'added', record: fakeRecord('c-in', 'Updates') }],
+    },
+  ]);
+  assert.ok(!JSON.stringify(posted).includes('c-out'), 'nothing about c-out reaches the panel');
 });

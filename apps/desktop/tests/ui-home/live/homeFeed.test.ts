@@ -1,5 +1,5 @@
 // Home's feed over the engine's record calls: the `home` order, pages per section, and a re-read that turns a `Record`
-// state change into the protocol's added, moved and removed.
+// change into the protocol's added, moved and removed: only the named conversations, or the whole feed for an account.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as tick, setTimeout as delay } from 'node:timers/promises';
@@ -17,7 +17,7 @@ function start(seed = sampleHome()) {
   const feed = createHomeFeed(api, 0);
   const seen: RecordChange[][] = [];
   feed.onChange(changes => void seen.push(changes));
-  api.onFrame(() => feed.changed());
+  api.onFrame(changed => feed.changed(changed));
   return { api, feed, seen };
 }
 
@@ -121,4 +121,54 @@ test('a correction keeps what it does not change, and a refusal says so plainly'
     ok: false,
     reason: 'Couldn’t change how it’s shown.',
   });
+});
+
+test('a change naming conversations reads only those again, never the whole feed', async () => {
+  const { api, feed, seen } = start(largeHome(10_000));
+  await feed.readSection('needsYou', undefined, 500);
+  const pages = api.pages.length;
+  const c0 = api.records.get('c0')!;
+  api.write({ ...c0, short: 'A new short version from test.example.' });
+  api.remove('c1');
+  await settle();
+  assert.deepEqual(api.pages.slice(pages), [{ limit: 1 }], 'only a one-record page, for the order');
+  assert.deepEqual([...api.gets].sort(), ['c0', 'c1']);
+  assert.deepEqual(
+    seen.flat().map(c => c.change),
+    ['moved', 'removed'],
+  );
+  const section = await feed.readSection(c0.section, undefined, 10_000);
+  assert.ok(section.records.some(r => r.short === 'A new short version from test.example.'));
+  assert.ok(!section.records.some(r => r.conversationId === 'c1'));
+});
+
+test('a named conversation lands in its section in newest-first order', async () => {
+  const { api, feed } = start();
+  const before = await feed.readSection('updates', undefined, 500);
+  const newest = before.records[0]!;
+  const moved = { ...api.records.get('c0')!, section: 'updates' };
+  moved.headers = { ...moved.headers, date: newest.headers.date + 1 };
+  api.write(moved);
+  await settle();
+  const after = await feed.readSection('updates', undefined, 500);
+  assert.equal(after.records[0]?.conversationId, 'c0');
+  assert.equal(after.records.length, before.records.length + 1);
+});
+
+test('a change naming an account reads the whole feed again', async () => {
+  const { api, feed, seen } = start();
+  await feed.readSection('needsYou', undefined, 500);
+  const pages = api.pages.length;
+  const c0 = api.records.get('c0')!;
+  api.records.set('c0', { ...c0, section: 'updates' });
+  api.changeAccount(c0.accountId);
+  await settle();
+  assert.ok(api.pages.length > pages, 'Record/home was read again');
+  assert.deepEqual(api.gets, []);
+  assert.deepEqual(
+    seen
+      .flat()
+      .map(c => [c.change, c.change === 'removed' ? c.conversationId : c.record.conversationId]),
+    [['moved', 'c0']],
+  );
 });

@@ -311,7 +311,7 @@ export interface DataApi {
     /** `Ai/cancel {requestId?}`: Esc during `draft`, `polish` or `transcribe`, naming the request's `requestId`; absent cancels every interactive request. Ask's own Esc is `ask.cancel`. */
     readonly cancel: ClientApi['ai']['cancel'];
   };
-  /** Conversation records (RETHINK Part 3 items 31 and 32): what Home and the panels read, at record depth only. A `Record` state change means re-read (`subscribeRecords`). */
+  /** Conversation records (RETHINK Part 3 items 31 and 32): what Home and the panels read, at record depth only. `subscribeRecords` names the conversations and accounts whose records changed. */
   readonly record: {
     /** `Record/get {conversationId}`: one conversation's record: job, section, treatment, short version, facts and reason. */
     readonly get: ClientApi['record']['get'];

@@ -203,7 +203,8 @@ export const CONTRACT_METHODS = {
     method: 'Record/home',
     kind: 'call',
     gaps: [],
-    notes: 'pass next back as after; a Record state change means re-read (subscribeRecords)',
+    notes:
+      'pass next back as after; subscribeRecords names what changed: re-get those ids, re-read for an account',
   },
   'record.correct': {
     method: 'Record/correct',

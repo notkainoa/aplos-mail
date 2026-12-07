@@ -1,13 +1,19 @@
 /**
  * The core behind an installed panel's wall in the running app, over the data layer's `Record/*` reads and
  * `Thread/act`. A section reads Home's pages and keeps that section's records (there's no per-section read yet). A
- * `Record` state change carries no ids, so the core re-reads the records the panel has seen and pushes what moved or
- * went; a new record reaches the panel on its next read. Full text, sending, forwarding and deleting forever aren't
+ * records change re-reads the conversations it names and the seen records of the accounts it names, and pushes what
+ * came, moved or went; the wall drops whatever falls outside the panel's grant. Full text, sending, forwarding and deleting forever aren't
  * wired yet: the text is empty and those changes are refused with a plain reason.
  */
 import { useMemo } from 'react';
 import type { PanelAction, PanelRecord, RecordChange } from '@aplos/contract/panels/protocol';
-import { api, subscribeRecords, type DataApi, type ThreadAction } from '../../data';
+import {
+  api,
+  subscribeRecords,
+  type DataApi,
+  type RecordsChanged,
+  type ThreadAction,
+} from '../../data';
 import { openThread } from '../index';
 import { replayCoreChord, chordOfEvent } from './keys';
 import { liveTheme } from './theme';
@@ -44,7 +50,7 @@ export interface AppPanelPorts {
     readonly treatment: Treatment;
   }): Promise<unknown>;
   act(opId: string, conversationId: string, action: ThreadAction): Promise<unknown>;
-  subscribe(listener: () => void): () => void;
+  subscribe(listener: (changed: RecordsChanged) => void): () => void;
   open(conversationId: string): void;
 }
 
@@ -124,15 +130,31 @@ function engineOpIds() {
 
 async function changeOf(
   ports: AppPanelPorts,
-  before: PanelRecord,
+  conversationId: string,
+  before: PanelRecord | undefined,
 ): Promise<RecordChange | undefined> {
-  const after = await ports.get(before.conversationId).catch(() => undefined);
-  if (!after) {
-    return { change: 'removed', conversationId: before.conversationId, section: before.section };
-  }
+  const after = await ports.get(conversationId).catch(() => undefined);
+  if (!after) return before && { change: 'removed', conversationId, section: before.section };
+  if (!before) return { change: 'added', record: after };
   if (JSON.stringify(after) === JSON.stringify(before)) return undefined;
   if (after.section === before.section) return { change: 'moved', record: after };
   return { change: 'moved', record: after, from: before.section };
+}
+
+/** The conversations a change asks about: the named ones (at most `MAX_SEEN` new to the panel) and every seen record
+ * of a named account. */
+function idsOf(changed: RecordsChanged, seen: ReadonlyMap<string, PanelRecord>): string[] {
+  if (changed.all) return [...seen.keys()];
+  const ids = new Set<string>();
+  let unseen = 0;
+  for (const id of changed.conversationIds) {
+    if (!seen.has(id) && unseen++ >= MAX_SEEN) continue;
+    ids.add(id);
+  }
+  const accounts = new Set(changed.accountIds);
+  for (const record of seen.values())
+    if (accounts.has(record.accountId)) ids.add(record.conversationId);
+  return [...ids];
 }
 
 export function createAppPanelCore(ports: AppPanelPorts): PanelCore {
@@ -192,21 +214,24 @@ export function createAppPanelCore(ports: AppPanelPorts): PanelCore {
     }
   }
 
-  async function changes(): Promise<RecordChange[]> {
-    const found = await Promise.all([...seen.values()].map(before => changeOf(ports, before)));
+  async function changes(changed: RecordsChanged): Promise<RecordChange[]> {
+    const ids = idsOf(changed, seen);
+    const found = await Promise.all(ids.map(id => changeOf(ports, id, seen.get(id))));
     const out = found.filter((change): change is RecordChange => change !== undefined);
     for (const change of out) {
       if (change.change === 'removed') seen.delete(change.conversationId);
-      else seen.set(change.record.conversationId, change.record);
+      else remember([change.record]);
     }
     return out;
   }
 
   function onChange(listener: (changes: RecordChange[]) => void) {
-    return ports.subscribe(() => {
-      reading = reading.then(changes).then(out => {
-        if (out.length > 0) listener(out);
-      });
+    return ports.subscribe(changed => {
+      reading = reading
+        .then(() => changes(changed))
+        .then(out => {
+          if (out.length > 0) listener(out);
+        });
     });
   }
 
