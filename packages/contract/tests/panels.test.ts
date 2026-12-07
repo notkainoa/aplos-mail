@@ -87,6 +87,41 @@ const record: PanelRecord = {
     messageCount: 2,
   },
 };
+/** A conversation carrying an invitation, due and back from Later. */
+const invited: PanelRecord = {
+  ...record,
+  conversationId: 'acct-1:t-2',
+  job: 'ask',
+  section: 'needsYou',
+  due: 1_764_100_000_000,
+  back: 1_764_050_000_000,
+  invite: {
+    title: 'Design review',
+    start: { type: 'utc', utc: 1_764_200_000_000 },
+    end: { type: 'utc', utc: 1_764_202_700_000 },
+    allDay: false,
+    location: 'Room 4',
+    conference: { url: 'https://meet.example/abc', label: 'Meet' },
+    organizer: {
+      address: 'noor@team.example',
+      name: 'Noor',
+      response: 'accepted',
+      organizer: true,
+      self: false,
+    },
+    attendees: [
+      { address: 'me@home.example', response: 'needsAction', organizer: false, self: true },
+    ],
+    answer: 'maybe',
+    canAnswer: true,
+  },
+};
+const offer = {
+  scope: 'kind',
+  kind: 'treatment',
+  name: 'full-shipping',
+  block: '{"match":{"kind":"shipping"},"show":"full"}',
+} as const;
 const theme = {
   scheme: 'light',
   colors: Object.fromEntries(PAPER_COLOR_TOKENS.map(token => [token, '#000000'])),
@@ -117,8 +152,11 @@ const panelToCore = [
     action: { op: 'forward', conversationId, to: [{ address: 'pat@team.test' }] },
   },
   { v, type: 'propose', id, action: { op: 'deleteForever', conversationId } },
+  { v, type: 'propose', id, action: { op: 'acceptOffer', offer } },
+  { v, type: 'propose', id, action: { op: 'rsvp', conversationId, answer: 'yes' } },
   { v, type: 'open', conversationId },
   { v, type: 'key', chord: 'c' },
+  { v, type: 'key', chord: 'shift+r', conversationId },
 ];
 
 const coreToPanel = [
@@ -139,8 +177,18 @@ const coreToPanel = [
     density: 'comfortable',
     sections: ['needsYou', 'updates', 'newPeople', 'waitingOn', 'receipts'],
   },
+  {
+    v,
+    type: 'init',
+    grant: { mail: 'all', depth: 'record', irreversible: [], held: ['rsvp'] },
+    keys,
+    theme,
+    density: 'comfortable',
+    status: { state: 'backfilling', reason: 'Bringing in older mail.' },
+  },
   { v, type: 'section', req: 'r1', section: 'updates', records: [record], next: 'c2' },
   { v, type: 'conversation', req: 'r2', record },
+  { v, type: 'conversation', req: 'r2', record: invited },
   { v, type: 'keys', req: 'r3', keys },
   { v, type: 'keys', keys },
   { v, type: 'theme', req: 'r4', theme },
@@ -155,6 +203,7 @@ const coreToPanel = [
   },
   { v, type: 'readRefused', req: 'r5', reason: 'This panel can see the record only.' },
   { v, type: 'confirmed', id },
+  { v, type: 'confirmed', id, offers: [offer] },
   { v, type: 'refused', id, reason: "Couldn't mark Done." },
   {
     v,
@@ -167,6 +216,9 @@ const coreToPanel = [
   },
   { v, type: 'command', command: 'nextSection' },
   { v, type: 'sections', sections: ['updates', 'needsYou'] },
+  { v, type: 'readerClosed', conversationId },
+  { v, type: 'status', status: { state: 'paused', reason: 'Gmail asked Aplos to slow down.' } },
+  { v, type: 'status', status: { state: 'ready' } },
 ];
 
 type Union = {
@@ -203,6 +255,29 @@ test('the home order names sections, and nothing else', () => {
   assert.ok(!CoreToPanel.safeParse({ v, type: 'sections' }).success);
   assert.ok(!CoreToPanel.safeParse({ v, type: 'sections', sections: [''] }).success);
   assert.ok(!CoreToPanel.safeParse({ v, type: 'sections', sections: 'needsYou' }).success);
+});
+
+test('a panel answers an invitation only with Yes, Maybe or No, and holds it only by its manifest', () => {
+  const rsvp = (answer: string) =>
+    PanelAction.safeParse({ op: 'rsvp', conversationId, answer }).success;
+  assert.ok(rsvp('maybe'));
+  assert.ok(!rsvp('accepted'), "the calendar's words are the core's to map");
+  assert.ok(PanelManifest.safeParse({ ...home, held: ['rsvp'] }).success);
+  assert.ok(!PanelManifest.safeParse({ ...home, held: ['send'] }).success, 'send is irreversible');
+});
+
+test('an accepted offer is a block file the core sent, never more', () => {
+  const accept = (o: unknown) => PanelAction.safeParse({ op: 'acceptOffer', offer: o }).success;
+  assert.ok(accept(offer));
+  assert.ok(!accept({ ...offer, scope: 'everyone' }));
+  assert.ok(!accept({ ...offer, name: '../keys' }));
+  assert.ok(!accept({ ...offer, block: 'x'.repeat(10_001) }));
+});
+
+test('a newer core may add a status state, and a panel still reads it', () => {
+  const status = { state: 'resting', reason: 'Later.' };
+  assert.ok(CoreToPanel.safeParse({ v, type: 'status', status }).success);
+  assert.ok(!CoreToPanel.safeParse({ v, type: 'status' }).success);
 });
 
 test('a message with another version is refused', () => {

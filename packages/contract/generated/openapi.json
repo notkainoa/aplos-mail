@@ -12929,6 +12929,74 @@
               "decidedAt": {
                 "$ref": "#/components/schemas/EpochMs"
               },
+              "due": {
+                "$ref": "#/components/schemas/EpochMs"
+              },
+              "back": {
+                "$ref": "#/components/schemas/EpochMs"
+              },
+              "invite": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "start": {
+                    "$ref": "#/components/schemas/EventTime"
+                  },
+                  "end": {
+                    "$ref": "#/components/schemas/EventTime"
+                  },
+                  "allDay": {
+                    "type": "boolean"
+                  },
+                  "location": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "conference": {
+                    "type": "object",
+                    "properties": {
+                      "url": {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      "label": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^[^\\r\\n]*$"
+                      }
+                    },
+                    "required": ["url"]
+                  },
+                  "organizer": {
+                    "$ref": "#/components/schemas/Attendee"
+                  },
+                  "attendees": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Attendee"
+                    }
+                  },
+                  "answer": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["yes", "maybe", "no"]
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "canAnswer": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["title", "start", "end", "allDay", "attendees", "canAnswer"]
+              },
               "headers": {
                 "type": "object",
                 "properties": {
@@ -13140,6 +13208,74 @@
                 },
                 "decidedAt": {
                   "$ref": "#/components/schemas/EpochMs"
+                },
+                "due": {
+                  "$ref": "#/components/schemas/EpochMs"
+                },
+                "back": {
+                  "$ref": "#/components/schemas/EpochMs"
+                },
+                "invite": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "maxLength": 1000
+                    },
+                    "start": {
+                      "$ref": "#/components/schemas/EventTime"
+                    },
+                    "end": {
+                      "$ref": "#/components/schemas/EventTime"
+                    },
+                    "allDay": {
+                      "type": "boolean"
+                    },
+                    "location": {
+                      "type": "string",
+                      "maxLength": 2000
+                    },
+                    "conference": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string",
+                          "maxLength": 2000
+                        },
+                        "label": {
+                          "type": "string",
+                          "maxLength": 200,
+                          "pattern": "^[^\\r\\n]*$"
+                        }
+                      },
+                      "required": ["url"]
+                    },
+                    "organizer": {
+                      "$ref": "#/components/schemas/Attendee"
+                    },
+                    "attendees": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Attendee"
+                      }
+                    },
+                    "answer": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["yes", "maybe", "no"]
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "canAnswer": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["title", "start", "end", "allDay", "attendees", "canAnswer"]
                 },
                 "headers": {
                   "type": "object",

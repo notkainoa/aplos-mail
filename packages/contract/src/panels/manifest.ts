@@ -36,6 +36,15 @@ export const IRREVERSIBLE_ACTIONS = ['send', 'forward', 'deleteForever'] as cons
 export const IrreversibleAction = choice(IRREVERSIBLE_ACTIONS);
 export type IrreversibleAction = z.infer<typeof IrreversibleAction>;
 
+/**
+ * Actions that tell someone else but can be taken back for a moment: an invitation's answer. The core holds each one
+ * like Undo Send, with an Undo toast, and acts when the window ends; your own Yes, Maybe or No on the panel is the
+ * intent, so it never asks. A panel lists the ones it may ask for, and the core refuses any action not listed here.
+ */
+export const HELD_ACTIONS = ['rsvp'] as const;
+export const HeldAction = choice(HELD_ACTIONS);
+export type HeldAction = z.infer<typeof HeldAction>;
+
 /** Keys the core always catches first and no keys file can bind (item 19; DESIGN.md §8). */
 export const RESERVED_CHORDS = ['escape', 'meta+k', 'ctrl+k'] as const;
 
@@ -97,5 +106,6 @@ export const PanelManifest = z.strictObject({
     ),
   ),
   irreversible: z.array(IrreversibleAction).check(z.maxLength(IRREVERSIBLE_ACTIONS.length)),
+  held: z.optional(z.array(HeldAction).check(z.maxLength(HELD_ACTIONS.length))),
 });
 export type PanelManifest = z.infer<typeof PanelManifest>;
