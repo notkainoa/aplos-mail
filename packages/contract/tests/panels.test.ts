@@ -130,6 +130,15 @@ const coreToPanel = [
     theme,
     density: 'comfortable',
   },
+  {
+    v,
+    type: 'init',
+    grant: { mail: 'all', depth: 'record', irreversible: [] },
+    keys,
+    theme,
+    density: 'comfortable',
+    sections: ['needsYou', 'updates', 'newPeople', 'waitingOn', 'receipts'],
+  },
   { v, type: 'section', req: 'r1', section: 'updates', records: [record], next: 'c2' },
   { v, type: 'conversation', req: 'r2', record },
   { v, type: 'keys', req: 'r3', keys },
@@ -158,6 +167,7 @@ const coreToPanel = [
   },
   { v, type: 'command', command: 'nextSection' },
   { v, type: 'show', conversationId },
+  { v, type: 'sections', sections: ['updates', 'needsYou'] },
 ];
 
 type Union = {
@@ -196,6 +206,12 @@ test('show names one conversation by id and carries nothing else', () => {
   assert.ok(!CoreToPanel.safeParse({ v, type: 'show' }).success);
   assert.ok(!CoreToPanel.safeParse({ v, type: 'show', conversationId: '' }).success);
   assert.ok(!CoreToPanel.safeParse({ v, type: 'show', conversationId: 'x'.repeat(5000) }).success);
+});
+
+test('the home order names sections, and nothing else', () => {
+  assert.ok(!CoreToPanel.safeParse({ v, type: 'sections' }).success);
+  assert.ok(!CoreToPanel.safeParse({ v, type: 'sections', sections: [''] }).success);
+  assert.ok(!CoreToPanel.safeParse({ v, type: 'sections', sections: 'needsYou' }).success);
 });
 
 test('a message with another version is refused', () => {

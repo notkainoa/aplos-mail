@@ -4,7 +4,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PanelManifest } from '@aplos/contract/panels/manifest';
@@ -37,9 +37,13 @@ test('the built page loads its script as a classic deferred one, with no cross-o
   );
 });
 
-test('every default panel ships a valid manifest named for its folder', () => {
+test('the reader ships a manifest, and every shipped manifest is valid and named for its folder', () => {
   const screens = join(import.meta.dirname, '..', '..', 'screens');
-  for (const name of panelNames()) {
+  const shipped = panelNames().filter(name =>
+    existsSync(join(screens, name, 'panel', PANEL_MANIFEST_FILE)),
+  );
+  assert.ok(shipped.includes('reader'));
+  for (const name of shipped) {
     const raw = readFileSync(join(screens, name, 'panel', PANEL_MANIFEST_FILE), 'utf8');
     assert.equal(PanelManifest.parse(JSON.parse(raw)).name, name);
   }

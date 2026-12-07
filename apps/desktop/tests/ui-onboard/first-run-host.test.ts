@@ -16,7 +16,7 @@ import {
   type FlowEvent,
   type FlowState,
 } from '../../src/renderer/onboarding/flow';
-import { promosWrite, treatmentWrite } from '../../src/renderer/onboarding/kinds/blocks';
+import { promosWrites, treatmentWrite } from '../../src/renderer/onboarding/kinds/blocks';
 import {
   currentKind,
   KINDS_PER_ROUND,
@@ -199,7 +199,8 @@ test('the first run: setup, the five biggest kinds from real records, promos, ea
 
   // Until it is answered promos sit in Everything else: no promos block yet.
   assert.equal(entry(await call('Blocks/read', {}), 'section', 'promos'), undefined);
-  assert.equal((await ports.writer.write(promosWrite(false))).ok, true);
+  for (const write of promosWrites(false, ports.order?.() ?? []))
+    assert.equal((await ports.writer.write(write)).ok, true);
   const opened = step(setup.state, { type: 'open' });
   assert.deepEqual(opened.effects, [{ type: 'setupEnd', reason: 'finished' }, { type: 'handoff' }]);
 
@@ -237,12 +238,23 @@ test('the first run: setup, the five biggest kinds from real records, promos, ea
   assert.equal(entry(await call('Blocks/read', {}), 'treatment', 'shipping')?.origin, 'ours');
 });
 
-test('Show promos is a Promos section of yours', async t => {
-  const { call, ports } = await firstRunEngine(t);
-  assert.equal((await ports.writer.write(promosWrite(true))).ok, true);
-  const promos = entry(await call<BlocksSnapshot>('Blocks/read', {}), 'section', 'promos');
+test('Show promos is a Promos section of yours, shown, ahead of Everything else in Home', async t => {
+  const { root, call, ports } = await firstRunEngine(t);
+  assert.ok(await ports.load(NOW));
+  for (const write of promosWrites(true, ports.order?.() ?? []))
+    assert.equal((await ports.writer.write(write)).ok, true);
+  const snapshot = await call<BlocksSnapshot>('Blocks/read', {});
+  assert.deepEqual(snapshot.broken, []);
+  const promos = entry(snapshot, 'section', 'promos');
   assert.equal(promos?.origin, 'yours');
   assert.equal(promos?.title, 'Promos');
+  assert.equal(entry(snapshot, 'treatment', 'promos')?.origin, 'yours');
+  const home = JSON.parse(await readFile(join(root, 'home.json'), 'utf8')) as {
+    sections: string[];
+  };
+  const at = (name: string) => home.sections.indexOf(name);
+  assert.ok(at('promos') >= 0 && at('promos') < at('everythingElse'), home.sections.join(', '));
+  assert.deepEqual(home.sections.slice(0, 4), ['needsYou', 'updates', 'newPeople', 'waitingOn']);
 });
 
 test('Esc on the first sync skips the review: our defaults stay, promos stay hidden, Aplos opens', async t => {

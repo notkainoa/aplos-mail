@@ -124,7 +124,7 @@ export function productionHtml(html: string): string {
 }
 /**
  * Our default code panels: every `src/renderer/screens/<name>/panel/index.html`, built to `dist/panels/<name>/` with the
- * `manifest.json` beside it, which main's panel store reads.
+ * `manifest.json` beside it, which main's panel store reads (a panel without one is built but not served).
  */
 export function panelNames(root: string = screens): string[] {
   return readdirSync(root, { withFileTypes: true })
@@ -157,8 +157,14 @@ function panelConfig(name: string): InlineConfig {
         name: 'aplos-panel-html',
         transformIndexHtml: { order: 'post', handler: classicPanelHtml },
         generateBundle() {
-          const source = readFileSync(join(screens, name, 'panel', PANEL_MANIFEST_FILE), 'utf8');
-          this.emitFile({ type: 'asset', fileName: PANEL_MANIFEST_FILE, source });
+          const file = join(screens, name, 'panel', PANEL_MANIFEST_FILE);
+          // Without one, main's panel store skips the panel.
+          if (!existsSync(file)) return;
+          this.emitFile({
+            type: 'asset',
+            fileName: PANEL_MANIFEST_FILE,
+            source: readFileSync(file, 'utf8'),
+          });
         },
       },
     ],

@@ -186,6 +186,8 @@ export const CoreToPanel = z.discriminatedUnion('type', [
     keys: PanelKeys,
     theme: PanelTheme,
     density: openEnum(['roomy', 'comfortable', 'compact']),
+    /** The granted sections in home order (the `home` block's), when the core knows it; absent, the panel's own. */
+    sections: z.optional(z.array(SectionName)),
   }),
   z.object({
     v,
@@ -214,6 +216,8 @@ export const CoreToPanel = z.discriminatedUnion('type', [
   /** The panel puts its copy back and shows `reason` with Retry ("Couldn't mark Done."). */
   z.object({ v, type: z.literal('refused'), id: OpId, reason: line(300) }),
   z.object({ v, type: z.literal('changed'), changes: z.array(RecordChange) }),
+  /** The home order changed (the owner edited the `home` block, or a section gained its first conversation). */
+  z.object({ v, type: z.literal('sections'), sections: z.array(SectionName) }),
   /** The palette ran one of the panel's declared commands (its id without the panel prefix). */
   z.object({ v, type: z.literal('command'), command: line(64) }),
   /**

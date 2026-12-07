@@ -181,6 +181,39 @@ test('refusal: the engine refuses, and the panel hears why', async () => {
   assert.deepEqual(last(), { v: 1, type: 'confirmed', id: 'op-2' });
 });
 
+test('refusal: Retry with the refused id asks the engine again; a confirmed id is never applied twice', async () => {
+  const { send, last, core } = await greeted();
+  core.refuse.set('c1', 'The server said no. Try again.');
+  const done = { v: 1, type: 'propose', id: 'op-1', action: { op: 'done', conversationId: 'c1' } };
+  await send(done);
+  assert.equal(last()?.type, 'refused');
+  await send(done);
+  assert.deepEqual(last(), { v: 1, type: 'confirmed', id: 'op-1' });
+  await send(done);
+  assert.deepEqual(last(), { v: 1, type: 'confirmed', id: 'op-1' });
+  assert.equal(core.applied.length, 2);
+});
+
+test('sections: the home order reaches the panel in init and when it changes, granted sections only', async () => {
+  const ctx = setup();
+  let tell: (order: readonly string[]) => void = () => {};
+  ctx.core.sections = () => ['updates', 'money', 'home'];
+  ctx.core.onSections = listener => {
+    tell = listener;
+    return () => {};
+  };
+  await ctx.send({ v: 1, type: 'hello', panel: 'triage' });
+  const init = ctx.posted[0];
+  assert.deepEqual(init?.type === 'init' && init.sections, ['updates', 'home']);
+  tell(['home', 'money', 'updates']);
+  assert.deepEqual(ctx.last(), { v: 1, type: 'sections', sections: ['home', 'updates'] });
+});
+
+test('sections: a core that does not know the order leaves it out of init', async () => {
+  const { posted } = await greeted();
+  assert.equal(posted[0]?.type === 'init' && 'sections' in posted[0], false);
+});
+
 test('refusal: outside the grant or irreversible without it never reaches the engine', async () => {
   const { send, last, core } = await greeted();
   await send({ v: 1, type: 'propose', id: 'op-1', action: { op: 'trash', conversationId: 'c3' } });
