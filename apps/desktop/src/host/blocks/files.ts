@@ -5,7 +5,7 @@
  */
 import { mkdirSync, readdirSync, statSync, watch, type Dirent, type FSWatcher } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import {
   BlockFilesError,
   isBlockFolder,
@@ -82,23 +82,35 @@ async function removeFile(root: string, path: string): Promise<void> {
  */
 const CATCH_UP_MS = [250, 1_000, 3_000];
 
-/** Each file's identity and version: a rename-into-place gives a new inode even when size and time match. */
-function stampTree(root: string): Map<string, string> {
-  const stamps = new Map<string, string>();
-  let entries: Dirent[] = [];
+const entriesOf = (dir: string): Dirent[] => {
   try {
-    entries = readdirSync(root, { recursive: true, withFileTypes: true });
+    return readdirSync(dir, { withFileTypes: true });
   } catch {
-    return stamps;
+    return [];
   }
-  for (const entry of entries) {
-    if (!entry.isFile()) continue;
-    const file = join(entry.parentPath, entry.name);
-    const path = relative(root, file).split(sep).join('/');
-    const info = path.startsWith(`${TEMP_FOLDER}/`)
-      ? undefined
-      : statSync(file, { throwIfNoEntry: false });
-    if (info) stamps.set(path, `${info.ino}:${info.size}:${info.mtimeMs}`);
+};
+
+/** Each file's identity and version: a rename-into-place gives a new inode even when size and time match. */
+function stampOf(file: string): string | undefined {
+  try {
+    const info = statSync(file, { throwIfNoEntry: false });
+    return info && `${info.ino}:${info.size}:${info.mtimeMs}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Every file under `root` with its stamp; a folder it cannot read is skipped, and symlinks are not followed. */
+function stampTree(
+  root: string,
+  folder = '',
+  stamps = new Map<string, string>(),
+): Map<string, string> {
+  for (const entry of entriesOf(join(root, folder))) {
+    const path = `${folder}${entry.name}`;
+    if (entry.isDirectory() && path !== TEMP_FOLDER) stampTree(root, `${path}/`, stamps);
+    const stamp = entry.isFile() ? stampOf(join(root, path)) : undefined;
+    if (stamp) stamps.set(path, stamp);
   }
   return stamps;
 }
