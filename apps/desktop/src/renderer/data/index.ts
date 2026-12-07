@@ -22,6 +22,7 @@
  */
 
 import type { BlocksSource } from '../screens/settings/blocks/source';
+import type { DataClient } from './client';
 import type {
   Account,
   AccountId,
@@ -139,6 +140,8 @@ export interface DataRuntime {
   readonly api: DataApi;
   /** Settings → Blocks over the engine (`./blocks-source.ts`). */
   readonly blocks?: BlocksSource;
+  /** The connected engine client for live screens and sheets (`Record/*`, `Blocks/*`). */
+  readonly client?: DataClient;
 }
 
 let runtime: DataRuntime | null = null;
@@ -146,6 +149,11 @@ let runtime: DataRuntime | null = null;
 /** The connected engine's settings blocks, for Settings → Blocks; undefined until a data layer is connected. */
 export function blocksSource(): BlocksSource | undefined {
   return runtime?.blocks;
+}
+
+/** The connected engine client; undefined until a data layer is connected. */
+export function dataClient(): DataClient | undefined {
+  return runtime?.client;
 }
 
 /** Installs the data runtime (`connectDataLayer()` does this), or removes it with null. */

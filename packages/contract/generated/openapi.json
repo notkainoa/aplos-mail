@@ -441,6 +441,89 @@
         }
       }
     },
+    "/call/Blocks/preview": {
+      "post": {
+        "operationId": "Blocks_preview",
+        "summary": "Runs the block loader's schema check and plain-words preview on a block file without writing it.",
+        "tags": ["blocks"],
+        "x-aplos-kind": "query",
+        "x-aplos-scope": "read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Blocks_preview_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockPreviewResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Blocks/add": {
+      "post": {
+        "operationId": "Blocks_add",
+        "summary": "Validates a block file through the loader and writes it to your blocks folder, keeping history for Undo.",
+        "tags": ["blocks"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "admin",
+        "x-aplos-audit": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Blocks_add_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockWrite"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/call/View/watch": {
       "post": {
         "operationId": "View_watch",
@@ -7786,6 +7869,52 @@
         "type": "string",
         "enum": ["section", "treatment", "rule", "theme", "keys"]
       },
+      "BlockPreviewResult": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": true
+              },
+              "summary": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 2000
+                }
+              },
+              "speed": {
+                "$ref": "#/components/schemas/BlockPreviewSpeed"
+              }
+            },
+            "required": ["ok", "summary", "details", "speed"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": false
+              },
+              "reason": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            },
+            "required": ["ok", "reason"]
+          }
+        ]
+      },
+      "BlockPreviewSpeed": {
+        "type": "string",
+        "enum": ["immediate", "batched", "none"]
+      },
       "BlockRef": {
         "type": "object",
         "properties": {
@@ -7799,6 +7928,19 @@
           }
         },
         "required": ["kind", "name"]
+      },
+      "Blocks_add_input": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/BlockRef"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 100000
+          }
+        },
+        "required": ["ref", "text"]
       },
       "Blocks_compare_input": {
         "type": "object",
@@ -7838,6 +7980,19 @@
           }
         },
         "required": ["ref"]
+      },
+      "Blocks_preview_input": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/BlockRef"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 100000
+          }
+        },
+        "required": ["ref", "text"]
       },
       "Blocks_reset_input": {
         "type": "object",

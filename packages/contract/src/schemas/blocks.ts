@@ -50,8 +50,24 @@ export const BlockWrite = z.discriminatedUnion('ok', [
 /** An edited default beside our updated original, each as the file's text (item 28 "compare"). */
 export const BlockComparison = z.object({ mine: text(100_000), ours: text(100_000) });
 
+/** How fast a block applies when added (RETHINK.md Part 3 item 33). */
+export const BlockPreviewSpeed = choice(['immediate', 'batched', 'none']);
+
+/** Plain-words preview of a block file after the loader's schema check, without writing to disk. */
+export const BlockPreviewResult = z.discriminatedUnion('ok', [
+  z.object({
+    ok: z.literal(true),
+    summary: Reason,
+    details: z.array(Reason),
+    speed: BlockPreviewSpeed,
+  }),
+  z.object({ ok: z.literal(false), reason: Reason }),
+]);
+
 export type BlockRef = z.infer<typeof BlockRef>;
 export type BlockComparison = z.infer<typeof BlockComparison>;
+export type BlockPreviewSpeed = z.infer<typeof BlockPreviewSpeed>;
+export type BlockPreviewResult = z.infer<typeof BlockPreviewResult>;
 export type BlocksSnapshot = z.infer<typeof BlocksSnapshot>;
 export type BlockVersion = z.infer<typeof BlockVersion>;
 export type BlockWrite = z.infer<typeof BlockWrite>;

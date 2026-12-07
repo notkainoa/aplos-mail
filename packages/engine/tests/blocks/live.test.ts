@@ -219,3 +219,49 @@ test('Blocks/compare answers notFound when you have no copy', async t => {
     /no copy of yours/,
   );
 });
+
+test('Blocks/preview validates without writing, and Blocks/add writes with history and Undo', async t => {
+  const root = await userFolder(t);
+  const { call, read } = await engineOver(t, root);
+  const ref = { kind: 'section', name: 'Soccer' } as const;
+
+  const bad = await call<{ ok: false; reason: string }>('Blocks/preview', {
+    ref,
+    text: '{"title": "Soccer", "match": { "sender": 42 }}',
+  });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.reason.length > 0);
+  assert.equal(existsSync(join(root, 'sections/Soccer.json')), false);
+
+  const preview = await call<{
+    ok: true;
+    summary: string;
+    details: string[];
+    speed: string;
+  }>('Blocks/preview', { ref, text: SOCCER });
+  assert.equal(preview.ok, true);
+  assert.match(preview.summary, /coach@club\.example/);
+  assert.equal(preview.speed, 'immediate');
+  assert.equal(existsSync(join(root, 'sections/Soccer.json')), false);
+
+  const rejected = await call<{ ok: false; reason: string }>('Blocks/add', {
+    ref,
+    text: '{ not json',
+  });
+  assert.equal(rejected.ok, false);
+  assert.equal(existsSync(join(root, 'sections/Soccer.json')), false);
+
+  const added = await call<{ ok: true; kept?: string }>('Blocks/add', { ref, text: SOCCER });
+  assert.equal(added.ok, true);
+  assert.ok(added.kept);
+  assert.equal(existsSync(join(root, 'sections/Soccer.json')), true);
+  assert.equal(named(await read(), 'Soccer')?.origin, 'yours');
+
+  const history = await call<{ versions: { id: string }[] }>('Blocks/history', { ref });
+  assert.ok(history.versions.some(v => v.id === added.kept));
+
+  const undone = await call<{ ok: boolean }>('Blocks/restore', { ref, versionId: added.kept });
+  assert.equal(undone.ok, true);
+  assert.equal(existsSync(join(root, 'sections/Soccer.json')), false);
+  assert.equal(named(await read(), 'Soccer'), undefined);
+});

@@ -3,7 +3,14 @@
  * snapshot to read and one after every change on disk, each version's summary, Reset to default and restore, and the
  * compiled blocks after every change.
  */
-import type { BlockComparison, BlocksSnapshot, BlockVersion, BlockWrite } from '@aplos/contract';
+import type {
+  BlockComparison,
+  BlockPreviewResult,
+  BlockPreviewSpeed,
+  BlocksSnapshot,
+  BlockVersion,
+  BlockWrite,
+} from '@aplos/contract';
 import { blockPath } from '../loader/paths';
 import type { Clock } from '../../ports/time';
 import type { CommandRegistry } from '../check/commands';
@@ -46,6 +53,10 @@ export interface BlocksService {
   /** Undefined when you have no copy of one of ours by that name. */
   compare(ref: BlockRef): Promise<BlockComparison | undefined>;
   keepMine(ref: BlockRef): Promise<BlockWrite>;
+  /** Validates a block file through the loader's schema check and returns its plain-words preview without writing. */
+  preview(ref: BlockRef, text: string): BlockPreviewResult;
+  /** Validates a block file through the loader's schema check and writes it with history for Undo. */
+  add(ref: BlockRef, text: string): Promise<BlockWrite>;
   close(): Promise<void>;
 }
 
@@ -80,6 +91,35 @@ function summaryOf(ref: BlockRef, text: string | undefined, commands?: CommandRe
   if (!check.ok) return undefined;
   const file = { kind: ref.kind, name: ref.name, block: check.block };
   return previewBlock(file as Parameters<typeof previewBlock>[0], { commands }).summary;
+}
+
+function speedOf(kind: BlockRef['kind'], block: unknown): BlockPreviewSpeed {
+  if (kind === 'theme' || kind === 'keys' || kind === 'home') return 'none';
+  if (block && typeof block === 'object' && 'match' in block) {
+    const match = (block as { match?: Record<string, unknown> }).match;
+    if (match && typeof match === 'object' && ('topic' in match || 'job' in match)) {
+      return 'batched';
+    }
+  }
+  return 'immediate';
+}
+
+function previewOf(ref: BlockRef, text: string, commands?: CommandRegistry): BlockPreviewResult {
+  try {
+    blockPath(ref);
+  } catch (error) {
+    return { ok: false, reason: plainReason(error) };
+  }
+  const check = checkBlockContent(ref.kind, text, commands);
+  if (!check.ok) return { ok: false, reason: check.reason };
+  const file = { kind: ref.kind, name: ref.name, block: check.block };
+  const out = previewBlock(file as Parameters<typeof previewBlock>[0], { commands });
+  return {
+    ok: true,
+    summary: out.summary,
+    details: [...out.details],
+    speed: speedOf(ref.kind, check.block),
+  };
 }
 
 export async function openBlocksService(options: BlocksServiceOptions): Promise<BlocksService> {
@@ -136,6 +176,12 @@ export async function openBlocksService(options: BlocksServiceOptions): Promise<
         await loader.keepMine(ref);
         return undefined;
       }),
+    preview: (ref, text) => previewOf(ref, text, commands),
+    async add(ref, text) {
+      const check = checkBlockContent(ref.kind, text, commands);
+      if (!check.ok) return { ok: false, reason: check.reason };
+      return written(() => loader.save(ref, text));
+    },
     async close() {
       await loader.close();
       await queue;

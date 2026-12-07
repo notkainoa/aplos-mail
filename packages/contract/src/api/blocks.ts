@@ -1,8 +1,9 @@
 import * as z from 'zod/mini';
 import { area } from '../registry/define';
-import { Empty, line } from '../schemas/common';
+import { Empty, line, text } from '../schemas/common';
 import {
   BlockComparison,
+  BlockPreviewResult,
   BlockRef,
   BlocksSnapshot,
   BlockVersion,
@@ -55,6 +56,23 @@ export const blocks = area('blocks', {
     scope: 'admin',
     audit: true,
     input: z.object({ ref: BlockRef, versionId: line(500) }),
+    output: BlockWrite,
+  },
+  'Blocks/preview': {
+    summary:
+      "Runs the block loader's schema check and plain-words preview on a block file without writing it.",
+    kind: 'query',
+    scope: 'read',
+    input: z.object({ ref: BlockRef, text: text(100_000) }),
+    output: BlockPreviewResult,
+  },
+  'Blocks/add': {
+    summary:
+      'Validates a block file through the loader and writes it to your blocks folder, keeping history for Undo.',
+    kind: 'command',
+    scope: 'admin',
+    audit: true,
+    input: z.object({ ref: BlockRef, text: text(100_000) }),
     output: BlockWrite,
   },
 });

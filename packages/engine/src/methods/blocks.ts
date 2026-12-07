@@ -23,4 +23,6 @@ export const handlers: AreaHandlers<'blocks'> = {
   'Blocks/keepMine': async ({ ref }, ctx) => (await running(ctx)).keepMine(ref),
   'Blocks/reset': async ({ ref }, ctx) => (await running(ctx)).reset(ref),
   'Blocks/restore': async ({ ref, versionId }, ctx) => (await running(ctx)).restore(ref, versionId),
+  'Blocks/preview': async ({ ref, text }, ctx) => (await running(ctx)).preview(ref, text),
+  'Blocks/add': async ({ ref, text }, ctx) => (await running(ctx)).add(ref, text),
 };
