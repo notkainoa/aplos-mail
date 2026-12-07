@@ -211,7 +211,9 @@ async function wroteBy(undo: string, deps: BlockToolDeps, ref: BlockRef) {
 
 /**
  * Undo for one of the tool's lines: the loader puts the kept version back (an undo can itself be undone). It only
- * undoes that one change: once the block has changed again since, it is refused, so a newer edit is never lost.
+ * undoes that one change: once the block has changed again since, it is refused, so a newer edit is never lost. The
+ * loader checks the file still reads what that change wrote in the same step as the undo, so a reset in Settings
+ * between this check and the undo is kept too.
  */
 export async function undoBlockWrite(undo: string, deps: BlockToolDeps): Promise<BlockUndoResult> {
   const entry = historyEntry(undo);
@@ -219,12 +221,11 @@ export async function undoBlockWrite(undo: string, deps: BlockToolDeps): Promise
   await deps.loader.refresh();
   const wrote = await wroteBy(undo, deps, entry.ref);
   if (!wrote.known) return refuse('There was nothing to undo.');
-  const now = await deps.user.read(blockPath(entry.ref));
-  if (now !== wrote.text)
+  const change = await deps.loader.undo(undo, { expect: wrote.text }).catch(() => undefined);
+  if (change !== undefined && 'changedMeanwhile' in change)
     return refuse(
       `${capital(subject(entry.ref))} changed again since, so this was not undone. Undo the newer change first.`,
     );
-  const change = await deps.loader.undo(undo).catch(() => undefined);
   if (change === undefined) return refuse('There was nothing to undo.');
   return { ok: true, line: change.line };
 }

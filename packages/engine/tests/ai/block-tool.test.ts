@@ -11,7 +11,7 @@ import {
   type BlockToolDeps,
   type BlockToolResult,
 } from '../../src/ai/impl/block-tool/tool';
-import { openBlockLoader } from '../../src/blocks/loader';
+import { openBlockLoader, type BlockLoader } from '../../src/blocks/loader';
 import { nodeBlockFiles } from '../blocks/node-files';
 
 /*
@@ -23,6 +23,7 @@ const T0 = Date.UTC(2026, 11, 1, 9, 30);
 
 interface Rig {
   deps: BlockToolDeps;
+  loader: BlockLoader;
   mine: string;
   ours: string;
   run(args: object): Promise<BlockToolResult>;
@@ -61,6 +62,7 @@ async function rig(t: { after: (fn: () => Promise<void> | void) => void }): Prom
     readdirSync(join(mine, '.history'), { recursive: true, encoding: 'utf8' }).sort();
   return {
     deps,
+    loader,
     mine,
     ours,
     run: args => runBlockTool(JSON.stringify(args), deps),
@@ -236,6 +238,36 @@ test('Undo is refused after an editor changed the block, even before the loader 
   const result = await undoBlockWrite(undoOf(made), r.deps);
   assert.equal(result.ok, false);
   assert.equal(r.read(r.mine, 'sections/Soccer.json'), mine);
+});
+
+test("a Settings reset between the tool's check and its Undo is kept, not undone", async t => {
+  const r = await rig(t);
+  const { loader } = r;
+  const { user } = r.deps;
+  const needs = { kind: 'section', name: 'needs-you' } as const;
+  const mine = `${JSON.stringify({ title: 'Asks', match: { job: 'ask' } })}\n`;
+  await loader.save(needs, mine);
+  const asked = { title: 'Asked', match: { job: 'ask' } };
+  const edit = await r.run({ action: 'edit', kind: 'section', name: 'needs-you', block: asked });
+  let reset: Promise<unknown> | undefined;
+  const deps: BlockToolDeps = {
+    loader,
+    user: {
+      read: async path => {
+        const text = await user.read(path);
+        if (path === 'sections/needs-you.json') reset ??= loader.reset(needs);
+        return text;
+      },
+    },
+  };
+  const result = await undoBlockWrite(undoOf(edit), deps);
+  await reset;
+  assert.deepEqual(result, {
+    ok: false,
+    reason:
+      'Section needs-you changed again since, so this was not undone. Undo the newer change first.',
+  });
+  assert.equal(r.read(r.mine, 'sections/needs-you.json'), undefined, 'the reset stands');
 });
 
 test('a theme or keys file the loader would skip is refused with its reason and not kept', async t => {

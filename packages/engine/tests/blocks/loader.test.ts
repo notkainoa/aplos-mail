@@ -210,6 +210,24 @@ test('Reset to default deletes your copy, and Undo brings it back', async t => {
   await assert.rejects(loader.reset(SOCCER_REF), /no default/);
 });
 
+test('a guarded Undo puts the kept version back only while the file still reads what it expects', async t => {
+  const r = await rig(t, { 'sections/needs-you.json': NEEDS_YOU });
+  const mine = '{ "title": "Asks", "match": { "job": "ask" } }';
+  const agents = '{ "title": "Asked", "match": { "job": "ask" } }';
+  await put(r.user, 'sections/needs-you.json', mine);
+  const loader = await r.open();
+  const edit = await loader.save(NEEDS, agents);
+  const reset = loader.reset(NEEDS);
+  const undone = loader.undo(edit?.undo ?? '', { expect: agents });
+  assert.equal((await reset)?.line, 'Section needs-you is back to the default.');
+  assert.deepEqual(await undone, { changedMeanwhile: true }, 'the reset came first, so it stays');
+  assert.equal(existsSync(join(r.user, 'sections/needs-you.json')), false);
+  assert.deepEqual(names(loader), ['default:section/needs-you']);
+  const back = await loader.undo(edit?.undo ?? '', { expect: undefined });
+  assert.ok(back && 'line' in back, 'with what is there now it undoes');
+  assert.equal(await readFile(join(r.user, 'sections/needs-you.json'), 'utf8'), mine);
+});
+
 test('every change keeps a timestamped copy of the old file in .history/, and Undo copies it back', async t => {
   const r = await rig(t);
   const loader = await r.open();
