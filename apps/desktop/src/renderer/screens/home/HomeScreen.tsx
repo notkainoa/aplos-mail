@@ -39,7 +39,11 @@ import { ListConfirm, ListFailed } from '../lists/ListStates';
 import { useBulk } from '../lists/useBulk';
 import { moreEntriesOf, useBulkBarPart } from '../lists/useBulkBar';
 import { Reopenable } from '../lists/Reopenable';
+import { usePanels } from '../../shell/panels/installs';
+import { loadablePanel } from '../../shell/panels/open';
 import { accountsAreKnown, HomeEmpty } from './HomeStates';
+import { HomePanelHost } from './HomePanelHost';
+import { HOME_PANEL_MANIFEST } from './panel/homePanelManifest';
 import {
   activeDomId,
   HomeList,
@@ -379,7 +383,10 @@ function HomeBody({ accountId, onOpen, onOneByOne }: HomeScreenProps) {
   );
 }
 
+/** Home's panel when main serves it (the desktop app); the list Home where there is none (the browser preview). */
 export function HomeScreen(props: HomeScreenProps) {
+  const panel = loadablePanel(usePanels(), HOME_PANEL_MANIFEST.name);
+  if (panel) return <HomePanelHost panel={panel} onOpen={props.onOpen} />;
   return (
     <Reopenable>
       <HomeBody {...props} />

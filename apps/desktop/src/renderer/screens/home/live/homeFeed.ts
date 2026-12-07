@@ -44,6 +44,8 @@ export interface HomeFeed {
   onChange(listener: (changes: RecordChange[]) => void): () => void;
   /** The `home` order from the last read, or undefined before the first. */
   sections(): readonly string[] | undefined;
+  /** The record as the last read had it, without asking the engine (a toast's name). */
+  known(conversationId: string): PanelRecord | undefined;
   onSections(listener: (sections: readonly string[]) => void): () => void;
 }
 
@@ -139,6 +141,7 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
   let again = false;
   let waiting: ReturnType<typeof setTimeout> | undefined;
   let order: readonly string[] | undefined;
+  let last: Snapshot | undefined;
   const orderListeners = new Set<(sections: readonly string[]) => void>();
 
   /** Told only once `current` holds the read, so a section read the new order prompts sees its records. */
@@ -153,6 +156,7 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
   function snapshot(): Promise<Snapshot> {
     if (current) return current;
     const read = readFeed(calls).then(done => {
+      last = done;
       noteOrder(done.order);
       return done;
     });
@@ -167,6 +171,7 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
     const before = await snapshot();
     const after = await readFeed(calls);
     current = Promise.resolve(after);
+    last = after;
     noteOrder(after.order);
     return diffFeed(before, after);
   }
@@ -217,6 +222,7 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
       return () => listeners.delete(listener);
     },
     sections: () => order,
+    known: conversationId => last?.byId.get(conversationId),
     onSections(listener) {
       orderListeners.add(listener);
       return () => orderListeners.delete(listener);
