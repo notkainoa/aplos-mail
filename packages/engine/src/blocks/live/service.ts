@@ -43,6 +43,8 @@ export interface BlocksService {
   history(ref: BlockRef): Promise<BlockVersion[]>;
   reset(ref: BlockRef): Promise<BlockWrite>;
   restore(ref: BlockRef, versionId: string): Promise<BlockWrite>;
+  /** One whole file as yours, checked first; `kept` undoes it. */
+  save(ref: BlockRef, text: string): Promise<BlockWrite>;
   /** Undefined when you have no copy of one of ours by that name. */
   compare(ref: BlockRef): Promise<BlockComparison | undefined>;
   keepMine(ref: BlockRef): Promise<BlockWrite>;
@@ -118,6 +120,11 @@ export async function openBlocksService(options: BlocksServiceOptions): Promise<
       const entries = await loader.history(ref).catch(() => []);
       if (!entries.some(entry => entry.id === versionId)) return { ok: false, reason: GONE };
       return written(() => loader.undo(versionId));
+    },
+    async save(ref, text) {
+      const check = checkBlockContent(ref.kind, text, commands);
+      if (!check.ok) return { ok: false, reason: `Not saved: ${check.reason}` };
+      return written(() => loader.save(ref, text));
     },
     async compare(ref) {
       const path = (() => {
