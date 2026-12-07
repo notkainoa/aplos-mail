@@ -14,9 +14,29 @@ import { framesOf, testEngine } from '../runtime.helpers';
 const DEFAULTS = join(import.meta.dirname, '..', '..', 'src', 'blocks', 'defaults');
 const SOCCER = '{ "title": "Soccer", "match": { "sender": "coach@club.example" } }\n';
 
+const endings = new WeakMap<TestContext, (() => unknown)[]>();
+
+/**
+ * Runs `step` when the test ends, newest first, so a service stops watching a folder before the folder is removed.
+ * `t.after` runs oldest first and skips the rest once one throws: removing a folder the service is still writing
+ * fails, the service is never closed, and its watcher keeps the file's process alive until CI cancels the job.
+ */
+function atEnd(t: TestContext, step: () => unknown) {
+  let steps = endings.get(t);
+  if (!steps) {
+    const list: (() => unknown)[] = [];
+    endings.set(t, list);
+    t.after(async () => {
+      for (const next of list.reverse()) await next();
+    });
+    steps = list;
+  }
+  steps.push(step);
+}
+
 async function userFolder(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'aplos-live-blocks-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  atEnd(t, () => rm(root, { recursive: true, force: true }));
   return root;
 }
 
@@ -38,7 +58,7 @@ async function until<T>(get: () => T | undefined | Promise<T | undefined>, ms = 
 
 async function engineOver(t: TestContext, root: string) {
   const rig = await testEngine({ ports: { blockFiles: { user: nodeBlockFiles(root) } } });
-  t.after(() => rig.cleanup());
+  atEnd(t, () => rig.cleanup());
   const session = rig.engine.connect();
   const call = <T>(method: string, args: unknown) =>
     session.call(method as never, args as never) as Promise<T>;
@@ -200,7 +220,7 @@ test('every compiled change reaches the record hook', async t => {
       loaded.push(l);
     },
   });
-  t.after(() => service.close());
+  atEnd(t, () => service.close());
   await put(root, 'sections/Soccer.json', SOCCER);
   const last = await until(() =>
     compiled.find(
@@ -228,6 +248,7 @@ test('compare shows your copy beside our update, and keepMine stops saying it ch
     });
   const mine = JSON.stringify({ ...JSON.parse(ours), title: 'Needs me' });
   const first = await open();
+  atEnd(t, () => first.close());
   await put(root, 'sections/needsYou.json', mine);
   await until(async () =>
     named(await first.read(), 'needsYou')?.origin === 'edited' ? true : undefined,
@@ -236,7 +257,7 @@ test('compare shows your copy beside our update, and keepMine stops saying it ch
   const updated = JSON.stringify({ ...JSON.parse(ours), title: 'Needs you now' });
   await put(defaultsRoot, 'sections/needsYou.json', updated);
   const service = await open();
-  t.after(() => service.close());
+  atEnd(t, () => service.close());
   const ref = { kind: 'section', name: 'needsYou' } as const;
   assert.equal(named(await service.read(), 'needsYou')?.originalUpdated, true);
   assert.deepEqual(await service.compare(ref), { mine, ours: updated });

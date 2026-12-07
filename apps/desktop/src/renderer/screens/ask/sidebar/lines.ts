@@ -127,6 +127,22 @@ export function accessLine(asked: PanelGrant): string {
   return `${base} May ask to ${list(asked.irreversible.map(op => MAY_ASK[op]))}, asking you each time.`;
 }
 
+/** The card for a settings change the agent asks for after reading your mail: `Add section Soccer`. */
+export function writeCopy(write: BlockWrite, preview: readonly string[] = []): CardCopy {
+  const verb = write.kind === 'home' ? 'change' : FAILED[write.change];
+  const title = `${verb.charAt(0).toUpperCase()}${verb.slice(1)} ${subject(write)}`;
+  return {
+    kicker: 'Change settings',
+    title,
+    consequence: [...preview.map(sentence), 'Asked after reading your mail. You can undo it.'].join(
+      ' ',
+    ),
+    confirmLabel: 'Apply',
+    appliedText: `Applied · ${title}`,
+    declinedText: `Not changed · ${title}`,
+  };
+}
+
 /** The card for adding a panel: what it may read is the grant you give it. */
 export function panelCopy(title: string, asked: PanelGrant): CardCopy {
   return {
