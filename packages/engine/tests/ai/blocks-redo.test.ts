@@ -14,6 +14,9 @@ import type { RedoReport } from '../../src/ai/impl/redo';
 import type { BlockFiles } from '../../src/blocks/loader';
 import { ACCOUNT, accountWrite, folderWrites, msg, tempDb } from '../store/helpers';
 import { manualClock, silentDeadlines } from '../runtime.helpers';
+import type { DeadlineRegistry, DeadlineSource } from '../../src/ports/time';
+import { BLOCKS_REDO_AT_KEY, BLOCKS_REDO_KEY } from '../../src/ai/module';
+import { nextDayStart } from '../../src/ai/impl/redo-saved';
 
 /*
  * B6d: the record's `blocksChanged` hook in the running engine, and plain-facts records placed by the blocks' fixed
@@ -84,9 +87,15 @@ function userFiles(files: Record<string, unknown>) {
   return { files: files_, edit };
 }
 
-async function world(transport: AiTransport, user?: BlockFiles) {
-  const file = tempDb();
-  const clock = manualClock();
+interface WorldOptions {
+  file?: ReturnType<typeof tempDb>;
+  clock?: ReturnType<typeof manualClock>;
+  deadlines?: DeadlineRegistry;
+}
+
+async function world(transport: AiTransport, user?: BlockFiles, options: WorldOptions = {}) {
+  const file = options.file ?? tempDb();
+  const clock = options.clock ?? manualClock();
   const store = openStore(file.open(), { now: () => clock.now(), extensions: laneExtensions() });
   const log = createLogger({ sink: { write: () => undefined }, salt: 's', clock });
   const engine = await createEngine({
@@ -99,13 +108,17 @@ async function world(transport: AiTransport, user?: BlockFiles) {
       resident: true,
       capabilities: { desktop: true },
     },
-    ports: { deadlines: silentDeadlines(), ...(user ? { blockFiles: { user } } : {}) },
+    ports: {
+      deadlines: options.deadlines ?? silentDeadlines(),
+      aiTransport: transport,
+      ...(user ? { blockFiles: { user } } : {}),
+    },
   });
   engine.services.ai.useTransport(transport);
   const window = engine.connect();
   const call = <M extends EngineMethodName>(method: M, args: Input<M>) =>
     window.call(method, args) as Promise<Output<M>>;
-  return { engine, call, clock, services: engine.services };
+  return { engine, call, clock, store, file, services: engine.services };
 }
 
 type World = Awaited<ReturnType<typeof world>>;
@@ -296,4 +309,112 @@ test('with AI off a block change queues no model work', async () => {
   assert.equal(fake.deciderCalls().length, 0);
   assert.equal(recordOf(w, 'T-recent')?.decided_by, 'facts');
   await w.engine.close();
+});
+
+/** The deadline sources the engine registers, so a test can fire one as the timer loop would. */
+function caughtDeadlines() {
+  const sources = new Map<string, DeadlineSource>();
+  const registry: DeadlineRegistry = {
+    register: source => {
+      sources.set(source.id, source);
+      return () => void sources.delete(source.id);
+    },
+    changed: () => undefined,
+  };
+  return { registry, redo: () => sources.get('blocksRedo')! };
+}
+
+const metaOf = (w: World, key: string) =>
+  w.services.store.read(
+    q => q.get<{ value: string }>('SELECT value FROM meta WHERE key = ?', key)?.value,
+  );
+
+const PARCEL_FILES = {
+  'home.json': { sections: ['parcels', ...HOME.sections] },
+  'sections/parcels.json': PARCELS,
+};
+
+/** A block change with the day's cap spent: the topic work is saved for the next day. */
+async function cappedWorld(options: WorldOptions = {}) {
+  const fake = fakeTransport();
+  const user = userFiles(PARCEL_FILES);
+  const w = await world(fake.transport, user.files, options);
+  await w.call('Settings/set', {
+    opId: 'cap',
+    patch: { ai: { dailyCap: { enabled: true, tokens: 50 } } },
+  });
+  await consentNow(w);
+  seed(w, [shipping('m1', 'T-recent', 5)]);
+  w.services.store.commit({
+    opId: 'spent',
+    origin: 'system',
+    writes: [
+      {
+        kind: 'aiUsage',
+        day: localDay(w.clock.now()),
+        provider: 'groq',
+        model: 'openai/gpt-oss-20b',
+        lane: 'background',
+        requests: 1,
+        tokensIn: 60,
+      },
+    ],
+  });
+  const { compiled } = await decideBlocks(w.services);
+  const report = (await w.services.blocksChanged!.onBlocksChanged(compiled)) as RedoReport;
+  assert.deepEqual(report, { moved: 0, decided: 0, left: 1 });
+  return { fake, user, w };
+}
+
+test('the cap stops a block redo: its work is saved, and resumes once the day turns, asked once', async () => {
+  const caught = caughtDeadlines();
+  const { fake, w } = await cappedWorld({ deadlines: caught.registry });
+  assert.ok(metaOf(w, BLOCKS_REDO_KEY));
+  const due = nextDayStart(w.clock.now());
+  assert.equal(await caught.redo().next(), due);
+  assert.equal(metaOf(w, BLOCKS_REDO_AT_KEY), String(due));
+  w.clock.advance(due - w.clock.now() + 60_000);
+  await caught.redo().fire(w.clock.now());
+  assert.equal(fake.deciderCalls().length, 1);
+  assert.equal(recordOf(w, 'T-recent')?.section, 'parcels');
+  assert.equal(metaOf(w, BLOCKS_REDO_KEY), undefined);
+  assert.equal(await caught.redo().next(), undefined);
+  await caught.redo().fire(w.clock.now());
+  assert.equal(fake.deciderCalls().length, 1);
+  await w.engine.close();
+});
+
+const savedBlocks = (w: World) => {
+  const saved = metaOf(w, BLOCKS_REDO_KEY);
+  return saved === undefined ? undefined : (JSON.parse(saved) as { blocks: string }).blocks;
+};
+
+test('a newer block change replaces the saved work', async () => {
+  const caught = caughtDeadlines();
+  const { fake, user, w } = await cappedWorld({ deadlines: caught.registry });
+  const before = savedBlocks(w);
+  user.edit('home.json', HOME);
+  user.edit('sections/parcels.json', undefined);
+  await until(() => savedBlocks(w) !== before);
+  w.clock.advance(nextDayStart(w.clock.now()) - w.clock.now() + 60_000);
+  await caught.redo().fire(w.clock.now());
+  // The old topic is never asked about; the new blocks' own work (the shipped briefs) is.
+  const asked = fake.deciderCalls().map(c => c.messages[1]?.content ?? '');
+  assert.ok(asked.every(p => !p.includes(TOPIC)));
+  assert.notEqual(recordOf(w, 'T-recent')?.section, 'parcels');
+  assert.equal(metaOf(w, BLOCKS_REDO_KEY), undefined);
+  await w.engine.close();
+});
+
+test('saved work resumes when the engine starts again on a new day', async () => {
+  const { w } = await cappedWorld();
+  await w.engine.close();
+  w.store.close();
+  const clock = manualClock(nextDayStart(w.clock.now()) + 60_000);
+  const fake = fakeTransport();
+  const again = await world(fake.transport, userFiles(PARCEL_FILES).files, { file: w.file, clock });
+  await until(() => recordOf(again, 'T-recent')?.section === 'parcels');
+  assert.equal(fake.deciderCalls().length, 1);
+  await until(() => metaOf(again, BLOCKS_REDO_KEY) === undefined);
+  await again.engine.close();
 });

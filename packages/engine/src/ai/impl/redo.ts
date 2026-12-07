@@ -16,10 +16,11 @@ import type {
   MatchedTreatment,
   TopicSection,
 } from '../decider';
-import type { StorePort } from '../../store/port';
+import type { MetaWrite, StorePort } from '../../store/port';
 import type { DecidedBy, RecordWrite, Treatment } from '../record';
 import { fixedShape } from './place-fixed';
 import { readRecords, type StoredRecord } from './redo-read';
+import { nextDayStart, readSaved, savedWrites, type SavedRedo } from './redo-saved';
 
 /*
  * The two-speed redo (RETHINK.md Part 3 item 33). When block files change, the fast speed matches every record again
@@ -53,10 +54,16 @@ export interface RedoDeps {
   now: () => number;
   /** Absent, or the decider turned off: AI is off and nothing is queued. */
   slow?: SlowDeps;
+  /** The block set's content key: with it, the slow work left is kept in the store (B6e). Absent: memory only. */
+  blocks?: string;
+  /** The saved work is due at a new time; called after the commit. */
+  onSaved?: () => void;
 }
 
 /** One conversation waiting for the slow speed. */
 export interface Queued {
+  /** The record's id (its thread row), as saved. */
+  id: string;
   accountId: string;
   remoteThreadId: string;
   topics: readonly TopicSection[];
@@ -81,8 +88,11 @@ export interface RedoReport {
 /** The trigger the block loader calls after it compiles a change of block files. */
 export interface BlocksChanged {
   onBlocksChanged(compiled: CompiledBlocks): Promise<RedoReport>;
-  /** Drains what the cap left, such as on the next day. */
-  resume(): Promise<RedoReport>;
+  /**
+   * Drains what the cap left, such as on the next day: with `compiled`, the work saved in the store for those blocks
+   * (after a restart too); without, what this redo holds in memory.
+   */
+  resume(compiled?: CompiledBlocks): Promise<RedoReport>;
 }
 
 function moveOf(s: StoredRecord, change: RematchChange): RecordWrite {
@@ -97,7 +107,7 @@ const unchanged = (a: RecordWrite, b: RecordWrite) =>
   a.section === b.section && a.treatment === b.treatment;
 
 /** Each pass gets fresh commit ids, so moving mail back after a change is never a replay; unchanged records are skipped instead. */
-function commitAll(store: StorePort, writes: readonly RecordWrite[]) {
+function commitAll(store: StorePort, writes: readonly (RecordWrite | MetaWrite)[]) {
   if (writes.length === 0) return;
   const pass = globalThis.crypto.randomUUID();
   for (let i = 0; i < writes.length; i += WRITES_PER_COMMIT) {
@@ -140,6 +150,7 @@ function queuedOf(
   // The fixed fields' line or brief still needs its short version should the topics not match.
   const ask = shortens(shortFor) && !shortens(hoped) ? (shortFor ?? null) : hoped;
   return {
+    id: s.id,
     accountId: s.write.accountId,
     remoteThreadId: s.write.remoteThreadId,
     topics: topicSections(compiled, topics),
@@ -158,6 +169,7 @@ function queuedOf(
 interface Fast {
   moved: number;
   queue: Queued[];
+  since: number;
 }
 
 /** The slow speed looks only at the last two weeks, and never at a correction. */
@@ -167,8 +179,8 @@ function slowQueue(
   wanted: readonly { id: string; topics: readonly string[] }[],
   shortFor: ReadonlyMap<string, TreatmentChoice | null>,
   now: number,
+  since: number,
 ) {
-  const since = now - SLOW_DAYS * DAY_MS;
   const queue: Queued[] = [];
   for (const { id, topics } of wanted) {
     const s = byId.get(id);
@@ -178,9 +190,12 @@ function slowQueue(
   return queue;
 }
 
-function fastPass(deps: RedoDeps, compiled: CompiledBlocks, ai: boolean): Fast {
+/** With `only`, just the saved conversations, in the window they were queued in. */
+function fastPass(deps: RedoDeps, compiled: CompiledBlocks, ai: boolean, only?: SavedRedo): Fast {
   const now = deps.now();
-  const stored = deps.store.read(readRecords);
+  const since = only?.since ?? now - SLOW_DAYS * DAY_MS;
+  const ids = only && new Set(only.left);
+  const stored = deps.store.read(readRecords).filter(s => !ids || ids.has(s.id));
   const byId = new Map(stored.map(s => [s.id, s]));
   const items = stored.map(s => ({ id: s.id, conversation: s.conversation }));
   const { changes, slow } = rematchFixed(compiled, items, { ai, now });
@@ -200,8 +215,9 @@ function fastPass(deps: RedoDeps, compiled: CompiledBlocks, ai: boolean): Fast {
   const shortless = [...shortFor.keys()]
     .filter(id => !asked.has(id))
     .map(id => ({ id, topics: [] }));
-  const queue = ai ? slowQueue(compiled, byId, [...slow, ...shortless], shortFor, now) : [];
-  return { moved: writes.length, queue };
+  const wanted = [...slow, ...shortless];
+  const queue = ai ? slowQueue(compiled, byId, wanted, shortFor, now, since) : [];
+  return { moved: writes.length, queue, since };
 }
 
 function itemOf(q: Queued, source: SlowSource): DeciderItem[] {
@@ -260,9 +276,17 @@ function placed(
   return { ...w, topics, section: choice?.name ?? w.section, treatment: shape };
 }
 
+/** The saved work as it stands: what is still queued. Each batch's commit carries it, so nothing is asked twice. */
+function saveWrites(deps: RedoDeps, state: State, at?: number): MetaWrite[] {
+  if (deps.blocks === undefined) return [];
+  const left = state.queue.map(q => q.id);
+  return savedWrites({ blocks: deps.blocks, since: state.since, left }, at);
+}
+
 async function drainOnce(
   deps: RedoDeps,
   slow: SlowDeps,
+  state: State,
   compiled: CompiledBlocks,
   batch: Queued[],
 ) {
@@ -278,7 +302,7 @@ async function drainOnce(
     );
     if (q) writes.push(placed(compiled, q, w, deps.now()));
   });
-  commitAll(deps.store, writes);
+  commitAll(deps.store, [...writes, ...saveWrites(deps, state)]);
   return writes.length;
 }
 
@@ -295,7 +319,12 @@ async function drain(deps: RedoDeps, state: State) {
     capOpen(config.dailyCap, decider.usage, decider.now())
   ) {
     const batch = state.queue.splice(0, Math.max(1, config.batchSize));
-    decided += await drainOnce(deps, slow, state.compiled, batch);
+    decided += await drainOnce(deps, slow, state, state.compiled, batch);
+  }
+  // The cap closed: the work left is due again on its next day.
+  if (state.queue.length > 0 && current() && deps.blocks !== undefined) {
+    commitAll(deps.store, saveWrites(deps, state, nextDayStart(decider.now())));
+    deps.onSaved?.();
   }
   return decided;
 }
@@ -303,22 +332,41 @@ async function drain(deps: RedoDeps, state: State) {
 interface State {
   compiled?: CompiledBlocks;
   queue: Queued[];
+  since: number;
 }
 
 export function blocksRedo(deps: RedoDeps): BlocksChanged {
-  const state: State = { queue: [] };
+  const state: State = { queue: [], since: 0 };
   const ai = () => Boolean(deps.slow?.config.enabled);
   const report = async (moved: number): Promise<RedoReport> => {
     const decided = await drain(deps, state);
     return { moved, decided, left: state.queue.length };
   };
+  const start = (compiled: CompiledBlocks, fast: Fast) => {
+    state.compiled = compiled;
+    state.queue = fast.queue;
+    state.since = fast.since;
+    // A newer change replaces the saved work; a resume clears its due time until the cap stops it again.
+    commitAll(deps.store, saveWrites(deps, state));
+    return report(fast.moved);
+  };
+  const resumeSaved = (compiled: CompiledBlocks): Promise<RedoReport> => {
+    const saved = deps.store.read(readSaved);
+    if (deps.blocks === undefined) return report(0);
+    if (!saved || saved.blocks !== deps.blocks) {
+      commitAll(deps.store, savedWrites(undefined));
+      return Promise.resolve({ moved: 0, decided: 0, left: 0 });
+    }
+    // No model can answer now: the work waits for the next day rather than being dropped.
+    if (!ai()) {
+      commitAll(deps.store, savedWrites(saved, nextDayStart(deps.now())));
+      deps.onSaved?.();
+      return Promise.resolve({ moved: 0, decided: 0, left: saved.left.length });
+    }
+    return start(compiled, fastPass(deps, compiled, true, saved));
+  };
   return {
-    onBlocksChanged(compiled) {
-      state.compiled = compiled;
-      const fast = fastPass(deps, compiled, ai());
-      state.queue = fast.queue;
-      return report(fast.moved);
-    },
-    resume: () => report(0),
+    onBlocksChanged: compiled => start(compiled, fastPass(deps, compiled, ai())),
+    resume: compiled => (compiled ? resumeSaved(compiled) : report(0)),
   };
 }
