@@ -50,12 +50,28 @@ export interface BlockLoader {
   keepMine(ref: BlockRef): Promise<void>;
   /** Puts back the version a history entry kept (the `undo` of a line). Undo is a change too, so it can be undone. */
   undo(id: string): Promise<ChangeLine | undefined>;
+  /**
+   * Undo only while your file still reads `expect` (`undefined`: no file), checked in the same step as the write, so no
+   * other change through the loader (a Settings reset) can slip in between. Otherwise the file is left alone.
+   */
+  undo(id: string, guard: UndoGuard): Promise<ChangeLine | ChangedMeanwhile | undefined>;
   history(ref: BlockRef): Promise<HistoryEntry[]>;
   /** Our default's text, to compare with your copy. */
   original(ref: BlockRef): Promise<string | undefined>;
   /** Stops watching and waits for any refresh or change still running. */
   close(): Promise<void>;
 }
+
+export interface UndoGuard {
+  expect: string | undefined;
+}
+
+/** What a guarded undo returns when the file no longer reads what it expected. */
+export interface ChangedMeanwhile {
+  changedMeanwhile: true;
+}
+
+const CHANGED_MEANWHILE: ChangedMeanwhile = { changedMeanwhile: true };
 
 interface State {
   user: Scan;
@@ -159,8 +175,17 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     after: string | undefined,
     line?: string,
   ): Promise<ChangeLine | undefined> {
+    return replace(ref, await onDisk(blockPath(ref)), after, line);
+  }
+
+  /** Replaces `before`, the text just read from disk, with `after`. */
+  async function replace(
+    ref: BlockRef,
+    before: string | undefined,
+    after: string | undefined,
+    line?: string,
+  ): Promise<ChangeLine | undefined> {
     const path = blockPath(ref);
-    const before = await onDisk(path);
     const unreadable = before === undefined && state.user.unreadable.has(path);
     if (before === after && !unreadable) return undefined;
     // A file Aplos cannot read cannot be kept, so its change has no Undo (an `.absent` entry would not bring it back).
@@ -267,6 +292,19 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     }).catch(() => undefined);
   }
 
+  function undo(id: string): Promise<ChangeLine | undefined>;
+  function undo(id: string, guard: UndoGuard): Promise<ChangeLine | ChangedMeanwhile | undefined>;
+  function undo(id: string, guard?: UndoGuard) {
+    return serial(async () => {
+      const entry = historyEntry(id);
+      if (!entry) throw new Error('not an earlier version');
+      const kept = await readVersion(user, entry);
+      const before = await onDisk(blockPath(entry.ref));
+      if (guard && before !== guard.expect) return CHANGED_MEANWHILE;
+      return replace(entry.ref, before, kept);
+    });
+  }
+
   await rebuild([]);
   opened = true;
   const stop = user.watch(path => {
@@ -303,12 +341,7 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
         await rebuild([]);
         options.onChange?.([], state.set);
       }),
-    undo: id =>
-      serial(async () => {
-        const entry = historyEntry(id);
-        if (!entry) throw new Error('not an earlier version');
-        return apply(entry.ref, await readVersion(user, entry));
-      }),
+    undo,
     history: ref => serial(() => listHistory(user, ref)),
     original: ref => Promise.resolve(state.defaults.texts.get(blockPath(ref))),
     close: async () => {

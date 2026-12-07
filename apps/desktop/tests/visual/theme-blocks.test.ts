@@ -75,7 +75,6 @@ async function until<T>(get: () => T | undefined, ms = 5_000) {
 
 test("a theme block's colours go from the real loader to the core's tokens and to a panel, light then night", async t => {
   const folder = await mkdtemp(join(tmpdir(), 'aplos-theme-blocks-'));
-  t.after(() => rm(folder, { recursive: true, force: true }));
   await mkdir(join(folder, 'themes'));
   await writeFile(join(folder, 'themes/harbor.json'), json(HARBOR));
   const service = await openBlocksService({
@@ -84,7 +83,10 @@ test("a theme block's colours go from the real loader to the core's tokens and t
     clock: { now: () => Date.UTC(2026, 11, 7) },
     chosenTheme: () => HARBOR.name,
   });
-  t.after(() => service.close());
+  t.after(async () => {
+    await service.close();
+    await rm(folder, { recursive: true, force: true });
+  });
 
   const { root, attrs, props } = fakeRoot();
   let flip: (() => void) | undefined;
