@@ -473,3 +473,15 @@ test('mergePatch ignores keys that are not sections and cannot be turned into a 
     'a __proto__ field is an own property, not a prototype',
   );
 });
+
+test('appearance.theme: null (Paper) by default, a stored name kept, anything else read as Paper', () => {
+  assert.equal(defaultSettings().appearance?.theme, null);
+  assert.equal(withDefaults({ appearance: { theme: 'harbor' } }).appearance?.theme, 'harbor');
+  assert.equal(withDefaults({ appearance: { theme: 5 } }).appearance?.theme, null);
+  assert.equal(withDefaults({ appearance: { theme: '' } }).appearance?.theme, null);
+  const picked = mergePatch({}, { appearance: { theme: 'harbor' } });
+  assert.equal(
+    withDefaults(mergePatch(picked, { appearance: { theme: null } })).appearance?.theme,
+    null,
+  );
+});

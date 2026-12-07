@@ -43,6 +43,8 @@ export interface BlocksServiceOptions {
   defaults: BlockFiles;
   clock: Pick<Clock, 'now'>;
   commands?: CommandRegistry;
+  /** The theme Settings picked (`appearance.theme`), read for every snapshot; absent or null is Paper. */
+  chosenTheme?(): string | null | undefined;
   /** After every change, whoever made it. */
   onSnapshot?(snapshot: BlocksSnapshot): void;
   /** After every change: what Home and the record run on now, and the blocks it was compiled from (the decider reads their kinds). */
@@ -62,6 +64,8 @@ export interface BlocksService {
   /** Undefined when you have no copy of one of ours by that name. */
   compare(ref: BlockRef): Promise<BlockComparison | undefined>;
   keepMine(ref: BlockRef): Promise<BlockWrite>;
+  /** Settings picked another theme: a new snapshot goes to `onSnapshot`, with nothing recompiled. */
+  themeChanged(): void;
   /** Validates a block file through the loader's schema check and returns its plain-words preview without writing. */
   preview(ref: BlockRef, text: string): BlockPreviewResult;
   close(): Promise<void>;
@@ -144,16 +148,17 @@ function previewOf(ref: BlockRef, text: string, commands?: CommandRegistry): Blo
 
 export async function openBlocksService(options: BlocksServiceOptions): Promise<BlocksService> {
   const { user, commands } = options;
+  const snapshot = (set: BlockSet) => snapshotOf(loader, set, commands, options.chosenTheme?.());
   let queue = Promise.resolve();
-  const changed = (set: BlockSet) => {
-    queue = queue
-      .then(async () => {
-        const loaded = loadedBlocks(set);
-        options.onCompiled?.(compileBlocks(loaded), loaded);
-        options.onSnapshot?.(await snapshotOf(loader, set, commands));
-      })
-      .catch(() => undefined);
+  const later = (run: () => Promise<void>) => {
+    queue = queue.then(run).catch(() => undefined);
   };
+  const changed = (set: BlockSet) =>
+    later(async () => {
+      const loaded = loadedBlocks(set);
+      options.onCompiled?.(compileBlocks(loaded), loaded);
+      options.onSnapshot?.(await snapshot(set));
+    });
   const loader = await openBlockLoader({
     user,
     defaults: options.defaults,
@@ -168,7 +173,7 @@ export async function openBlocksService(options: BlocksServiceOptions): Promise<
   };
   return {
     loader,
-    read: () => snapshotOf(loader, loader.current(), commands),
+    read: () => snapshot(loader.current()),
     async history(ref) {
       const entries = await loader.history(ref).catch(() => []);
       return Promise.all(entries.map(entry => versionOf(ref, entry)));
@@ -200,6 +205,10 @@ export async function openBlocksService(options: BlocksServiceOptions): Promise<
       written(async () => {
         await loader.keepMine(ref);
         return undefined;
+      }),
+    themeChanged: () =>
+      later(async () => {
+        options.onSnapshot?.(await snapshot(loader.current()));
       }),
     preview: (ref, text) => previewOf(ref, text, commands),
     async close() {
