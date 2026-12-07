@@ -108,6 +108,17 @@ export function interactiveModel(
  * `background` consent, and `ai_allowed` on the job's account. Answers a reason instead of throwing so the runner
  * can pause rather than fail rows.
  */
+/** The provider answers without a key (local servers), or one is set up. */
+export const keyed = (services: EngineServices, model: ModelRef) =>
+  Boolean(providerRow(model.provider)?.keyOptional) ||
+  services.ai.transport().keySource(model.provider as never) !== 'none';
+
+/** Background AI that can answer now: on, consented, a provider that may see the mail, with a key. */
+export function modelCanAnswer(services: EngineServices) {
+  const gate = backgroundGate(services, 'summaries');
+  return gate.ok && keyed(services, gate.model);
+}
+
 export function backgroundGate(
   services: EngineServices,
   feature: AiFeature,
