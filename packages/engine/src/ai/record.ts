@@ -106,7 +106,7 @@ export const JOB_SECTION: Readonly<Record<Job, string>> = {
   other: 'everythingElse',
 };
 
-const PERSON_WHY = 'Plain facts: a person wrote it.';
+export const PERSON_WHY = 'Plain facts: a person wrote it.';
 const AUTOMATED_SENDER =
   /^((no|donot)repl(y|ies).*|mailerdaemon|postmaster|bounces?|notifications?)$/;
 const BULK_PRECEDENCE = /^(bulk|list|junk)$/;
@@ -426,7 +426,29 @@ function fill(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) 
   const current = currentRecord(tx, accountId, remoteThreadId);
   if (!factsMayReplace(current, decision.messageRemoteId)) return;
   const write = factsRecord(accountId, remoteThreadId, decision.messageRemoteId, decision.input);
-  if (write) applyRecord(write, tx);
+  if (write) applyRecord(placedFacts(write, tx), tx);
+}
+
+/** Places a plain-facts record by the blocks' fixed fields (Part 3 item 12) inside the commit that writes it. */
+export type FactsPlacement = (write: RecordWrite, tx: CommitExtensionTx) => RecordWrite;
+
+let placement: FactsPlacement | undefined;
+
+/** Set by the record's lane once the blocks load; the answer takes it away again if it is still the one set. */
+export function useFactsPlacement(next: FactsPlacement) {
+  placement = next;
+  return () => {
+    if (placement === next) placement = undefined;
+  };
+}
+
+/** Before the blocks load, or if placing fails, the plain facts' own section and treatment stand. */
+function placedFacts(write: RecordWrite, tx: CommitExtensionTx) {
+  try {
+    return placement ? placement(write, tx) : write;
+  } catch {
+    return write;
+  }
 }
 
 /** Threads given a record per sync commit while mail stored before the record existed is caught up. */

@@ -7,7 +7,7 @@ import { readBody } from '../../store/bodies';
 import { decisionInput } from '../../store/ingest';
 import { hexId } from '../../sync/connect-sessions';
 import { AiCallError } from '../host';
-import { localDay, providerRow } from '../providers';
+import { localDay } from '../providers';
 import { fromPerson, type RecordWrite } from '../record';
 import { decideMany, DEFAULT_DECIDER_CONFIG, sureJobOf } from '../decider';
 import type {
@@ -19,9 +19,10 @@ import type {
 } from '../decider/types';
 import { plain, rateLimitWait } from './execute';
 import { blocksPart, conversationFacts, decideBlocks, type DecideBlocks } from './decide-blocks';
-import { aiSettings, backgroundGate } from './gate';
+import { aiSettings, backgroundGate, keyed } from './gate';
 import { enqueue, type JobRow } from './jobs';
 import { meteredChat } from './runtime';
+import type { SlowDeps, SlowSource } from './redo';
 
 /**
  * The decider on new mail (RETHINK.md Part 1 item 10): a sync commit's ingest sentinel queues one `decide` job per
@@ -54,10 +55,6 @@ function models(model: ModelRef): { decisions: ModelRef; thinking: ModelRef } {
     };
   return { decisions: model, thinking: model };
 }
-
-const keyed = (services: EngineServices, model: ModelRef) =>
-  Boolean(providerRow(model.provider)?.keyOptional) ||
-  services.ai.transport().keySource(model.provider as never) !== 'none';
 
 /** The config when background AI may read mail and the provider has a key; undefined means the facts stand. */
 export function deciderConfig(services: EngineServices): DeciderConfig | undefined {
@@ -276,6 +273,43 @@ function depsOf(services: EngineServices, run: Run) {
     now: () => services.clock.now(),
   };
   return { deps, state };
+}
+
+/** A redo's conversation as the queue would ask it, from the email its record was decided from. */
+function slowItem(q: StoreReader, accountId: string, remoteThreadId: string) {
+  const stored = storedRecord(q, accountId, remoteThreadId);
+  if (!stored) return undefined;
+  const decision = decisionInput(readerRun(q), stored.thread_id, accountId, true);
+  if (decision?.messageRemoteId !== stored.decided_from) return undefined;
+  const emails = emailsOf(q, accountId, stored.thread_id);
+  const at = emails.findIndex(e => e.remoteId === stored.decided_from);
+  if (at < 0) return undefined;
+  return {
+    accountId,
+    remoteThreadId,
+    newest: emails[at],
+    input: decision.input,
+    earlier: emails.slice(0, at),
+    seenUpTo: stored.seen_upto,
+  };
+}
+
+/** The block redo's slow speed (Part 3 item 33), over the queue's gated, metered calls; none while the facts stand. */
+export function slowDeps(services: EngineServices): SlowDeps | undefined {
+  const config = deciderConfig(services);
+  if (!config) return undefined;
+  // Every account asked about is checked again before each call, as the queue's run does.
+  const accounts = new Set<string>();
+  const { deps } = depsOf(services, { config, accounts });
+  const source: SlowSource = {
+    item: (accountId, remoteThreadId) => {
+      if (!backgroundGate(services, 'summaries', accountId).ok) return undefined;
+      const item = services.store.read(q => slowItem(q, accountId, remoteThreadId));
+      if (item) accounts.add(accountId);
+      return item;
+    },
+  };
+  return { config, decider: deps, source };
 }
 
 function tomorrow(now: number) {
