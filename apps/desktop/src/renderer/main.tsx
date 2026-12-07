@@ -143,6 +143,7 @@ async function loadMailStyles(): Promise<void> {
     import('./ui/styles.css'),
     import('./shell/shell.css'),
     import('./screens/screens.css'),
+    import('./screens/check/check.css'),
   ]);
   // The mail window hosts lane pieces now (the zero-accounts pane): the lane's own wrappers come after
   // the one stylesheet, the same order the onboarding window and the preview gallery keep.

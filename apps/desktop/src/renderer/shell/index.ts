@@ -64,6 +64,7 @@ import { getComposeRequest, subscribeComposeRequest } from './store-compose';
 import { getCalendarTarget, subscribeCalendarTarget } from './store-calendar';
 import type { CalendarTarget } from './store-calendar';
 import type { ComposeRequest } from './store-compose';
+import type { BlockRef } from '@aplos/contract';
 import type { ContextName, SettingRoute, SettingSection, TargetSummary } from '../commands';
 import type { AccountId, AiProviderId, ThreadId } from '../data';
 import type { ToastData } from '../ui/props';
@@ -128,6 +129,16 @@ export interface SheetArgs {
    * fewer sections or the record only, and Add panel. Nothing of the panel loads before you add it.
    */
   panelAccess: { readonly name: string };
+  /**
+   * Block preview on open (RETHINK.md Part 3 items 20 and 33): shows the plain-words preview through the real block
+   * loader's schema check, and writes via the loader with history and Undo on Add / Keep.
+   */
+  blockPreview: {
+    readonly ref: BlockRef;
+    readonly text: string;
+    readonly change: 'new' | 'changed' | 'shared';
+    readonly fileName?: string;
+  };
 }
 
 /** A sheet name. */
@@ -160,6 +171,11 @@ export function openSheet<K extends SheetName>(name: K, ...args: SheetArgsParam<
  */
 export function openAddAccount(): void {
   openSheet('addAccount');
+}
+
+/** Opens the Block preview sheet over the current window (RETHINK.md Part 3 items 20 and 33). */
+export function openBlockPreview(args: SheetArgs['blockPreview']): void {
+  openSheet('blockPreview', args);
 }
 
 /** Closes the open sheet (Cancel, Esc, or the flow finished: "Reconnected" toast); a no-op when none is open. */

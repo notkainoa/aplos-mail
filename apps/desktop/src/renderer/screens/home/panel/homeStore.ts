@@ -57,8 +57,12 @@ function shows(store: HomeStore, record: PanelRecord): boolean {
 /** The core's home order. Returns the sections that are new, to be read; a section that left takes its rows along. */
 export function setOrder(store: HomeStore, order: readonly string[]): string[] {
   const fresh = order.filter(name => !store.sections.has(name));
-  for (const name of [...store.sections.keys()]) {
+  for (const [name, records] of [...store.sections]) {
     if (order.includes(name)) continue;
+    for (const { conversationId } of records) {
+      store.selected.delete(conversationId);
+      store.errors.delete(conversationId);
+    }
     store.sections.delete(name);
     store.loaded.delete(name);
     store.readErrors.delete(name);

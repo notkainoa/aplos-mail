@@ -179,6 +179,15 @@ export const GLOBAL_COMMANDS: readonly CommandSpec[] = [
     keywords: ['finished'],
   },
   {
+    id: 'nav.check',
+    label: 'Check my work',
+    icon: 'checkmark.circle',
+    keys: [],
+    contexts: ['global'],
+    group: 'Go to',
+    keywords: ['sorter', 'hidden', 'shortened', 'review'],
+  },
+  {
     id: 'nav.skipToList',
     label: 'Skip to the list',
     keys: ['meta+alt+l'],

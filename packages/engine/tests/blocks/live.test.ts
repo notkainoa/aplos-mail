@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import type { BlocksSnapshot, Frame } from '@aplos/contract';
+import { BlockPreviewResult, type BlocksSnapshot, type Frame } from '@aplos/contract';
 import { nodeBlockFiles } from '../../../../apps/desktop/src/host/blocks/files';
 import { BUNDLED_DEFAULT_PATHS, bundledDefaults } from '../../src/blocks/live/defaults';
 import { openBlocksService } from '../../src/blocks/live/service';
@@ -277,6 +277,45 @@ test('Blocks/compare answers notFound when you have no copy', async t => {
   );
 });
 
+test('Blocks/preview validates without writing, and Blocks/save writes with history and Undo', async t => {
+  const root = await userFolder(t);
+  const { call, read } = await engineOver(t, root);
+  const ref = { kind: 'section', name: 'Soccer' } as const;
+
+  const bad = await call<{ ok: false; reason: string }>('Blocks/preview', {
+    ref,
+    text: '{"title": "Soccer", "match": { "sender": 42 }}',
+  });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.reason.length > 0);
+  assert.equal(existsSync(join(root, 'sections/Soccer.json')), false);
+
+  const preview = await call<{
+    ok: true;
+    summary: string;
+    details: string[];
+    speed: string;
+  }>('Blocks/preview', { ref, text: SOCCER });
+  assert.equal(preview.ok, true);
+  assert.match(preview.summary, /coach@club\.example/);
+  assert.equal(preview.speed, 'immediate');
+  assert.equal(existsSync(join(root, 'sections/Soccer.json')), false);
+
+  const added = await call<{ ok: true; kept?: string }>('Blocks/save', { ref, text: SOCCER });
+  assert.equal(added.ok, true);
+  assert.ok(added.kept);
+  assert.equal(existsSync(join(root, 'sections/Soccer.json')), true);
+  assert.equal(named(await read(), 'Soccer')?.origin, 'yours');
+
+  const history = await call<{ versions: { id: string }[] }>('Blocks/history', { ref });
+  assert.ok(history.versions.some(v => v.id === added.kept));
+
+  const undone = await call<{ ok: boolean }>('Blocks/restore', { ref, versionId: added.kept });
+  assert.equal(undone.ok, true);
+  assert.equal(existsSync(join(root, 'sections/Soccer.json')), false);
+  assert.equal(named(await read(), 'Soccer'), undefined);
+});
+
 test('Blocks/save writes your copy of ours or a new block, and its kept version undoes it', async t => {
   const root = await userFolder(t);
   const { call, read } = await engineOver(t, root);
@@ -318,4 +357,82 @@ test('Blocks/save refuses a file that is not a block, with a plain reason, and w
   assert.equal(refused.ok, false);
   assert.match(refused.reason ?? '', /^Not saved: /);
   assert.equal(existsSync(join(root, 'treatments/shipping.json')), false);
+});
+
+test('Blocks/preview clamps long valid summaries to fit the BlockPreviewResult schema', async t => {
+  const root = await userFolder(t);
+  const { call } = await engineOver(t, root);
+  const senders = Array.from({ length: 120 }, (_, i) => `member-${i}@long-club-name.example`);
+  const text = JSON.stringify({ title: 'Big Club', match: { sender: senders } });
+  const raw = await call<unknown>('Blocks/preview', {
+    ref: { kind: 'section', name: 'BigClub' },
+    text,
+  });
+  const parsed = BlockPreviewResult.parse(raw);
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.ok(parsed.summary.length <= 2_000);
+    assert.ok(parsed.summary.endsWith('…'));
+  }
+});
+
+test('Blocks/preview reports immediate for fixed/job matches, batched only for topic, and none for non-match blocks', async t => {
+  const root = await userFolder(t);
+  const { call } = await engineOver(t, root);
+
+  const cases: ReadonlyArray<{
+    label: string;
+    ref: { kind: string; name: string };
+    text: string;
+    expected: 'immediate' | 'batched' | 'none';
+  }> = [
+    {
+      label: 'sender match is immediate',
+      ref: { kind: 'rule', name: 'archive-shop' },
+      text: JSON.stringify({ match: { sender: 'shop.example' }, actions: [{ do: 'archive' }] }),
+      expected: 'immediate',
+    },
+    {
+      label: 'job match is immediate (stored on record, moved by fast redo)',
+      ref: { kind: 'section', name: 'Receipts' },
+      text: JSON.stringify({ title: 'Receipts', match: { job: 'record' } }),
+      expected: 'immediate',
+    },
+    {
+      label: 'topic match is batched (waits for slow AI pass)',
+      ref: { kind: 'section', name: 'Soccer' },
+      text: JSON.stringify({ title: 'Soccer', match: { topic: 'youth soccer' } }),
+      expected: 'batched',
+    },
+    {
+      label: 'job + topic match is batched because of topic',
+      ref: { kind: 'treatment', name: 'soccer-brief' },
+      text: JSON.stringify({
+        match: { job: 'update', topic: 'youth soccer' },
+        shape: 'line',
+      }),
+      expected: 'batched',
+    },
+    {
+      label: 'theme block has speed none',
+      ref: { kind: 'theme', name: 'warm' },
+      text: JSON.stringify({ light: { '--paper': '#f7f5f0' }, night: { '--paper': '#1b1a18' } }),
+      expected: 'none',
+    },
+    {
+      label: 'home order block has speed none',
+      ref: { kind: 'home', name: 'home' },
+      text: JSON.stringify({ sections: ['needsYou', 'updates'] }),
+      expected: 'none',
+    },
+  ];
+
+  for (const c of cases) {
+    const raw = await call<unknown>('Blocks/preview', { ref: c.ref, text: c.text });
+    const parsed = BlockPreviewResult.parse(raw);
+    assert.equal(parsed.ok, true, c.label);
+    if (parsed.ok) {
+      assert.equal(parsed.speed, c.expected, c.label);
+    }
+  }
 });
