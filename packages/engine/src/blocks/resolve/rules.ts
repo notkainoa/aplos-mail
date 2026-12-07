@@ -15,14 +15,14 @@ const PLACEMENT = new Set(['archive', 'pin', 'snooze']);
 
 /**
  * Whether two different actions undo each other's point (item 25): two placements (archive and pin, archive and
- * snooze, pin and snooze, or two snoozes for different days), and marking read against notifying you. Labels never
- * clash.
+ * snooze, pin and snooze, or two snoozes for different days), and notifying you against marking read, archiving or
+ * snoozing, which drop the banner before it shows. Labels never clash.
  */
 export function actionsClash(a: RuleAction, b: RuleAction) {
   if (actionKey(a) === actionKey(b)) return false;
   if (PLACEMENT.has(a.do) && PLACEMENT.has(b.do)) return true;
   const pair = new Set([a.do, b.do]);
-  return pair.has('markRead') && pair.has('notify');
+  return pair.has('notify') && (pair.has('markRead') || pair.has('archive') || pair.has('snooze'));
 }
 
 function collect(compiled: CompiledBlocks, c: Conversation, options: ResolveOptions) {

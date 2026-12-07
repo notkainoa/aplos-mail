@@ -25,6 +25,8 @@ const CLASHES: ClashRow[] = [
   [snooze(2), snooze(3), true],
   [snooze(2), snooze(2), false],
   [markRead, notify, true],
+  [archive, notify, true],
+  [snooze(2), notify, true],
   [archive, archive, false],
   [archive, markRead, false],
   [archive, label('Shop'), false],
