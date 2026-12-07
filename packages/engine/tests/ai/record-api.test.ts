@@ -4,8 +4,16 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nodeBlockFiles } from '../../../../apps/desktop/src/host/blocks/files';
-import { testEngine } from '../runtime.helpers';
-import { ContractError, getMethod, type Output } from '@aplos/contract';
+import { framesOf, testEngine } from '../runtime.helpers';
+import {
+  ContractError,
+  Frame,
+  RECORD_CHANGED_MAX as CONTRACT_RECORD_CHANGED_MAX,
+  getMethod,
+  type Output,
+} from '@aplos/contract';
+import { RECORD_CHANGED_MAX } from '../../src/runtime/frames';
+import { STATE_COALESCE_MS } from '../../src/index';
 import { SectionName } from '@aplos/contract/panels/manifest';
 import { BLOCK_NAME } from '../../src/blocks/folders';
 import { openStore, type StorePort } from '../../src/store';
@@ -342,5 +350,106 @@ test('Record/home lists a section whose name has an underscore or a capital firs
     const out = await recordHome({}, ctxOf(store));
     parses('Record/home', out);
     assert.deepEqual(out.records.map(r => r.section).sort(), ['My_list', 'Soccer']);
+  });
+});
+
+test('Record/changed names the conversations a commit touched, and the accounts a backfill page touched', async t => {
+  const file = tempDb();
+  const rig = await testEngine({ store: demoStore(file) });
+  t.after(async () => {
+    await rig.cleanup();
+    file.cleanup();
+  });
+  const frames = framesOf(rig.engine.connect());
+  const store = rig.engine.services.store;
+  store.commit({ opId: 'mail', origin: 'sync', writes: [msg('m1', 't1', 1), msg('m2', 't2', 2)] });
+  rig.clock.advance(STATE_COALESCE_MS);
+  const [changed, state] = frames.splice(0);
+  assert.ok(Frame.safeParse(changed).success);
+  assert.equal(changed!.frame, 'Record/changed');
+  assert.deepEqual(changed!.frame === 'Record/changed' && changed!.conversationIds.sort(), [
+    id('t1'),
+    id('t2'),
+  ]);
+  assert.deepEqual(changed!.frame === 'Record/changed' && changed!.accountIds, []);
+  assert.equal(state!.frame, 'state');
+
+  store.commit({ opId: 'page', origin: 'sync', changes: 'coarse', writes: [msg('m3', 't3', 3)] });
+  rig.clock.advance(STATE_COALESCE_MS);
+  const backfill = frames.find(f => f.frame === 'Record/changed');
+  assert.deepEqual(backfill?.frame === 'Record/changed' && backfill, {
+    ...backfill,
+    conversationIds: [],
+    accountIds: [ACCOUNT],
+  });
+
+  frames.length = 0;
+  store.commit({
+    opId: 'gone',
+    origin: 'sync',
+    writes: [{ kind: 'messageDelete', accountId: ACCOUNT, remoteId: 'm1' }],
+  });
+  rig.clock.advance(STATE_COALESCE_MS);
+  const gone = frames.find(f => f.frame === 'Record/changed');
+  assert.deepEqual(gone?.frame === 'Record/changed' && gone.conversationIds, [id('t1')]);
+
+  frames.length = 0;
+  store.commit({
+    opId: 'remove',
+    origin: 'local',
+    writes: [{ kind: 'accountRemove', accountId: ACCOUNT }],
+  });
+  rig.clock.advance(STATE_COALESCE_MS);
+  const removed = frames.find(f => f.frame === 'Record/changed');
+  assert.deepEqual(removed?.frame === 'Record/changed' && removed.accountIds, [ACCOUNT]);
+});
+
+test('past RECORD_CHANGED_MAX conversations, Record/changed names their accounts instead', async t => {
+  const file = tempDb();
+  const rig = await testEngine({ store: demoStore(file) });
+  t.after(async () => {
+    await rig.cleanup();
+    file.cleanup();
+  });
+  assert.equal(RECORD_CHANGED_MAX, CONTRACT_RECORD_CHANGED_MAX);
+  const frames = framesOf(rig.engine.connect());
+  const ids = Array.from({ length: RECORD_CHANGED_MAX + 1 }, (_, i) => id(`t${i}`));
+  rig.engine.services.frames.changed({ Record: 1 }, { conversationIds: ids, accountIds: [] });
+  rig.clock.advance(STATE_COALESCE_MS);
+  const changed = frames.find(f => f.frame === 'Record/changed');
+  assert.ok(Frame.safeParse(changed).success);
+  assert.deepEqual(changed?.frame === 'Record/changed' && changed, {
+    ...changed,
+    conversationIds: [],
+    accountIds: [ACCOUNT],
+  });
+});
+
+test("Home's sort key follows the thread's newest email, so new mail brings a conversation to the top", async () => {
+  await withStoreAsync(async store => {
+    seed(store, [
+      ['t1', 'updates'],
+      ['t2', 'updates'],
+    ]);
+    const first = await recordHome({}, ctxOf(store));
+    assert.deepEqual(
+      first.records.map(r => r.conversationId),
+      [id('t2'), id('t1')],
+    );
+    const mine = msg('m-t1-reply', 't1', 9, {
+      flags: { seen: true, flagged: false, draft: false, fromMe: true },
+    });
+    store.commit({ opId: 'reply', origin: 'sync', writes: [mine] });
+    const out = await recordHome({}, ctxOf(store));
+    assert.deepEqual(
+      out.records.map(r => r.conversationId),
+      [id('t1'), id('t2')],
+    );
+    const stale = store.read(q =>
+      q.get<{ n: number }>(
+        'SELECT count(*) AS n FROM thread_record r JOIN threads t ON t.id = r.thread_id WHERE r.last_date != t.last_date',
+      ),
+    );
+    assert.equal(stale?.n, 0);
   });
 });
