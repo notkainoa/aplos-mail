@@ -10,6 +10,7 @@ import {
   type BlockRef,
   type ChangeLine,
 } from '../../../blocks/loader';
+import { historyEntry } from '../../../blocks/loader/history';
 
 /*
  * The sidebar agent's one writing tool (RETHINK.md Part 3 items 8, 15, 20, 22, 27; Part 4 item 1): create, edit or
@@ -22,8 +23,11 @@ import {
 export type BlockToolAction = 'create' | 'edit' | 'delete';
 
 export interface BlockToolDeps {
-  loader: Pick<BlockLoader, 'save' | 'remove' | 'undo' | 'original'>;
-  /** Your data folder, read to tell a new block from an edit. */
+  loader: Pick<
+    BlockLoader,
+    'save' | 'remove' | 'undo' | 'original' | 'current' | 'refresh' | 'history'
+  >;
+  /** Your data folder, read to tell a new block from an edit and to check an Undo still fits. */
   user: Pick<BlockFiles, 'read'>;
 }
 
@@ -123,6 +127,8 @@ function subject(ref: BlockRef): string {
   return ref.kind === 'home' ? 'the Home order' : `${ref.kind} ${ref.name}`;
 }
 
+const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
 function answer(change: ChangeLine | undefined, ref: BlockRef): BlockToolResult {
   if (change === undefined)
     return refuse(`The ${subject(ref)} already says that; nothing changed.`);
@@ -144,7 +150,27 @@ async function write(call: Call, deps: BlockToolDeps): Promise<BlockToolResult> 
   if (call.action === 'create' && exists)
     return refuse(`There is already a ${what}; edit it instead.`);
   if (call.action === 'edit' && !exists) return refuse(`There is no ${what}; create it instead.`);
-  return answer(await deps.loader.save(call.ref, text), call.ref);
+  const change = await deps.loader.save(call.ref, text);
+  const skipped = skippedReason(deps, path);
+  if (change === undefined || skipped === undefined) return answer(change, call.ref);
+  return putBack(deps, change, `${capital(what)} would be skipped: ${skipped}`);
+}
+
+/** Why the loader skips your file at `path` (a theme's contrast, a keys file's commands), if it does. */
+function skippedReason(deps: BlockToolDeps, path: string): string | undefined {
+  const skip = deps.loader.current().skipped.find(s => s.path === path && s.source === 'user');
+  return skip?.reason;
+}
+
+/** A save the loader skips is put back, so a bad block is refused like one that fails its schema. */
+async function putBack(
+  deps: BlockToolDeps,
+  change: ChangeLine,
+  reason: string,
+): Promise<BlockToolResult> {
+  if (change.undo === undefined) return refuse(`Saved, but ${reason}`);
+  await deps.loader.undo(change.undo);
+  return refuse(`Not saved: ${reason}`);
 }
 
 async function remove(call: Call, deps: BlockToolDeps): Promise<BlockToolResult> {
@@ -169,8 +195,32 @@ export function toolReply(result: BlockToolResult): string {
   return result.ok ? result.line.replace(/ Undo$/, '') : `Refused. ${result.reason}`;
 }
 
-/** Undo for one of the tool's lines: the loader puts the kept version back (an undo can itself be undone). */
+/** The text the change after `undo` found, which is what that change wrote: the next kept version, or the file now. */
+async function wroteBy(undo: string, deps: BlockToolDeps, ref: BlockRef) {
+  const history = await deps.loader.history(ref);
+  const at = history.findIndex(entry => entry.id === undo);
+  if (at < 0) return { known: false as const };
+  const next = history[at - 1];
+  if (next === undefined)
+    return { known: true as const, text: await deps.user.read(blockPath(ref)) };
+  return { known: true as const, text: next.absent ? undefined : await deps.user.read(next.id) };
+}
+
+/**
+ * Undo for one of the tool's lines: the loader puts the kept version back (an undo can itself be undone). It only
+ * undoes that one change: once the block has changed again since, it is refused, so a newer edit is never lost.
+ */
 export async function undoBlockWrite(undo: string, deps: BlockToolDeps): Promise<BlockUndoResult> {
+  const entry = historyEntry(undo);
+  if (entry === undefined) return refuse('There was nothing to undo.');
+  await deps.loader.refresh();
+  const wrote = await wroteBy(undo, deps, entry.ref);
+  if (!wrote.known) return refuse('There was nothing to undo.');
+  const now = await deps.user.read(blockPath(entry.ref));
+  if (now !== wrote.text)
+    return refuse(
+      `${capital(subject(entry.ref))} changed again since, so this was not undone. Undo the newer change first.`,
+    );
   const change = await deps.loader.undo(undo).catch(() => undefined);
   if (change === undefined) return refuse('There was nothing to undo.');
   return { ok: true, line: change.line };
