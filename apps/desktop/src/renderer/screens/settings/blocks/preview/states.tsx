@@ -5,9 +5,10 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ToastStack } from '../../../../ui/surfaces';
 import type { ToastData } from '../../../../ui/props';
-import { BlocksPage, type BlocksPageActions } from '../BlocksPage';
+import { BlocksPage, type BlocksPageActions, type ThemePick } from '../BlocksPage';
 import { createBlocksController, type BlocksController } from '../controller';
 import { createFakeBlocksSource, type FakeBlocksSource } from '../fake';
+import { themeChoice } from '../model';
 import type { BlocksSnapshot } from '../source';
 import { COMPARISONS, DEFAULTS, HISTORY, NOW, SNAPSHOT, WITH_BROKEN } from './fixtures';
 
@@ -15,6 +16,8 @@ export interface BlocksStateSpec {
   readonly title: string;
   readonly snapshot: BlocksSnapshot;
   readonly run?: (controller: BlocksController, source: FakeBlocksSource) => Promise<void>;
+  /** `appearance.theme` when the state opens; null (the default) is Paper. */
+  readonly chosenTheme?: string | null;
 }
 
 const PEOPLE = { kind: 'section', name: 'people' } as const;
@@ -31,6 +34,16 @@ export const STATES: Readonly<Record<string, BlocksStateSpec>> = {
     run: controller => controller.reset(PEOPLE),
   },
   skipped: { title: 'Skipped files with their plain reason', snapshot: WITH_BROKEN },
+  'theme-picked': {
+    title: 'Your own theme picked: Harbor in use, Paper offers Use this theme',
+    snapshot: SNAPSHOT,
+    chosenTheme: 'harbor',
+  },
+  'theme-broken': {
+    title: 'A picked theme that fails the contrast check: Paper in use, the reason shown',
+    snapshot: WITH_BROKEN,
+    chosenTheme: 'neon',
+  },
   history: {
     title: 'One file’s history, newest first',
     snapshot: SNAPSHOT,
@@ -70,6 +83,11 @@ export const STATES: Readonly<Record<string, BlocksStateSpec>> = {
 export function PreviewBlocks({ spec }: { spec: BlocksStateSpec }) {
   const [toasts, setToasts] = useState<readonly ToastData[]>([]);
   const [undos] = useState(() => new Map<string, () => void>());
+  const [chosen, setChosen] = useState(spec.chosenTheme ?? null);
+  const theme = useMemo<ThemePick>(
+    () => ({ chosen, use: name => setChosen(themeChoice(name)) }),
+    [chosen],
+  );
   const [{ controller, source }] = useState(() => {
     const fake = createFakeBlocksSource({
       snapshot: spec.snapshot,
@@ -131,7 +149,7 @@ export function PreviewBlocks({ spec }: { spec: BlocksStateSpec }) {
 
   return (
     <>
-      <BlocksPage state={state} actions={actions} />
+      <BlocksPage state={state} actions={actions} theme={theme} />
       <ToastStack
         toasts={toasts}
         onAction={id => {

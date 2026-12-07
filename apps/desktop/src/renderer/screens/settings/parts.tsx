@@ -65,7 +65,12 @@ export function Anchor({
   children: ReactNode;
 }) {
   return (
-    <div className="settings-anchor" data-setting-anchor={anchor} data-setting-section={section}>
+    <div
+      className="settings-anchor"
+      data-setting-anchor={anchor}
+      data-setting-section={section}
+      tabIndex={-1}
+    >
       {children}
     </div>
   );

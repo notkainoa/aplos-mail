@@ -2,7 +2,7 @@
  * The small port the theme driver reads theme blocks through (RETHINK Part 3 item 26): the active theme's colours
  * for light and night, and every theme file the block loader skipped with its plain reason. The loader runs B4's
  * contrast check (`checkThemeContrast`) on each theme file as it loads, so a theme that fails reaches the renderer
- * only as a skip: the driver keeps the last good theme and hands the reason to Settings.
+ * only as a skip: it is never the active theme, so Paper runs, and the driver hands the reason to Settings.
  */
 import type { PaperColorToken } from '@aplos/contract/panels/kit';
 
