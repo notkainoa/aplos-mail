@@ -12,6 +12,7 @@ import { ConsentCard } from '../ui/onboarding';
 import { Dialog } from '../ui/surfaces';
 import { RECONNECT_FAILED_COPY, SAVE_FAILED_COPY } from './failure-copy';
 import { AddAccountHost } from './AddAccountHost';
+import { BlockPreviewHost, blockPreviewKey } from './BlockPreviewHost';
 import { PanelAccessHost } from './panels/AccessSheet';
 import { closeSheet, pushToast, useRegisterCommands, useSheet, type SheetArgs } from './index';
 
@@ -201,5 +202,7 @@ function OpenSheetView({ sheet }: { readonly sheet: NonNullable<ReturnType<typeo
   if (sheet.name === 'addAccount') return <AddAccountHost />;
   if (sheet.name === 'panelAccess')
     return <PanelAccessHost key={sheet.args.name} args={sheet.args} />;
+  if (sheet.name === 'blockPreview')
+    return <BlockPreviewHost key={blockPreviewKey(sheet.args)} args={sheet.args} />;
   return <ConsentHost args={sheet.args} />;
 }

@@ -32,13 +32,23 @@ export interface BlockPreviewCardProps {
   readonly onDone?: (outcome: 'kept' | 'undone') => void;
 }
 
+let blockOpSeq = 0;
+
+function nextBlockOpId(): string {
+  blockOpSeq += 1;
+  const suffix =
+    typeof globalThis.crypto?.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID()
+      : `${Date.now()}-${blockOpSeq}`;
+  return `blk-${blockOpSeq}-${suffix}`;
+}
+
 export function BlockPreviewCard({ preview, port, initialState, onDone }: BlockPreviewCardProps) {
   const [state, setState] = useState<BlockPreviewState>(
     () => initialState ?? createBlockPreviewState(preview),
   );
   const stateRef = useRef(state);
   stateRef.current = state;
-  const opSeq = useRef(0);
   const titleId = useId();
   const detailId = useId();
 
@@ -51,7 +61,7 @@ export function BlockPreviewCard({ preview, port, initialState, onDone }: BlockP
   }, [preview, initialState]);
 
   const handleKeep = useCallback(() => {
-    const nextOpId = `blk-${++opSeq.current}`;
+    const nextOpId = nextBlockOpId();
     const result = startKeepBlock(stateRef.current, nextOpId);
     if (!result.opId) return;
 

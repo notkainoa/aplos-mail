@@ -59,7 +59,21 @@ export {
   type PreviewKeyIntent,
 } from './blockPreviewModel';
 export { CheckPanel, type CheckPanelProps } from './CheckPanel';
+export { CheckScreen, type CheckScreenProps } from './CheckScreen';
 export { BlockPreviewCard, type BlockPreviewCardProps } from './BlockPreviewCard';
+export {
+  classifyCheckRecord,
+  createLiveBlockPreviewPort,
+  createLiveCheckPort,
+  formatSectionTitle,
+  type LiveBlockDraft,
+  type LiveBlockPreviewPort,
+  type LiveBlockPreviewPortOptions,
+  type LiveCheckEngineClient,
+  type LiveCheckPort,
+  type LiveCheckPortOptions,
+  type LiveCheckUndo,
+} from './livePorts';
 export {
   createFakeBlockPreviewPort,
   createFakeCheckPort,
