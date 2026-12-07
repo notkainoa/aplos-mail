@@ -24,9 +24,10 @@ export interface ReturnPoint {
   readonly extra?: unknown;
 }
 
-/** The key a screen's point is stored under: a place's own name, `label:<name>` for a label screen. */
+/** The key a screen's point is stored under: a place's own name, `label:<name>` for a label screen, `panel:<name>` for a panel. */
 export function returnKeyOf(screen: Screen): string {
-  return typeof screen === 'string' ? screen : `label:${screen.label}`;
+  if (typeof screen === 'string') return screen;
+  return screen.panel ? `panel:${screen.panel}` : `label:${screen.label}`;
 }
 
 /** A surface's reader; null while it has nothing to remember. */

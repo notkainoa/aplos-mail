@@ -93,6 +93,7 @@ export function placeScreen(id: PlaceId): Screen {
 /** The place a screen belongs to, or null when no row stands for it (a placeholder another lane opened). */
 export function screenPlace(screen: Screen): PlaceId | null {
   if (typeof screen === 'string') return screen;
+  if (screen.panel) return null;
   const found = (Object.keys(LABEL_SCREENS) as PlaceId[]).find(
     id => LABEL_SCREENS[id] === screen.label,
   );
