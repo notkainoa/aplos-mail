@@ -204,6 +204,25 @@ function declined(): SidebarState {
   return finishTurn(state, 'turn-1', 'answered');
 }
 
+function confirm(): SidebarState {
+  let state = asked(APLOS, 'What did the league send this week?');
+  state = addStep(state, 'turn-1', 'Read 3 emails from league.example');
+  state = addText(
+    state,
+    'turn-1',
+    'Practice moved to Saturday at 9. I can give the league its own section.',
+  );
+  return addGrant(state, 'turn-1', {
+    id: 'g-1',
+    request: {
+      kind: 'write',
+      write: SOCCER,
+      preview: ['Section "Soccer": shows mail from coach@league.example or team@league.example'],
+    },
+    state: 'pending',
+  });
+}
+
 function panel(): SidebarState {
   let state = asked(CODEX, 'Make a board for soccer games');
   state = addStep(state, 'turn-1', 'Wrote panels/soccerBoard');
@@ -242,6 +261,10 @@ export const states: Record<string, StateEntry> = {
   send: { title: 'Send waits for your yes', render: () => draw(send()) },
   sent: { title: 'Sent after your yes', render: () => draw(sent()) },
   declined: { title: 'Delete forever: you said not now', render: () => draw(declined()) },
+  confirm: {
+    title: 'After reading your mail, a settings change waits for your yes',
+    render: () => draw(confirm()),
+  },
   panel: { title: 'A new panel asks for its access first', render: () => draw(panel()) },
   typing: {
     title: 'A question in the field',

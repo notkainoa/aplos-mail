@@ -86,6 +86,7 @@ export function createSidebarAgent(deps: SidebarDeps): SidebarAgent {
     set(addGrant(state, turn, { id, request, state: 'pending' }));
     const answer = new Promise<boolean>(resolve => {
       answers.set(id, resolve);
+      if (signal.aborted) resolve(false);
       signal.addEventListener('abort', () => resolve(false), { once: true });
     });
     return { id, answer };
@@ -136,6 +137,17 @@ export function createSidebarAgent(deps: SidebarDeps): SidebarAgent {
         const yes = await card.answer;
         set(setGrant(state, card.id, { state: yes ? 'granted' : 'declined' }));
         if (!yes) return { ok: false, reason: 'You said not now.' };
+        return applyWrite(turn, write);
+      },
+      confirmWrite: async (write, preview) => {
+        const card = askGrant(
+          turn,
+          { kind: 'write', write, ...(preview?.length ? { preview } : {}) },
+          signal,
+        );
+        const yes = await card.answer;
+        set(setGrant(state, card.id, { state: yes ? 'granted' : 'declined' }));
+        if (!yes) return { ok: false, reason: signal.aborted ? 'stopped' : 'You said not now.' };
         return applyWrite(turn, write);
       },
       requestAction: async request => {
