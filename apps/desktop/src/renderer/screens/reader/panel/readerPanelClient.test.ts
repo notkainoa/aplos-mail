@@ -109,7 +109,7 @@ test('a refused correction comes back with Retry, and Retry resends the same cha
     .filter(m => m.type === 'propose')
     .map(m => m.type === 'propose' && m.id);
   assert.deepEqual(ids, ['op-1', 'op-1']);
-  assert.equal(r.core.applied.length, 1, 'the wall keeps its first answer for an id');
+  assert.equal(r.core.applied.length, 2, 'Retry asks the engine again with the same id');
 });
 
 test('the palette’s “Show as a line” arrives as a command and corrects the treatment', async () => {

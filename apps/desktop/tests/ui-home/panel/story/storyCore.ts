@@ -4,6 +4,7 @@
 import '../../../../src/renderer/ui/generated/tokens.css';
 import { PAPER_COLOR_TOKENS } from '@aplos/contract/panels/kit';
 import type { CoreToPanel, PanelAction, PanelTheme } from '@aplos/contract/panels/protocol';
+import { PANEL_PORT_MESSAGE } from '../../../../src/renderer/shell/panels/frame';
 import { createFakeHomeHost } from '../fakeHomeHost';
 import { largeHome, sampleHome } from '../homeFixtures';
 
@@ -88,6 +89,6 @@ channel.port1.onmessage = event => {
 
 const frame = document.getElementById('panel') as HTMLIFrameElement;
 frame.addEventListener('load', () => {
-  frame.contentWindow!.postMessage({ type: 'aplos-panel-port' }, '*', [channel.port2]);
+  frame.contentWindow!.postMessage(PANEL_PORT_MESSAGE, '*', [channel.port2]);
 });
 frame.src = 'panel.html';
