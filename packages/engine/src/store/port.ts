@@ -756,8 +756,10 @@ export interface CommitExtensionTx {
   run(sql: string, ...params: SqlValue[]): { changes: number; lastInsertRowid: number };
   get<R extends SqlRow = SqlRow>(sql: string, ...params: SqlValue[]): R | undefined;
   all<R extends SqlRow = SqlRow>(sql: string, ...params: SqlValue[]): R[];
-  /** Records a change row; only for the extension's own `changeTypes`. `id` is the contract id. */
-  mark(type: ChangeType, id: string, op: 'u' | 'd'): void;
+  /** A coarse commit (a backfill page): fold per-item change rows to one `*` row per account, as Thread and Message do. */
+  readonly coarse: boolean;
+  /** Records a change row; only for the extension's own `changeTypes`. `id` is the contract id (`*`: the account id). */
+  mark(type: ChangeType, id: string, op: 'u' | 'd' | '*'): void;
   /** Internal rowids for foreign keys to messages and threads; never put them on the wire. */
   messageRowId(accountId: string, remoteId: string): number | undefined;
   threadRowId(accountId: string, remoteThreadId: string): number | undefined;

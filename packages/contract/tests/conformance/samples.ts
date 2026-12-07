@@ -323,6 +323,24 @@ export const samples: Samples = {
   'Ai/removeKey': { args: () => ({ provider: 'openrouter' }) },
   'Ai/testKey': { args: () => ({ provider: 'groq' }) },
   'Ai/test': { args: () => ({ model: groq }), allow: ai },
+  'Record/get': { args: async c => ({ conversationId: await c.thread() }), allow: ['notFound'] },
+  'Record/home': { args: () => ({ limit: 50 }) },
+  'Record/correct': {
+    args: async c => ({
+      opId: opId(),
+      conversationId: await c.thread(),
+      section: 'needsYou',
+      treatment: 'full',
+    }),
+    allow: ['notFound'],
+  },
+  'Record/undo': {
+    args: async c => ({
+      opId: opId(),
+      undo: { conversationId: await c.thread(), historyId: null, newest: null },
+    }),
+    allow: ['notFound'],
+  },
   'Ask/run': {
     args: async c => ({
       question: 'What needs my reply today?',

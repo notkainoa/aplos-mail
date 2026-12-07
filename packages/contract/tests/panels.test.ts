@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PanelManifest } from '../src/panels/manifest';
+import { PanelManifest, SectionName } from '../src/panels/manifest';
 import {
   CoreToPanel,
   PANEL_PROTOCOL_VERSION,
@@ -35,6 +35,13 @@ test('a manifest asking for an unknown access level does not', () => {
   assert.ok(!PanelManifest.safeParse({ ...home, mail: [] }).success);
   assert.ok(!PanelManifest.safeParse({ ...home, irreversible: ['emptyTrash'] }).success);
   assert.ok(!PanelManifest.safeParse({ ...home, network: true }).success, 'unknown fields fail');
+});
+
+test('a section name is any name the block loader accepts, and nothing else', () => {
+  for (const name of ['needsYou', 'Soccer', '2026', 'my_list', 'a-b', 'x'.repeat(64)])
+    assert.ok(SectionName.safeParse(name).success, name);
+  for (const name of ['', '_list', '-list', 'a.b', 'a|b', 'a b', 'x'.repeat(65)])
+    assert.ok(!SectionName.safeParse(name).success, name);
 });
 
 test('a panel command cannot bind Esc or ⌘K', () => {

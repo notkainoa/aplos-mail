@@ -2753,6 +2753,170 @@
         }
       }
     },
+    "/call/Record/get": {
+      "post": {
+        "operationId": "Record_get",
+        "summary": "One conversation's record (RETHINK.md Part 3 item 31): its job, section, treatment, short version, facts and reason. A change arrives as a `Record` state change.",
+        "tags": ["ai"],
+        "x-aplos-kind": "query",
+        "x-aplos-scope": "read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Record_get_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record_get_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Record/home": {
+      "post": {
+        "operationId": "Record_home",
+        "summary": "Home's records, in the `home` file's section order and newest first within a section, one page at a time. Pass `next` back as `after`; a `Record` state change means re-read.",
+        "tags": ["ai"],
+        "x-aplos-kind": "query",
+        "x-aplos-scope": "read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Record_home_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record_home_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Record/correct": {
+      "post": {
+        "operationId": "Record_correct",
+        "summary": "Fix one conversation (item 32): its section and treatment, decided by you, in one commit. Returns the undo and the \"do this for all\" offers as block files; nothing is written to your blocks.",
+        "tags": ["ai"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "triage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Record_correct_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record_correct_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Record/undo": {
+      "post": {
+        "operationId": "Record_undo",
+        "summary": "Undo a correction: puts back exactly the record it replaced, in one write.",
+        "tags": ["ai"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "triage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Record_undo_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record_undo_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/call/Ask/run": {
       "post": {
         "operationId": "Ask_run",
@@ -7968,7 +8132,8 @@
               "Consent",
               "SenderRule",
               "Client",
-              "Queue"
+              "Queue",
+              "Record"
             ]
           },
           {
@@ -12268,6 +12433,570 @@
           }
         },
         "required": ["opId", "appliedState"]
+      },
+      "Record_correct_input": {
+        "type": "object",
+        "properties": {
+          "opId": {
+            "$ref": "#/components/schemas/OpId"
+          },
+          "conversationId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "job": {
+            "type": "string",
+            "enum": ["ask", "update", "read", "newPerson", "record", "other"]
+          },
+          "section": {
+            "type": "string",
+            "maxLength": 64,
+            "allOf": [
+              {
+                "pattern": "^[^\\r\\n]*$"
+              },
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+              }
+            ]
+          },
+          "treatment": {
+            "type": "string",
+            "enum": ["line", "brief", "full", "hidden"]
+          }
+        },
+        "required": ["opId", "conversationId", "section", "treatment"]
+      },
+      "Record_correct_output": {
+        "type": "object",
+        "properties": {
+          "receipt": {
+            "$ref": "#/components/schemas/Receipt"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "conversationId": {
+                    "$ref": "#/components/schemas/Id"
+                  },
+                  "historyId": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Count"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "newest": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Count"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["conversationId", "historyId", "newest"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": ["sender", "kind"]
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["section", "treatment"]
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "allOf": [
+                    {
+                      "pattern": "^[^\\r\\n]*$"
+                    },
+                    {
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+                    }
+                  ]
+                },
+                "block": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": ["scope", "kind", "name", "block"]
+            }
+          }
+        },
+        "required": ["receipt", "undo", "offers"]
+      },
+      "Record_get_input": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": ["conversationId"]
+      },
+      "Record_get_output": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "properties": {
+              "conversationId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "accountId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "decidedFrom": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "seenUpTo": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "job": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["ask", "update", "read", "newPerson", "record", "other"]
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[^\\r\\n]*$"
+              },
+              "section": {
+                "type": "string",
+                "maxLength": 64,
+                "allOf": [
+                  {
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  {
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+                  }
+                ]
+              },
+              "treatment": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["line", "brief", "full", "hidden"]
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "short": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "facts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "maxLength": 100,
+                      "pattern": "^[^\\r\\n]*$"
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1000
+                    }
+                  },
+                  "required": ["name", "value"]
+                }
+              },
+              "why": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "topics": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "topic": {
+                      "type": "string",
+                      "maxLength": 200,
+                      "pattern": "^[^\\r\\n]*$"
+                    },
+                    "sure": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["topic", "sure"]
+                }
+              },
+              "confidence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "sure": {
+                "type": "boolean"
+              },
+              "decidedBy": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["you", "facts", "decisions", "thinking"]
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "model": {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^[^\\r\\n]*$"
+              },
+              "decidedAt": {
+                "$ref": "#/components/schemas/EpochMs"
+              },
+              "headers": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^[^\\r\\n]*$"
+                      },
+                      "address": {
+                        "type": "string",
+                        "maxLength": 320,
+                        "pattern": "^[^\\r\\n]*$"
+                      }
+                    }
+                  },
+                  "subject": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "date": {
+                    "$ref": "#/components/schemas/EpochMs"
+                  },
+                  "unread": {
+                    "type": "boolean"
+                  },
+                  "messageCount": {
+                    "$ref": "#/components/schemas/Count"
+                  }
+                },
+                "required": ["from", "subject", "date", "unread", "messageCount"]
+              }
+            },
+            "required": [
+              "conversationId",
+              "accountId",
+              "decidedFrom",
+              "job",
+              "section",
+              "treatment",
+              "why",
+              "sure",
+              "decidedBy",
+              "decidedAt",
+              "headers"
+            ]
+          }
+        },
+        "required": ["record"]
+      },
+      "Record_home_input": {
+        "type": "object",
+        "properties": {
+          "after": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        }
+      },
+      "Record_home_output": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "allOf": [
+                {
+                  "pattern": "^[^\\r\\n]*$"
+                },
+                {
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+                }
+              ]
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "conversationId": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "accountId": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "decidedFrom": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "seenUpTo": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "job": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["ask", "update", "read", "newPerson", "record", "other"]
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "kind": {
+                  "type": "string",
+                  "maxLength": 100,
+                  "pattern": "^[^\\r\\n]*$"
+                },
+                "section": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "allOf": [
+                    {
+                      "pattern": "^[^\\r\\n]*$"
+                    },
+                    {
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+                    }
+                  ]
+                },
+                "treatment": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["line", "brief", "full", "hidden"]
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "short": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "facts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 100,
+                        "pattern": "^[^\\r\\n]*$"
+                      },
+                      "value": {
+                        "type": "string",
+                        "maxLength": 1000
+                      }
+                    },
+                    "required": ["name", "value"]
+                  }
+                },
+                "why": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "topics": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "topic": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^[^\\r\\n]*$"
+                      },
+                      "sure": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": ["topic", "sure"]
+                  }
+                },
+                "confidence": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "sure": {
+                  "type": "boolean"
+                },
+                "decidedBy": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["you", "facts", "decisions", "thinking"]
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "model": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "^[^\\r\\n]*$"
+                },
+                "decidedAt": {
+                  "$ref": "#/components/schemas/EpochMs"
+                },
+                "headers": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "maxLength": 200,
+                          "pattern": "^[^\\r\\n]*$"
+                        },
+                        "address": {
+                          "type": "string",
+                          "maxLength": 320,
+                          "pattern": "^[^\\r\\n]*$"
+                        }
+                      }
+                    },
+                    "subject": {
+                      "type": "string",
+                      "maxLength": 2000,
+                      "pattern": "^[^\\r\\n]*$"
+                    },
+                    "date": {
+                      "$ref": "#/components/schemas/EpochMs"
+                    },
+                    "unread": {
+                      "type": "boolean"
+                    },
+                    "messageCount": {
+                      "$ref": "#/components/schemas/Count"
+                    }
+                  },
+                  "required": ["from", "subject", "date", "unread", "messageCount"]
+                }
+              },
+              "required": [
+                "conversationId",
+                "accountId",
+                "decidedFrom",
+                "job",
+                "section",
+                "treatment",
+                "why",
+                "sure",
+                "decidedBy",
+                "decidedAt",
+                "headers"
+              ]
+            }
+          },
+          "next": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          }
+        },
+        "required": ["order", "records"]
+      },
+      "Record_undo_input": {
+        "type": "object",
+        "properties": {
+          "opId": {
+            "$ref": "#/components/schemas/OpId"
+          },
+          "undo": {
+            "type": "object",
+            "properties": {
+              "conversationId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "historyId": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Count"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "newest": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Count"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["conversationId", "historyId", "newest"]
+          }
+        },
+        "required": ["opId", "undo"]
+      },
+      "Record_undo_output": {
+        "type": "object",
+        "properties": {
+          "receipt": {
+            "$ref": "#/components/schemas/Receipt"
+          }
+        },
+        "required": ["receipt"]
       },
       "Reminder_ack_input": {
         "type": "object",

@@ -12,8 +12,8 @@ const slug = (max: number) => line(max).check(z.regex(/^[a-z][a-zA-Z0-9-]*$/, me
 
 /** The panel's file name and registry prefix: `home`, `soccer-board`. */
 export const PanelName = slug(64);
-/** A section file's name (`needsYou`, `soccer`). */
-export const SectionName = slug(64);
+/** A section file's name (`needsYou`, `soccer`): the names the block loader accepts, `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`. */
+export const SectionName = line(64).check(z.regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, messages.text));
 
 /** Which mail: all of it, or only the named sections (item 14). */
 export const PanelMail = z.union([

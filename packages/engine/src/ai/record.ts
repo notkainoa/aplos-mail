@@ -85,6 +85,8 @@ export interface RecordRestoreWrite {
   accountId: string;
   remoteThreadId: string;
   historyId: number | null;
+  /** The thread's newest history row once the correction landed: a decision since makes the undo stale (`conflict`). */
+  newest?: number | null;
 }
 
 export const CORRECTION_WHY = 'You moved it.';
@@ -234,6 +236,13 @@ interface Target {
   threadId: number;
 }
 
+/** The thread's rollups and a `Record` change: by conversation id, or one per account in a coarse commit. */
+function touched(tx: CommitExtensionTx, accountId: string, remoteThreadId: string, op: 'u' | 'd') {
+  tx.touchThread(accountId, remoteThreadId);
+  if (tx.coarse) tx.mark('Record', accountId, '*');
+  else tx.mark('Record', `${accountId}:${remoteThreadId}`, op);
+}
+
 /** Writes `next` as the current record: a different decision moves the stored one to history first. */
 function put(tx: CommitExtensionTx, t: Target, stored: StoredRow | undefined, next: Row) {
   const same = stored !== undefined && sameDecision(stored, next);
@@ -248,7 +257,7 @@ function put(tx: CommitExtensionTx, t: Target, stored: StoredRow | undefined, ne
     t.accountId,
     ...COLS.map(col => next[col]),
   );
-  tx.touchThread(t.accountId, t.remoteThreadId);
+  touched(tx, t.accountId, t.remoteThreadId, 'u');
 }
 
 function applyRecord(w: RecordWrite, tx: CommitExtensionTx) {
@@ -301,6 +310,8 @@ function applyRestore(w: RecordRestoreWrite, tx: CommitExtensionTx) {
   if (!w.accountId || !w.remoteThreadId) invalid('A restore needs an account and a thread');
   const threadId = threadOf(tx, w.accountId, w.remoteThreadId);
   if (threadId === undefined) return;
+  if (w.newest !== undefined && newestHistory(tx, threadId) !== w.newest)
+    throw new StoreError('conflict', 'The record changed after that correction');
   const stored = storedRow(tx, threadId);
   if (w.historyId === null) return unrecord(tx, { ...w, threadId }, stored);
   const before = tx.get<StoredRow>(
@@ -313,12 +324,20 @@ function applyRestore(w: RecordRestoreWrite, tx: CommitExtensionTx) {
   put(tx, { ...w, threadId }, stored, before);
 }
 
+export function newestHistory(q: Pick<CommitExtensionTx, 'get'>, threadId: number): number | null {
+  const row = q.get<{ id: number | null }>(
+    'SELECT MAX(id) AS id FROM thread_record_history WHERE thread_id = ?',
+    threadId,
+  );
+  return row?.id ?? null;
+}
+
 /** Undo of a first record: the correction moves to history and the plain facts decide again. */
 function unrecord(tx: CommitExtensionTx, t: Target, stored: StoredRow | undefined) {
   if (stored) {
     keepHistory(tx, t.threadId);
     tx.run('DELETE FROM thread_record WHERE thread_id = ?', t.threadId);
-    tx.touchThread(t.accountId, t.remoteThreadId);
+    touched(tx, t.accountId, t.remoteThreadId, 'd');
   }
   fill(tx, t.accountId, t.remoteThreadId);
 }
@@ -398,7 +417,7 @@ function retire(tx: CommitExtensionTx, accountId: string, remoteThreadId: string
   if (!current || current.decided_by === 'you') return;
   keepHistory(tx, current.thread_id);
   tx.run('DELETE FROM thread_record WHERE thread_id = ?', current.thread_id);
-  tx.touchThread(accountId, remoteThreadId);
+  touched(tx, accountId, remoteThreadId, 'd');
 }
 
 function fill(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
@@ -461,7 +480,7 @@ function recordCatchUp(tx: CommitExtensionTx) {
 export const recordExtension: CommitExtension = {
   lane: 'eng-ai',
   kinds: ['record', 'correction', 'recordRestore'],
-  changeTypes: [],
+  changeTypes: ['Record'],
   apply,
   threads: recordThreads,
   catchUp: recordCatchUp,
