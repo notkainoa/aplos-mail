@@ -35,6 +35,7 @@ import { useComposeSession, type ComposeBinding } from './runtime/useComposeSess
 import { useSchedulePresets } from './runtime/useSchedulePresets';
 import { ComposeMenu, DiscardConfirm } from './views/ComposeOverlays';
 import { useSharedComposerProps } from './views/composerParts';
+import { TheirWords } from './views/TheirWords';
 
 export interface ComposeScreenProps {
   /** Open on this draft (Drafts, Pop out). */
@@ -190,6 +191,8 @@ export function ComposePageView({
   const cards = useCardStyle(props.cardStyle);
   const presets = useSchedulePresets(controls.menuAnchor !== null);
   useMenuCommands(view.open, controls.setMenuAnchor, shared.editorRef);
+  const { mode, replyToMessageId } = state.context;
+  const replyingTo = mode === 'reply' || mode === 'replyAll' ? replyToMessageId : undefined;
   return (
     <>
       <div className="aplos-compose" data-cards={cards}>
@@ -201,6 +204,7 @@ export function ComposePageView({
           }
           onFormat={anchor => controls.setMenuAnchor(anchor)}
         />
+        {replyingTo ? <TheirWords messageId={replyingTo} /> : null}
       </div>
       <ComposeMenu
         anchor={controls.menuAnchor}

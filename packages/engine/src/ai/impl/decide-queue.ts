@@ -20,6 +20,7 @@ import type {
 import { plain, rateLimitWait } from './execute';
 import { blocksPart, conversationFacts, decideBlocks, type DecideBlocks } from './decide-blocks';
 import { aiSettings, backgroundGate, keyed } from './gate';
+import { lastOfKind } from './kind-memory';
 import { enqueue, type JobRow } from './jobs';
 import { meteredChat } from './runtime';
 import type { SlowDeps, SlowSource } from './redo';
@@ -179,6 +180,7 @@ function itemOf(
     input: decision.input,
     earlier: emails.slice(0, at),
     seenUpTo: stored.seen_upto,
+    kindDecision: lastOfKind(q, decision.input, stored.thread_id),
     current: { decidedBy: 'facts' },
   };
 }
@@ -343,8 +345,8 @@ function undecided(
   return { state: 'failed', lastError, nextAt: now + RETRY_MS[Math.min(row.attempts, 3)] };
 }
 
-const byModel = (w: RecordWrite | undefined) =>
-  w?.decidedBy === 'decisions' || w?.decidedBy === 'thinking';
+/** Decided by a model, or by the kind's last sure decision (a correction's included): anything but the plain facts. */
+const decided = (w: RecordWrite | undefined) => w !== undefined && w.decidedBy !== 'facts';
 
 function commitRecords(services: EngineServices, writes: RecordWrite[]) {
   if (!writes.length) return;
@@ -383,7 +385,7 @@ export async function runDecides(
   const writes: RecordWrite[] = [];
   live.forEach(({ item, i }, k) => {
     const write = results[k];
-    if (write && byModel(write)) {
+    if (write && decided(write)) {
       writes.push({ ...write, whileFactsFrom: item.newest.remoteId });
       outcomes[i] = { state: 'done' };
     } else outcomes[i] = undecided(services, rows[i], config, state);
