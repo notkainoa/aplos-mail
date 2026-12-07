@@ -10,10 +10,17 @@ import type { PanelAction, PanelRecord } from '@aplos/contract/panels/protocol';
 import type { Draft, DraftFields, Message } from '../../data';
 import { forwardBody, forwardSubject } from '../../screens/compose/model/forwardSeed';
 import { textToHtml } from '../../screens/compose/model/fields';
-import type { PanelAsk, PanelAskOp } from './confirm';
+import { recipientsFit, type PanelAsk, type PanelAskOp } from './confirm';
 import type { PanelAnswer } from './wall';
 
 export type IrreversibleAction = Extract<PanelAction, { op: PanelAskOp }>;
+
+/** Too many recipients to name on the card, so the core won't ask. */
+export const TOO_MANY = {
+  send: 'Too many recipients to show on one card, so nothing was sent. Send it from the draft instead.',
+  forward:
+    'Too many recipients to show on one card, so nothing was forwarded. Forward it from the conversation instead.',
+} as const;
 
 export const DECLINED: Readonly<Record<PanelAskOp, string>> = {
   send: 'You said no. Nothing was sent.',
@@ -79,6 +86,7 @@ async function send(
   const draft = await ports.draft(draftId);
   if (!draft) return { ok: false, reason: NO_DRAFT };
   const to = [...draft.to, ...draft.cc, ...draft.bcc].map(address => address.address);
+  if (!recipientsFit(to)) return { ok: false, reason: TOO_MANY.send };
   if (!(await ports.ask({ op: 'send', panel, subject: draft.subject, to })))
     return { ok: false, reason: DECLINED.send };
   const key = await approvalKey(draft.id, String(draft.revision));
@@ -95,6 +103,7 @@ async function forward(
   const message = await latestMessage(ports, action.conversationId);
   if (!message) return { ok: false, reason: NO_MESSAGE };
   const to = action.to.map(address => address.address);
+  if (!recipientsFit(to)) return { ok: false, reason: TOO_MANY.forward };
   if (!(await ports.ask({ op: 'forward', panel, subject: message.subject, to })))
     return { ok: false, reason: DECLINED.forward };
   const text = await ports.body(message.id).catch(() => message.snippet);

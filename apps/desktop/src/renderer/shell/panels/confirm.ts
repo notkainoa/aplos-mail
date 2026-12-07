@@ -79,9 +79,20 @@ export function usePanelAsk(): { readonly id: number; readonly ask: PanelAsk } |
   return useSyncExternalStore(subscribe, current, current);
 }
 
+const SUBJECT_SHOWN = 80;
+const RECIPIENTS_SHOWN = 600;
+
 function quoted(subject: string, fallback: string): string {
   const trimmed = subject.trim();
-  return trimmed === '' ? fallback : `“${trimmed}”`;
+  if (trimmed === '') return fallback;
+  const shown =
+    trimmed.length > SUBJECT_SHOWN ? `${trimmed.slice(0, SUBJECT_SHOWN - 1)}…` : trimmed;
+  return `“${shown}”`;
+}
+
+/** Whether every recipient fits on the card with its buttons still on screen. */
+export function recipientsFit(to: readonly string[]): boolean {
+  return recipients(to).length <= RECIPIENTS_SHOWN;
 }
 
 /** Every recipient, never "and 2 more": you approve exactly who gets it. */

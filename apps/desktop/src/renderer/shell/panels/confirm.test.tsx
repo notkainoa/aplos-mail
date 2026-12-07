@@ -9,6 +9,7 @@ import {
   cancelAsks,
   panelAskCopy,
   recipients,
+  recipientsFit,
   resetAsksForTest,
   type PanelAsk,
 } from './confirm';
@@ -37,6 +38,15 @@ test('the card says which panel asks, what it acts on and who it goes to', () =>
   assert.equal(gone.destructive, true, 'Cancel is the default row');
   const many = ['a@x.example', 'b@x.example', 'c@x.example', 'd@x.example', 'e@x.example'];
   assert.equal(recipients(many), many.join(', '), 'every recipient is named');
+  assert.ok(recipientsFit(many));
+  assert.ok(!recipientsFit(Array.from({ length: 40 }, (_, i) => `person${i}@team.example`)));
+  const long = panelAskCopy({
+    op: 'deleteForever',
+    panel: 'Board',
+    subject: 'x'.repeat(500),
+    to: [],
+  });
+  assert.ok(long.question.length < 120, 'a long subject is shortened on the card');
 });
 
 test('one card at a time: yes and no answer in order, and a closed panel answers no', async () => {

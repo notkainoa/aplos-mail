@@ -4,7 +4,7 @@ import type { PanelRecord, RecordChange } from '@aplos/contract/panels/protocol'
 import type { Draft, DraftFields, Message, ThreadAction } from '../../data';
 import type { PanelAsk } from './confirm';
 import { createAppPanelCore, newestIds, type AppPanelPorts, type HomePage } from './core';
-import { DECLINED, NO_DELETE_YET, NO_DRAFT } from './irreversible';
+import { DECLINED, NO_DELETE_YET, NO_DRAFT, TOO_MANY } from './irreversible';
 
 function message(id: string): Message {
   return {
@@ -294,6 +294,17 @@ test('full text reads a long thread’s newest messages, not its oldest page', a
   assert.deepEqual(calls, [undefined, { position: 250 }]);
   assert.equal(ids[0], 'm250');
   assert.equal(ids.at(-1), 'm449');
+});
+
+test('a send to more recipients than the card can show is refused without a card', async () => {
+  const ports = fakePorts();
+  const crowd = Array.from({ length: 40 }, (_, i) => ({ address: `person${i}@team.example` }));
+  ports.drafts.set('d1', { ...draft('d1'), cc: crowd });
+  const core = createAppPanelCore(ports, 'Test board');
+  const answer = await core.apply('op-9', { op: 'send', draftId: 'd1' });
+  assert.deepEqual(answer, { ok: false, reason: TOO_MANY.send });
+  assert.equal(ports.asked.length, 0);
+  assert.equal(ports.sent.length, 0);
 });
 
 test('delete forever asks; no says so, and yes deletes nothing because the engine can’t yet', async () => {
