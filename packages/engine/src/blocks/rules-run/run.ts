@@ -12,6 +12,7 @@ import { readRecordsOf, type StoredRecord } from '../../ai/impl/redo-read';
 import type { Caller } from '../../methods/types';
 import { MAX_AGE_MS } from '../../outbox/notifications';
 import type { EngineServices } from '../../runtime/services';
+import { FLAG } from '../../store/commit';
 import type { StoreReader } from '../../store/port';
 import { actionKey, rulesFor, type CompiledBlocks, type RuleClash, type RuleRun } from '../resolve';
 import { fold } from '../resolve/match';
@@ -86,9 +87,9 @@ export function ruleOpId(
 }
 
 const NEWEST = `SELECT m.remote_id FROM messages m JOIN threads t ON t.id = m.thread_id
-  WHERE t.account_id = ? AND t.remote_id = ? ORDER BY m.internal_date DESC, m.id DESC LIMIT 1`;
+  WHERE t.account_id = ? AND t.remote_id = ? AND (m.flags & ${FLAG.fromMe | FLAG.draft}) = 0 ORDER BY m.internal_date DESC, m.id DESC LIMIT 1`;
 
-/** The conversation's newest email; a correction keeps the record's `decidedFrom` on an older one. */
+/** The conversation's newest email to you (your own replies are not new mail); a correction keeps `decidedFrom` on an older one. */
 function newestOf(services: EngineServices, rec: StoredRecord): string {
   const { accountId, remoteThreadId, decidedFrom } = rec.write;
   const row = services.store.read(q =>

@@ -333,6 +333,23 @@ test('B8: a new email in a conversation you corrected still runs the rules', asy
   assert.deepEqual(where(r, 'T-ship').folders, ['Label_1']);
 });
 
+test('B8: your own reply is not new mail, so an action you undid stays undone', async t => {
+  const r = await rig(t, { shop: SHOP_RULE });
+  const report = await sync(r, [...setup, shop('m-ship', 'T-ship', 1)]);
+  await r
+    .app()
+    .call('Operation/undo', { opId: opOf(report, 'T-ship', 'archive'), undoOpId: 'u-archive' });
+  await sync(r, [
+    msg('m-mine', 'T-ship', 5, {
+      from: { address: 'owner@mail.example', name: 'Owner' },
+      to: [{ address: 'orders@shop.example' }],
+      flags: { seen: true, flagged: false, draft: false, fromMe: true },
+      folders: [],
+    }),
+  ]);
+  assert.deepEqual(where(r, 'T-ship').folders, ['INBOX', 'Label_1']);
+});
+
 test('B8: notify me writes one row, a redo does not write it again, and Undo clears it', async t => {
   const r = await rig(t, {
     shop: { match: { sender: 'shop.example' }, actions: [{ do: 'notify' }] },
