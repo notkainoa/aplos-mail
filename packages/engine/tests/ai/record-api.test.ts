@@ -17,10 +17,17 @@ import { STATE_COALESCE_MS } from '../../src/index';
 import { SectionName } from '@aplos/contract/panels/manifest';
 import { BLOCK_NAME } from '../../src/blocks/folders';
 import { openStore, type StorePort } from '../../src/store';
+import type { WorkflowFields } from '../../src/store/port';
 import { laneExtensions } from '../../src/index';
 import type { MethodContext } from '../../src/methods/types';
 import type { RecordWrite } from '../../src/ai/record';
-import { recordCorrect, recordGet, recordHome, recordUndo } from '../../src/ai/impl/record-api';
+import {
+  recordCorrect,
+  recordGet,
+  recordHome,
+  recordUndo,
+  type HomeRecord,
+} from '../../src/ai/impl/record-api';
 import { ACCOUNT, T0, accountWrite, folderWrites, msg, tempDb } from '../store/helpers';
 
 function demoStore(file: ReturnType<typeof tempDb>) {
@@ -56,8 +63,22 @@ async function withStoreAsync(fn: (store: StorePort) => Promise<void>) {
   }
 }
 
+/** The engine clock's now for record reads: well after every seeded email. */
+const NOW = T0 + 10 * 86_400_000;
+
 const ctxOf = (store: StorePort, scopes = ['read', 'triage']) =>
-  ({ services: { store }, caller: { kind: 'window', scopes } }) as unknown as MethodContext;
+  ({
+    services: { store, clock: { now: () => NOW } },
+    caller: { kind: 'window', scopes },
+  }) as unknown as MethodContext;
+
+function workflow(store: StorePort, thread: string, patch: Partial<WorkflowFields>) {
+  store.commit({
+    opId: `wf:${thread}:${JSON.stringify(patch)}`,
+    origin: 'local',
+    writes: [{ kind: 'workflow', accountId: ACCOUNT, remoteThreadId: thread, patch }],
+  });
+}
 
 const id = (thread: string) => `${ACCOUNT}:${thread}`;
 
@@ -451,5 +472,57 @@ test("Home's sort key follows the thread's newest email, so new mail brings a co
       ),
     );
     assert.equal(stale?.n, 0);
+  });
+});
+
+test('a record carries its due date and who set it, and the Later date it came back from', () => {
+  withStore(store => {
+    seed(store, [
+      ['t1', 'needsYou'],
+      ['t2', 'needsYou'],
+      ['t3', 'needsYou'],
+      ['t4', 'needsYou'],
+    ]);
+    workflow(store, 't1', { dueDate: '2026-12-08', dueSource: 'user' });
+    workflow(store, 't2', { status: 'later', laterUntil: NOW - 60_000 });
+    workflow(store, 't3', { status: 'later', laterUntil: NOW + 60_000 });
+    workflow(store, 't4', { status: 'later', laterUntil: NOW - 60_000, hiddenFromHome: true });
+    const get = (t: string) =>
+      recordGet({ conversationId: id(t) }, ctxOf(store)).record as HomeRecord;
+    const one = get('t1');
+    parses('Record/get', { record: one });
+    assert.deepEqual(one.due, { date: '2026-12-08', source: 'user' });
+    assert.equal(one.back, undefined);
+    assert.equal(get('t2').back, NOW - 60_000);
+    assert.equal(get('t3').back, undefined, 'its Later date has not come yet');
+    assert.equal(get('t4').back, undefined, 'you cleared it from Home');
+    assert.equal(get('t2').due, undefined);
+  });
+});
+
+test('Needs you lists the soonest due first, undated last, then newest, and pages without gaps', async () => {
+  await withStoreAsync(async store => {
+    const threads = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    seed(store, [...threads.map(t => [t, 'needsYou'] as [string, string]), ['u1', 'updates']]);
+    workflow(store, 'b', { dueDate: '2026-12-10', dueSource: 'ai' });
+    workflow(store, 'd', { dueDate: '2026-12-03', dueSource: 'structured' });
+    workflow(store, 'f', { dueDate: '2026-12-10', dueSource: 'user' });
+    const expected = ['d', 'f', 'b', 'g', 'e', 'c', 'a', 'u1'].map(id);
+    const whole = await recordHome({}, ctxOf(store));
+    assert.deepEqual(
+      whole.records.map(r => r.conversationId),
+      expected,
+    );
+    for (const limit of [1, 2, 3]) {
+      const seen: string[] = [];
+      let after: string | undefined;
+      do {
+        const page = await recordHome({ after, limit }, ctxOf(store));
+        parses('Record/home', page);
+        seen.push(...page.records.map(r => r.conversationId));
+        after = page.next;
+      } while (after);
+      assert.deepEqual(seen, expected, `pages of ${limit}`);
+    }
   });
 });

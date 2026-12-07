@@ -23,6 +23,20 @@ export const DEFAULT_HOME_ORDER: readonly string[] = [
 ];
 
 const PAGE = 200;
+/** The section Home orders by due date (DESIGN §7.2: the soonest due first, undated last), then newest. */
+const DUE_SECTION = 'needsYou';
+/** Sorts after every `YYYY-MM-DD`, so undated conversations come last. */
+const UNDATED = '~';
+const DUE_KEY = `coalesce(w.due_date, '${UNDATED}')`;
+
+/** A due date and who set it (DESIGN §7.2: you, structured data, or a date the AI found). */
+export interface RecordDue {
+  date: string;
+  source: 'user' | 'structured' | 'ai';
+}
+
+/** The panel record plus Home's due date and the Later date it came back from. */
+export type HomeRecord = PanelRecord & { due?: RecordDue; back?: number };
 const NOT_FOUND = 'That conversation has no record yet.';
 
 interface Row {
@@ -51,12 +65,19 @@ interface Row {
   msg_count: number;
   from_name: string | null;
   from_addr: string | null;
+  due_date: string | null;
+  due_source: RecordDue['source'] | null;
+  status: string | null;
+  later_until: number | null;
+  hidden_from_home: number | null;
 }
 
 const SELECT = `SELECT r.thread_id, t.account_id, t.remote_id, r.decided_from, r.seen_upto, r.job, r.kind, r.section,
   r.treatment, r.short, r.facts_json, r.why, r.topics_json, r.confidence, r.sure, r.decided_by, r.model, r.decided_at,
-  t.subject, t.last_date, t.unread_count, t.msg_count, m.from_name, m.from_addr
+  t.subject, t.last_date, t.unread_count, t.msg_count, m.from_name, m.from_addr,
+  w.due_date, w.due_source, w.status, w.later_until, w.hidden_from_home
 FROM thread_record r JOIN threads t ON t.id = r.thread_id
+LEFT JOIN thread_workflow w ON w.thread_id = r.thread_id
 LEFT JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from`;
 
 const parsed = <T>(json: string | null): T | undefined =>
@@ -77,7 +98,22 @@ function defined<T extends object>(o: T): T {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 }
 
-export function panelRecord(r: Row): PanelRecord {
+function dueOf(r: Row): RecordDue | undefined {
+  if (!r.due_date || !r.due_source) return undefined;
+  return { date: r.due_date.slice(0, 10), source: r.due_source };
+}
+
+/** Back from Later: the Later date that has come, unless you cleared it from Home (as `views/rows.ts` `isFromLater`). */
+function backOf(r: Row, now: number): number | undefined {
+  const back =
+    r.status === 'later' &&
+    r.later_until !== null &&
+    r.later_until <= now &&
+    r.hidden_from_home !== 1;
+  return back ? r.later_until! : undefined;
+}
+
+export function panelRecord(r: Row, now: number): HomeRecord {
   return defined({
     conversationId: `${r.account_id}:${r.remote_id}`,
     accountId: r.account_id,
@@ -103,6 +139,8 @@ export function panelRecord(r: Row): PanelRecord {
       unread: r.unread_count > 0,
       messageCount: r.msg_count,
     },
+    due: dueOf(r),
+    back: backOf(r, now),
   });
 }
 
@@ -132,7 +170,7 @@ function readOne(q: StoreReader, conversationId: string) {
 export function recordGet(args: Input<'Record/get'>, ctx: MethodContext): Output<'Record/get'> {
   const row = ctx.services.store.read(q => readOne(q, args.conversationId));
   if (!row) throw new ContractError({ type: 'notFound', message: NOT_FOUND });
-  return { record: panelRecord(row) };
+  return { record: panelRecord(row, ctx.services.clock.now()) };
 }
 
 /** Home's sections: the `home` order, then any other section a record sits in, by name (as `compileBlocks` orders them). */
@@ -159,17 +197,19 @@ interface Cursor {
   section: string;
   date: number;
   threadId: number;
+  /** The due key (`YYYY-MM-DD`, or `~` undated), read only in `DUE_SECTION`. */
+  due: string;
 }
 
-/** `section|date|threadId`: a section name (`SectionName`) never holds a `|`. */
-const cursorText = (c: Cursor) => `${c.section}|${c.date}|${c.threadId}`;
+/** `section|date|threadId|due`: a section name (`SectionName`) and a due date never hold a `|`. */
+const cursorText = (c: Cursor) => `${c.section}|${c.date}|${c.threadId}|${c.due}`;
 
 function cursorOf(text: string | undefined): Cursor | undefined {
   if (text === undefined) return undefined;
-  const [section, date, threadId] = text.split('|');
+  const [section, date, threadId, due = UNDATED] = text.split('|');
   if (!section || !Number.isSafeInteger(Number(date)) || !Number.isSafeInteger(Number(threadId)))
     throw new ContractError({ type: 'invalid', message: 'That page of Home is not valid.' });
-  return { section, date: Number(date), threadId: Number(threadId) };
+  return { section, date: Number(date), threadId: Number(threadId), due };
 }
 
 /**
@@ -177,11 +217,29 @@ function cursorOf(text: string | undefined): Cursor | undefined {
  * order (`r.last_date` is the thread's `last_date`, kept equal by the record's `threads` hook).
  */
 function sectionPage(q: StoreReader, section: string, after: Cursor | undefined, limit: number) {
+  if (section === DUE_SECTION) return duePage(q, after, limit);
   const order = 'ORDER BY r.last_date DESC, r.thread_id DESC LIMIT ?';
   if (!after) return q.all<Row>(`${SELECT} WHERE r.section = ? ${order}`, section, limit);
   return q.all<Row>(
     `${SELECT} WHERE r.section = ? AND (r.last_date < ? OR (r.last_date = ? AND r.thread_id < ?)) ${order}`,
     section,
+    after.date,
+    after.date,
+    after.threadId,
+    limit,
+  );
+}
+
+/** Needs you: the soonest due first, undated last, then newest; the cursor carries the due key, so pages never skip. */
+function duePage(q: StoreReader, after: Cursor | undefined, limit: number) {
+  const order = `ORDER BY ${DUE_KEY}, r.last_date DESC, r.thread_id DESC LIMIT ?`;
+  if (!after) return q.all<Row>(`${SELECT} WHERE r.section = ? ${order}`, DUE_SECTION, limit);
+  const newer = `(r.last_date < ? OR (r.last_date = ? AND r.thread_id < ?))`;
+  return q.all<Row>(
+    `${SELECT} WHERE r.section = ? AND (${DUE_KEY} > ? OR (${DUE_KEY} = ? AND ${newer})) ${order}`,
+    DUE_SECTION,
+    after.due,
+    after.due,
     after.date,
     after.date,
     after.threadId,
@@ -222,12 +280,14 @@ export async function recordHome(
     const rows = feedPage(q, order, cursorOf(args.after), limit);
     const page = rows.slice(0, limit);
     const last = page.at(-1);
-    const out: Output<'Record/home'> = { order, records: page.map(panelRecord) };
+    const now = ctx.services.clock.now();
+    const out: Output<'Record/home'> = { order, records: page.map(r => panelRecord(r, now)) };
     if (rows.length > limit && last)
       out.next = cursorText({
         section: last.section,
         date: last.last_date,
         threadId: last.thread_id,
+        due: last.due_date ?? UNDATED,
       });
     return out;
   });
