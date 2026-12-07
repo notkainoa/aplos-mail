@@ -100,6 +100,20 @@ test('grant: a conversation outside it is refused like a missing one, and never 
   assert.deepEqual(core.opened, ['c1']);
 });
 
+test('show: one before hello waits for init, and one outside the grant never crosses', async () => {
+  const { send, posted, wall } = setup();
+  await wall.show('c1');
+  assert.equal(posted.length, 0);
+  await send({ v: 1, type: 'hello', panel: 'triage' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(posted.at(-1), { v: 1, type: 'show', conversationId: 'c1' });
+  await wall.show('c3');
+  await wall.show('nope');
+  assert.equal(posted.length, 2);
+  await wall.show('c2');
+  assert.deepEqual(posted.at(-1), { v: 1, type: 'show', conversationId: 'c2' });
+});
+
 test('grant: record-only gets no text; full text gets it inside the grant only', async () => {
   const recordOnly = await greeted();
   await recordOnly.send({ v: 1, type: 'readText', req: 'r1', conversationId: 'c1' });
@@ -235,6 +249,26 @@ test('refusal: an engine failure is a refusal, and a replayed id is never applie
     { v: 1, type: 'confirmed', id: 'op-2' },
     { v: 1, type: 'confirmed', id: 'op-2' },
   ]);
+});
+
+test('refusal: a refused id is judged again on Retry, so an irreversible change asks again', async () => {
+  const { send, last, core } = await greeted({
+    mail: ['home', 'updates'],
+    depth: 'record',
+    irreversible: ['send'],
+  });
+  let answers = 0;
+  core.apply = async () => {
+    answers += 1;
+    return answers === 1 ? { ok: false, reason: 'You said no.' } : { ok: true };
+  };
+  const propose = { v: 1, type: 'propose', id: 'op-1', action: { op: 'send', draftId: 'd1' } };
+  await send(propose);
+  assert.deepEqual(last(), { v: 1, type: 'refused', id: 'op-1', reason: 'You said no.' });
+  await send(propose);
+  assert.deepEqual(last(), { v: 1, type: 'confirmed', id: 'op-1' });
+  await send(propose);
+  assert.equal(answers, 2, 'a confirmed id is never applied again');
 });
 
 test('bad messages are dropped without an answer', async () => {

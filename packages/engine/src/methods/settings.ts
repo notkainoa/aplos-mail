@@ -87,6 +87,12 @@ function applySettings(args: Input<'Settings/set'>, ctx: MethodContext): Output<
   const theme = args.patch.ui?.theme;
   if (theme && theme !== before.ui.theme && !result.replayed)
     frames.emit({ frame: 'host', event: { type: 'appearance', theme } });
+  // Another theme block picked: the blocks snapshot carries the theme the core and panels draw with.
+  if (settings.appearance?.theme !== before.appearance?.theme && !result.replayed)
+    void ctx.services.blocks
+      ?.open()
+      .then(service => service?.themeChanged())
+      .catch(() => undefined);
   return {
     settings,
     receipt: {

@@ -74,8 +74,20 @@ export interface DataApi {
     /** One intent per call: `send` (after the undo window, or at `notBefore` for send later; `alsoDone` is ⌘⇧Return, one operation and one notice), `undo`, `sendNow`, `reschedule`, `sendAnyway` (uncertain), `retry` (failed). Watch the result's submission with `useRow('Submission', id)`. */
     readonly set: Command<'Submission/set'>;
   };
+  /** One-shot view reads. */
+  readonly view: {
+    /** `View/query`: a view read once, no window kept open (a code panel reading one thread's message ids). */
+    readonly query: ClientApi['view']['query'];
+  };
+  /** Message headers. */
+  readonly message: {
+    /** `Message/get`: headers and attachment lists, no bodies (prefer `useRow('Message', id)` in components). */
+    readonly get: ClientApi['message']['get'];
+  };
   /** Drafts (compare-and-set by `revision`, ARCH 7.4). */
   readonly draft: {
+    /** `Draft/get`: drafts by id (prefer `useRow('Draft', id)` in components). */
+    readonly get: ClientApi['draft']['get'];
     /** `Draft/set`: create (no `id`) or save with `baseRevision`; rejects with `stateMismatch` on a stale base. `fields.mode` and `replyToMessageId` say reply, reply all or forward; forward copies attachments through `DraftAttachment.source`. */
     readonly set: Command<'Draft/set'>;
     /** `Draft/destroy`: discard; refused while it is sending. */

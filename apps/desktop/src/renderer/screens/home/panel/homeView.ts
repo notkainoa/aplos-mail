@@ -7,11 +7,15 @@ import { themeTokensFrom } from '../../../ui/kit';
 import {
   buildLayout,
   factCount,
+  itemTop,
+  layoutTotal,
+  letterSpot,
   scrollToShow,
   visibleRange,
   type HomeItem,
   type HomeLayout,
   type HomeMetrics,
+  type LetterSpot,
 } from './homeLayout';
 import type { HomePanel, HomeView, HomeViewState } from './homePanel';
 import { focusIndex } from './homeStore';
@@ -29,6 +33,8 @@ interface Painted {
   /** The kit row inside a row's slot, and whether it last drew the cursor. */
   readonly row?: KitHandle<RowProps>;
   focused?: boolean;
+  /** Drawn as the focus letter rather than a row. */
+  readonly letter?: boolean;
   readonly destroy?: () => void;
 }
 
@@ -78,16 +84,19 @@ function rowProps(
   };
 }
 
-function briefBody(record: PanelRecord, count: number): HTMLElement[] {
-  const parts: HTMLElement[] = [el('p', 'hp-brief__short', record.short ?? record.headers.subject)];
-  if (count === 0) return parts;
+function factList(record: PanelRecord, count: number): HTMLElement {
   const facts = el('dl', 'hp-brief__facts');
   for (const fact of (record.facts ?? []).slice(0, count)) {
     const pair = el('div', 'hp-brief__fact');
     pair.append(el('dt', 'hp-brief__name', fact.name), el('dd', 'hp-brief__value', fact.value));
     facts.append(pair);
   }
-  parts.push(facts);
+  return facts;
+}
+
+function briefBody(record: PanelRecord, count: number): HTMLElement[] {
+  const parts: HTMLElement[] = [el('p', 'hp-brief__short', record.short ?? record.headers.subject)];
+  if (count > 0) parts.push(factList(record, count));
   return parts;
 }
 
@@ -118,6 +127,106 @@ function rowSlot(
   return { el: slot, sig: '', item, row, destroy: () => row.destroy() };
 }
 
+function letterMeta(record: PanelRecord): HTMLElement {
+  const meta = el('div', 'hp-letter__meta');
+  const sender = el('span', 'hp-letter__sender', senderName(record));
+  sender.dir = 'auto';
+  const date = el('time', 'hp-letter__date', rowDate(record.headers.date, Date.now()));
+  date.dateTime = new Date(record.headers.date).toISOString();
+  meta.append(sender, date);
+  if (record.headers.unread) meta.append(el('span', 'hp-row__unread', 'Unread'));
+  return meta;
+}
+
+/** The summary in Aplos's voice, cut at two lines; with no summary coming (no AI), the subject alone, in SF. */
+function letterText(record: PanelRecord): HTMLElement {
+  if (record.short) return el('p', 'hp-letter__summary', record.short);
+  return el('p', 'hp-letter__subject', record.headers.subject);
+}
+
+function letterError(
+  kit: PaperKit,
+  reason: string,
+  retry: () => void,
+): { node: HTMLElement; destroy: () => void } {
+  const node = el('div', 'hp-letter__error');
+  const button = kit.button({
+    label: 'Retry',
+    variant: 'quiet',
+    keyHint: { keys: ['Space'] },
+    onPress: retry,
+  });
+  node.append(el('span', 'hp-letter__reason', reason), button.element);
+  return { node, destroy: () => button.destroy() };
+}
+
+/** Later and Done as text buttons (← Later, Done →), their keys in the tooltip. */
+function letterActions(
+  kit: PaperKit,
+  id: string,
+  state: HomeViewState,
+  panel: HomePanel | null,
+): { node: HTMLElement; destroy: () => void } {
+  const node = el('div', 'hp-letter__actions');
+  const later = kit.button({
+    label: 'Later',
+    keyHint: { keys: state.hints.later },
+    onPress: () => panel?.act('mail.later', id),
+  });
+  const done = kit.button({
+    label: 'Done',
+    keyHint: { keys: state.hints.done },
+    onPress: () => panel?.act('mail.done', id),
+  });
+  node.append(later.element, done.element);
+  return {
+    node,
+    destroy: () => {
+      later.destroy();
+      done.destroy();
+    },
+  };
+}
+
+/** The focus letter (DESIGN.md §7.2): the cursor's row as a card of fixed height per density. */
+function letterSlot(
+  kit: PaperKit,
+  item: Extract<HomeItem, { kind: 'row' }>,
+  state: HomeViewState,
+  panel: HomePanel | null,
+): Painted {
+  const { record } = item.row;
+  const id = record.conversationId;
+  const slot = el('div', 'hp-row hp-letter-slot');
+  slot.dataset.treatment = record.treatment;
+  if (!record.short) slot.dataset.fit = 'content';
+  const facts = record.treatment === 'brief' ? factCount(item.row) : 0;
+  slot.style.setProperty('--hp-facts', String(facts));
+  const card = el('div', 'hp-letter');
+  card.id = `hp-${id}`;
+  card.setAttribute('role', 'option');
+  card.setAttribute('aria-selected', 'true');
+  card.append(letterMeta(record), letterText(record));
+  if (facts > 0) card.append(factList(record, facts));
+  const error = state.store.errors.get(id);
+  const failure = error === undefined ? null : letterError(kit, error, () => panel?.retry(id));
+  if (failure) {
+    card.dataset.state = 'refused';
+    card.append(failure.node);
+  }
+  const actions = letterActions(kit, id, state, panel);
+  card.append(actions.node);
+  card.addEventListener('click', event => {
+    if (!(event.target as Element).closest('button')) panel?.open(id);
+  });
+  slot.append(card);
+  const destroy = () => {
+    actions.destroy();
+    failure?.destroy();
+  };
+  return { el: slot, sig: '', item, letter: true, destroy };
+}
+
 function headerNode(item: Extract<HomeItem, { kind: 'header' }>): HTMLElement {
   const node = el('div', 'hp-header');
   node.setAttribute('role', 'presentation');
@@ -125,6 +234,11 @@ function headerNode(item: Extract<HomeItem, { kind: 'header' }>): HTMLElement {
     el('span', 'hp-header__label', item.label),
     el('span', 'hp-header__count', String(item.count)),
   );
+  if (item.waiting > 0) {
+    const waiting = el('span', 'hp-header__new', `${item.waiting} new`);
+    waiting.setAttribute('role', 'status');
+    node.append(waiting);
+  }
   return node;
 }
 
@@ -145,10 +259,12 @@ function readErrorSlot(
   return { el: node, sig: '', item, destroy: () => button.destroy() };
 }
 
-function signature(item: HomeItem, state: HomeViewState): string {
+function signature(item: HomeItem, state: HomeViewState, letter: boolean): string {
+  if (item.kind === 'header') return `header|${item.count}|${item.waiting}`;
   if (item.kind !== 'row') return item.kind;
   const id = item.row.record.conversationId;
-  return `${state.store.errors.get(id) ?? ''}`;
+  const hints = letter ? `|${state.hints.later.join(' ')}|${state.hints.done.join(' ')}` : '';
+  return `${letter ? 'letter' : 'row'}|${state.store.errors.get(id) ?? ''}${hints}`;
 }
 
 function kebab(name: string): string {
@@ -158,7 +274,16 @@ function kebab(name: string): string {
 /** Measures the CSS row heights once per density, so the CSS tokens stay the only source of sizes. */
 function measure(root: HTMLElement): HomeMetrics {
   const probe = el('div', 'hp-probe');
-  const names = ['row', 'header', 'briefShort', 'fact', 'briefEnd', 'notice'] as const;
+  const names = [
+    'row',
+    'header',
+    'briefShort',
+    'fact',
+    'briefEnd',
+    'notice',
+    'letter',
+    'letterFit',
+  ] as const;
   for (const name of names) probe.append(el('div', `hp-probe__${kebab(name)}`));
   root.append(probe);
   const sizes = names.map(
@@ -172,6 +297,8 @@ function measure(root: HTMLElement): HomeMetrics {
     fact: sizes[3],
     briefEnd: sizes[4],
     notice: sizes[5],
+    letter: sizes[6],
+    letterFit: sizes[7],
   };
 }
 
@@ -190,6 +317,8 @@ export function createHomeDom(root: HTMLElement, kit: PaperKit): HomeDom {
   const why = el('p', 'hp-why');
   why.setAttribute('aria-live', 'polite');
   root.append(scroller, status, why);
+  scroller.addEventListener('pointerenter', () => panel?.hover(true));
+  scroller.addEventListener('pointerleave', () => panel?.hover(false));
 
   const painted = new Map<string, Painted>();
   let panel: HomePanel | null = null;
@@ -210,20 +339,26 @@ export function createHomeDom(root: HTMLElement, kit: PaperKit): HomeDom {
     if (!layout || layoutVersion !== state.store.version) {
       layout = buildLayout(state.store, metrics);
       layoutVersion = state.store.version;
-      track.style.height = `${layout.total}px`;
     }
     return layout;
   }
 
-  function paintRows(state: HomeViewState, current: HomeLayout): void {
-    const [start, end] = visibleRange(current, scroller.scrollTop, scroller.clientHeight, OVERSCAN);
+  function paintRows(state: HomeViewState, current: HomeLayout, spot: LetterSpot | null): void {
+    track.style.height = `${layoutTotal(current, spot)}px`;
+    const [start, end] = visibleRange(
+      current,
+      scroller.scrollTop,
+      scroller.clientHeight,
+      OVERSCAN,
+      spot,
+    );
     const keep = new Set<string>();
     const focused = current.rowItems[focusIndex(state.store)] ?? -1;
     for (let i = start; i < end; i += 1) {
       const item = current.items[i];
       keep.add(item.key);
-      const node = place(item, state);
-      node.style.transform = `translateY(${current.offsets[i]}px)`;
+      const node = place(item, state, i === spot?.item);
+      node.style.transform = `translateY(${itemTop(current, i, spot)}px)`;
       if (item.kind === 'row') paintRow(painted.get(item.key)!, i === focused, state, current);
     }
     for (const [key, entry] of painted) {
@@ -245,6 +380,13 @@ export function createHomeDom(root: HTMLElement, kit: PaperKit): HomeDom {
     state: HomeViewState,
     current: HomeLayout,
   ): void {
+    if (entry.letter && entry.item.kind === 'row') {
+      entry.el.dataset.density = state.density;
+      const card = entry.el.firstElementChild!;
+      card.setAttribute('aria-setsize', String(current.rowItems.length));
+      card.setAttribute('aria-posinset', String(entry.item.rowIndex + 1));
+      return;
+    }
     const row = entry.row;
     if (!row || entry.item.kind !== 'row') return;
     if (entry.focused !== focused) row.update({ focused });
@@ -257,8 +399,8 @@ export function createHomeDom(root: HTMLElement, kit: PaperKit): HomeDom {
     row.element.setAttribute('aria-posinset', String(entry.item.rowIndex + 1));
   }
 
-  function place(item: HomeItem, state: HomeViewState): HTMLElement {
-    const sig = signature(item, state);
+  function place(item: HomeItem, state: HomeViewState, letter: boolean): HTMLElement {
+    const sig = signature(item, state, letter);
     const entry = painted.get(item.key);
     const same =
       entry &&
@@ -271,7 +413,9 @@ export function createHomeDom(root: HTMLElement, kit: PaperKit): HomeDom {
     }
     const next =
       item.kind === 'row'
-        ? rowSlot(kit, item, state, panel)
+        ? letter
+          ? letterSlot(kit, item, state, panel)
+          : rowSlot(kit, item, state, panel)
         : item.kind === 'header'
           ? { el: headerNode(item), sig, item }
           : readErrorSlot(kit, item, panel);
@@ -298,12 +442,21 @@ export function createHomeDom(root: HTMLElement, kit: PaperKit): HomeDom {
 
   function paint(state: HomeViewState): void {
     const current = layoutFor(state);
+    const spot = letterSpot(current, state.store, metrics!);
     if (state.reveal) {
       const item = current.rowItems[focusIndex(state.store)];
-      if (item !== undefined)
-        scroller.scrollTop = scrollToShow(current, item, scroller.scrollTop, scroller.clientHeight);
+      if (item !== undefined) {
+        track.style.height = `${layoutTotal(current, spot)}px`;
+        scroller.scrollTop = scrollToShow(
+          current,
+          item,
+          scroller.scrollTop,
+          scroller.clientHeight,
+          spot,
+        );
+      }
     }
-    paintRows(state, current);
+    paintRows(state, current, spot);
     paintStatus(state, current);
   }
 
