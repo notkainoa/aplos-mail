@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createCipher, loadDataKey, type Keychain } from '../../src/main/keyring';
-import { sse, stubFetch, testHost } from './rig';
+import { openVault, sse, stubFetch, testHost } from './rig';
 
 /**
  * Saved AI keys are sealed with the account keyring: a made-up data key behind a fake keychain, the same
@@ -49,7 +49,14 @@ test('a saved key is sealed with the keyring: no key characters on disk, and it 
     everyFile(dir).every(bytes => !bytes.includes(SAVED)),
     'no plaintext key on disk',
   );
-  assert.equal(readFileSync(vaultPath).subarray(0, 4).toString(), 'APK1', 'the keyring seal');
+  const { sealed } = JSON.parse(readFileSync(vaultPath, 'utf8')) as {
+    sealed: Record<string, string>;
+  };
+  assert.equal(
+    Buffer.from(sealed.groq!, 'base64').subarray(0, 4).toString(),
+    'APK1',
+    'the keyring seal',
+  );
 
   // The next launch unwraps the same data key and reads the key back.
   const again = createCipher(await loadDataKey(dir, fakeKeychain()));
@@ -73,7 +80,7 @@ test('a plaintext vault from before sealing is sealed on first read and the plai
     everyFile(dir).every(bytes => !bytes.includes(OLD)),
     'the plaintext is gone',
   );
-  assert.deepEqual(JSON.parse(seal.decrypt(readFileSync(vaultPath))), { openai: OLD });
+  assert.deepEqual(openVault(readFileSync(vaultPath), seal), { openai: OLD });
   assert.deepEqual(
     readdirSync(dir).sort(),
     ['ai-keys.json', 'engine-key.bin'],
@@ -103,10 +110,30 @@ test('a locked keychain: saving answers unavailable and writes nothing; a plaint
   assert.ok(!readFileSync(vaultPath).includes(OLD));
 });
 
-test('a vault sealed with another data key reads as no key', async t => {
+test('a key sealed with another data key reads as no key, and saving another key keeps it', async t => {
   const { dir, vaultPath } = profile(t);
   const seal = createCipher(await loadDataKey(dir, fakeKeychain()));
   await host(vaultPath, seal).setKey('groq', SAVED);
   const other = createCipher(Buffer.alloc(32, 7));
-  assert.equal(host(vaultPath, other).keySource('groq'), 'none');
+  const otherHost = host(vaultPath, other);
+  assert.equal(otherHost.keySource('groq'), 'none');
+  await otherHost.setKey('openai', OLD);
+  assert.equal(otherHost.keySource('openai'), 'keychain');
+  assert.equal(
+    host(vaultPath, seal).keySource('groq'),
+    'keychain',
+    'the unopened key is still there',
+  );
+});
+
+test("an older version's leftover temp file, which held keys in the clear, is removed", async t => {
+  const { dir, vaultPath } = profile(t);
+  writeFileSync(vaultPath, JSON.stringify({ openai: OLD }), { mode: 0o600 });
+  writeFileSync(`${vaultPath}.4242.tmp`, JSON.stringify({ openai: OLD, groq: SAVED }), {
+    mode: 0o600,
+  });
+  const seal = createCipher(await loadDataKey(dir, fakeKeychain()));
+  assert.equal(host(vaultPath, seal).keySource('openai'), 'keychain');
+  assert.deepEqual(readdirSync(dir).sort(), ['ai-keys.json', 'engine-key.bin']);
+  assert.ok(everyFile(dir).every(bytes => !bytes.includes(OLD) && !bytes.includes(SAVED)));
 });

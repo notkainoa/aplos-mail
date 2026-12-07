@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { headers, sse, stubFetch, testHost, testSeal } from './rig';
+import { headers, openVault, sse, stubFetch, testHost, testSeal } from './rig';
 
 /**
  * Key resolution against a temp vault file. Every host here is built with an explicit `env` object, so the
@@ -77,7 +77,7 @@ test('removeKey drops the vault entry; an env source still answers env', async (
     await envHost.setKey('groq', 'gsk_saved_4');
     // Env provides, so removing cannot change the effective source; the stale entry is still cleared.
     assert.equal(await envHost.removeKey('groq'), 'env');
-    const vault = JSON.parse(seal.decrypt(await readFile(vaultPath))) as Record<string, string>;
+    const vault = openVault(await readFile(vaultPath), seal);
     assert.equal('groq' in vault, false);
   } finally {
     await done();
@@ -92,7 +92,7 @@ test('the vault file never contains an environment key', async () => {
     await host.setKey('groq', 'gsk_saved_5');
     const raw = await readFile(vaultPath);
     assert.ok(!raw.includes('sk_env_secret_9'));
-    assert.deepEqual(JSON.parse(seal.decrypt(raw)), { groq: 'gsk_saved_5' });
+    assert.deepEqual(openVault(raw, seal), { groq: 'gsk_saved_5' });
   } finally {
     await done();
   }

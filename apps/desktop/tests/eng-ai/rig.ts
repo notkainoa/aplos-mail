@@ -54,3 +54,11 @@ export function testHost(
 
 /** The account keyring's cipher over a made-up data key, as main hands the utility process once the keychain opens. */
 export const testSeal = (): KeySeal => createCipher(randomBytes(32));
+
+/** A vault file's keys, each sealed entry opened with `seal` (tests only; the host never returns keys). */
+export const openVault = (raw: Buffer | string, seal: KeySeal): Record<string, string> => {
+  const { sealed } = JSON.parse(String(raw)) as { sealed: Record<string, string> };
+  return Object.fromEntries(
+    Object.entries(sealed).map(([id, value]) => [id, seal.decrypt(Buffer.from(value, 'base64'))]),
+  );
+};
