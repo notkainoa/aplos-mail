@@ -25,7 +25,10 @@ import {
   savedAtLabel,
   SKIPPED_ANCHOR,
   SKIPPED_LINE,
+  THEME_IN_USE,
+  themeInUse,
   UPDATED_LINE,
+  USING_PAPER,
 } from './model';
 import type { BlockEntry, BlockRef, BlockVersion, BrokenBlock } from './source';
 
@@ -39,6 +42,12 @@ export interface BlocksPageActions {
   readonly closeCompare: () => void;
   readonly keepMine: (ref: BlockRef) => void;
   readonly useNew: (ref: BlockRef) => void;
+}
+
+/** The Theme pick (`appearance.theme`, null for Paper) and the write that changes it. */
+export interface ThemePick {
+  readonly chosen: string | null;
+  readonly use: (name: string) => void;
 }
 
 /** A file can be in use (our original, as a fallback) and skipped (your broken copy) at once, so each has its own id. */
@@ -62,15 +71,27 @@ function Controls({
   block,
   label,
   actions,
+  onUse,
 }: {
   block: BlockEntry | BrokenBlock;
   label: string;
   actions: BlocksPageActions;
+  /** A theme not in use: "Use this theme". */
+  onUse?: () => void;
 }) {
   const labelledBy = rowDomId(block);
   const updated = 'origin' in block && block.origin === 'edited' && block.originalUpdated;
   return (
     <span id={controlsDomId(block)} className="settings-blocks-controls">
+      {onUse ? (
+        <Button
+          variant="text"
+          size="sm"
+          label="Use this theme"
+          labelledBy={labelledBy}
+          onPress={onUse}
+        />
+      ) : null}
       {updated ? (
         <Button
           variant="text"
@@ -119,20 +140,26 @@ function BlockRow({
   entry,
   failure,
   actions,
+  theme,
 }: {
   entry: BlockEntry;
   failure: BlockFailure | undefined;
   actions: BlocksPageActions;
+  /** Theme rows only: the theme in use and the pick. */
+  theme?: { readonly inUse: string; readonly pick: ThemePick };
 }) {
   const label = blockLabel(entry);
   const updated = entry.origin === 'edited' && entry.originalUpdated;
+  const inUse = theme?.inUse === entry.name;
+  const onUse = theme && !inUse ? () => theme.pick.use(entry.name) : undefined;
   return (
     <SettingRow
       id={rowDomId(entry)}
       label={label}
       tag={originTag(entry)}
+      meta={inUse ? THEME_IN_USE : undefined}
       description={entry.summary}
-      control={<Controls block={entry} label={label} actions={actions} />}
+      control={<Controls block={entry} label={label} actions={actions} onUse={onUse} />}
       below={
         failure ? (
           <Failure failure={failure} />
@@ -150,17 +177,20 @@ function BrokenRow({
   broken,
   failure,
   actions,
+  chosenTheme,
 }: {
   broken: BrokenBlock;
   failure: BlockFailure | undefined;
   actions: BlocksPageActions;
+  chosenTheme?: string | null;
 }) {
   const file = filePath(broken);
+  const picked = broken.kind === 'theme' && broken.name === chosenTheme;
   return (
     <SettingRow
       id={rowDomId(broken)}
       label={file}
-      meta={broken.fallback === 'ours' ? 'Using the default' : undefined}
+      meta={picked ? USING_PAPER : broken.fallback === 'ours' ? 'Using the default' : undefined}
       description={broken.reason}
       descriptionTone="attention"
       control={<Controls block={broken} label={file} actions={actions} />}
@@ -310,8 +340,19 @@ function CompareDialog({ view, actions }: { view: CompareView; actions: BlocksPa
   );
 }
 
-export function BlocksPage({ state, actions }: { state: BlocksState; actions: BlocksPageActions }) {
+export function BlocksPage({
+  state,
+  actions,
+  theme,
+}: {
+  state: BlocksState;
+  actions: BlocksPageActions;
+  /** Absent: theme rows offer no pick (no settings to write). */
+  theme?: ThemePick;
+}) {
   const { snapshot, readError, failures } = state;
+  const themes =
+    snapshot && theme ? { inUse: themeInUse(snapshot, theme.chosen), pick: theme } : undefined;
   return (
     <>
       {readError ? (
@@ -335,6 +376,7 @@ export function BlocksPage({ state, actions }: { state: BlocksState; actions: Bl
                 broken={broken}
                 failure={failures[refKey(broken)]}
                 actions={actions}
+                chosenTheme={theme?.chosen}
               />
             ))}
           </Group>
@@ -353,6 +395,7 @@ export function BlocksPage({ state, actions }: { state: BlocksState; actions: Bl
                       entry={entry}
                       failure={failures[refKey(entry)]}
                       actions={actions}
+                      theme={group.kind === 'theme' ? themes : undefined}
                     />
                   ))}
                 </Group>

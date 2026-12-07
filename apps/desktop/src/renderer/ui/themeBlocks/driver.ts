@@ -2,8 +2,8 @@
  * Theme blocks drive the Paper tokens live (RETHINK Part 3 item 26). The active theme block's colours for the
  * scheme now on screen go on the core's root as CSS custom properties, with every transition off for the switch
  * (DESIGN 4.8), and each panel gets the new theme through the host protocol (`wall.theme`), so the kit in every
- * frame re-themes without a reload. A theme the loader skipped (B4's contrast check failed) changes nothing: the
- * last good theme stays and the reason waits for Settings.
+ * frame re-themes without a reload. A theme the loader skipped (B4's contrast check failed) never comes as the
+ * active theme, so Paper runs, and its reason waits for Settings.
  */
 import {
   PAPER_COLOR_TOKENS,
@@ -42,7 +42,7 @@ export interface ThemeDriverOptions {
 }
 
 export interface ThemeDriver {
-  /** A new state from the port: applied if it carries no skip, otherwise the last good theme stays. */
+  /** A new state from the port: its theme (none is Paper) applied, and its skip kept for Settings. */
   offer(state: ThemeBlockState): void;
   /** Re-applies for the scheme now on the root (the Theme setting or the system flipped light and night). */
   refresh(): void;
@@ -50,7 +50,7 @@ export interface ThemeDriver {
   current(): PanelTheme;
   /** The theme block in use, or undefined for plain Paper. */
   active(): ThemeBlockView | undefined;
-  /** The skip Settings shows, if the last offer was refused. */
+  /** The skip Settings shows, if the last offer carried one. */
   skipped(): ThemeSkip | undefined;
   /** Every change of the panels' theme, to push through each `wall.theme`. */
   subscribe(listener: (theme: PanelTheme) => void): () => void;
@@ -117,9 +117,7 @@ export function createThemeDriver(options: ThemeDriverOptions): ThemeDriver {
 
   return {
     offer(state) {
-      const refused = state.skipped[0];
-      setSkip(refused);
-      if (refused) return;
+      setSkip(state.skipped[0]);
       good = state.theme;
       apply();
     },
