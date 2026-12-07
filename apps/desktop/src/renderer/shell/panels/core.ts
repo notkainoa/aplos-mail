@@ -10,6 +10,7 @@ import { useMemo } from 'react';
 import type { PanelAction, PanelRecord, RecordChange } from '@aplos/contract/panels/protocol';
 import { api, subscribeRecords, type DataApi, type Message, type ThreadAction } from '../../data';
 import { openThread } from '../index';
+import { releaseSend } from '../../screens/compose/runtime/sendHandoff';
 import { askOwner } from './confirm';
 import { isIrreversible, performIrreversible, type IrreversiblePorts } from './irreversible';
 import { replayCoreChord, chordOfEvent } from './keys';
@@ -134,6 +135,25 @@ function senderOf(message: Message): MessageText['from'] {
   if (message.from?.name) from.name = message.from.name.slice(0, 200);
   if (message.from?.address) from.address = message.from.address.slice(0, 320);
   return from;
+}
+
+type ThreadQuery = (args: {
+  spec: { kind: 'thread'; threadId: string };
+  anchor?: { position: number };
+  limit: number;
+}) => Promise<{
+  readonly ids: readonly string[];
+  readonly position: number;
+  readonly total: number;
+}>;
+
+/** A thread's newest `MAX_MESSAGES` message ids, oldest first (a thread view reads from its oldest). */
+export async function newestIds(query: ThreadQuery, threadId: string): Promise<readonly string[]> {
+  const spec = { kind: 'thread', threadId } as const;
+  const first = await query({ spec, limit: MAX_MESSAGES });
+  if (first.total <= first.position + first.ids.length) return first.ids;
+  const position = Math.max(0, first.total - MAX_MESSAGES);
+  return (await query({ spec, anchor: { position }, limit: MAX_MESSAGES })).ids;
 }
 
 /** The conversation's messages, oldest first, each with its plain text (its snippet when the body can't be read). */
@@ -272,14 +292,19 @@ export function dataPanelPorts(): AppPanelPorts {
       api.thread.act({ opId, ids: [conversationId], action } as ActArgs).receipt,
     subscribe: subscribeRecords,
     open: id => openThread(id),
-    messageIds: async threadId =>
-      (await api.view.query({ spec: { kind: 'thread', threadId }, limit: MAX_MESSAGES })).ids,
+    messageIds: threadId => newestIds(args => api.view.query(args), threadId),
     messages: async ids => (await api.message.get({ ids: [...ids] })).list,
     body: async messageId => (await api.messageBody.get({ messageId })).text,
     draft: async id => (await api.draft.get({ ids: [id] })).list[0],
     saveDraft: async (opId, fields) => (await api.draft.set({ opId, fields })).draft,
-    send: (opId, draftId, revision) =>
-      api.submission.set({ opId, action: { type: 'send', draftId, revision } }),
+    async send(opId, draftId, revision) {
+      const { submission } = await api.submission.set({
+        opId,
+        action: { type: 'send', draftId, revision },
+      });
+      // The shell's toast stack shows its Undo Send, as for a send whose composer closed.
+      releaseSend(submission.id, true, submission);
+    },
     ask: askOwner,
   };
 }

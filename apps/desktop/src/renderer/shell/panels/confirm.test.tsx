@@ -36,7 +36,7 @@ test('the card says which panel asks, what it acts on and who it goes to', () =>
   assert.equal(gone.question, 'Delete this conversation forever?');
   assert.equal(gone.destructive, true, 'Cancel is the default row');
   const many = ['a@x.example', 'b@x.example', 'c@x.example', 'd@x.example', 'e@x.example'];
-  assert.equal(recipients(many), 'a@x.example, b@x.example, c@x.example and 2 more');
+  assert.equal(recipients(many), many.join(', '), 'every recipient is named');
 });
 
 test('one card at a time: yes and no answer in order, and a closed panel answers no', async () => {

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { PanelRecord, RecordChange } from '@aplos/contract/panels/protocol';
 import type { Draft, DraftFields, Message, ThreadAction } from '../../data';
 import type { PanelAsk } from './confirm';
-import { createAppPanelCore, type AppPanelPorts, type HomePage } from './core';
+import { createAppPanelCore, newestIds, type AppPanelPorts, type HomePage } from './core';
 import { DECLINED, NO_DELETE_YET, NO_DRAFT } from './irreversible';
 
 function message(id: string): Message {
@@ -28,6 +28,8 @@ function draft(id: string): Draft {
     mode: 'new',
     subject: 'Launch plan',
     to: [{ address: 'sam@team.example' }],
+    cc: [{ address: 'kit@team.example' }],
+    bcc: [{ address: 'lee@team.example' }],
   } as Draft;
 }
 
@@ -204,6 +206,8 @@ test('full text is each message’s plain text, oldest first, with its snippet w
   ]);
 });
 
+const EVERYONE = ['sam@team.example', 'kit@team.example', 'lee@team.example'];
+
 test('a send asks you first and sends the draft’s revision only after your yes', async () => {
   const ports = fakePorts();
   ports.drafts.set('d1', draft('d1'));
@@ -217,8 +221,8 @@ test('a send asks you first and sends the draft’s revision only after your yes
   ports.answer = true;
   assert.deepEqual(await core.apply('op-1', { op: 'send', draftId: 'd1' }), { ok: true });
   assert.deepEqual(ports.asked, [
-    { op: 'send', panel: 'Test board', subject: 'Launch plan', to: ['sam@team.example'] },
-    { op: 'send', panel: 'Test board', subject: 'Launch plan', to: ['sam@team.example'] },
+    { op: 'send', panel: 'Test board', subject: 'Launch plan', to: EVERYONE },
+    { op: 'send', panel: 'Test board', subject: 'Launch plan', to: EVERYONE },
   ]);
   assert.equal(ports.sent.length, 1);
   assert.deepEqual(ports.sent[0]!.slice(1), ['d1', 4]);
@@ -248,6 +252,48 @@ test('a forward asks, then writes a forward of the newest message and sends it',
   assert.deepEqual(fields.to, to);
   assert.match(fields.html, /The bus leaves at nine\./);
   assert.deepEqual(ports.sent[0]!.slice(1), ['d-fwd', 1]);
+});
+
+test('a Retry that changes the recipients never replays the earlier forward’s draft or send', async () => {
+  const ports = fakePorts();
+  ports.threads.set('c1', ['m1']);
+  const core = createAppPanelCore(ports, 'Test board');
+  await core.apply('op-1', {
+    op: 'forward',
+    conversationId: 'c1',
+    to: [{ address: 'a@x.example' }],
+  });
+  await core.apply('op-1', {
+    op: 'forward',
+    conversationId: 'c1',
+    to: [{ address: 'b@x.example' }],
+  });
+  await core.apply('op-1', {
+    op: 'forward',
+    conversationId: 'c1',
+    to: [{ address: 'b@x.example' }],
+  });
+  const [first, second, again] = ports.saved.map(([opId]) => opId);
+  assert.notEqual(first, second, 'other recipients are another engine write');
+  assert.equal(
+    second,
+    again,
+    'the same approval keeps its id, so the engine never writes it twice',
+  );
+  assert.notEqual(ports.sent[0]![0], ports.sent[1]![0]);
+});
+
+test('full text reads a long thread’s newest messages, not its oldest page', async () => {
+  const all = Array.from({ length: 450 }, (_, i) => `m${i}`);
+  const calls: unknown[] = [];
+  const ids = await newestIds(async args => {
+    calls.push(args.anchor);
+    const position = args.anchor?.position ?? 0;
+    return { ids: all.slice(position, position + args.limit), position, total: all.length };
+  }, 't1');
+  assert.deepEqual(calls, [undefined, { position: 250 }]);
+  assert.equal(ids[0], 'm250');
+  assert.equal(ids.at(-1), 'm449');
 });
 
 test('delete forever asks; no says so, and yes deletes nothing because the engine can’t yet', async () => {

@@ -13,7 +13,7 @@ export interface PanelAsk {
   /** The panel's title. */
   readonly panel: string;
   readonly subject: string;
-  /** Addresses a send or forward goes to. */
+  /** Every address a send or forward goes to (To, Cc and Bcc). */
   readonly to: readonly string[];
 }
 
@@ -84,10 +84,9 @@ function quoted(subject: string, fallback: string): string {
   return trimmed === '' ? fallback : `“${trimmed}”`;
 }
 
-/** "a@x.example, b@x.example and 2 more". */
+/** Every recipient, never "and 2 more": you approve exactly who gets it. */
 export function recipients(to: readonly string[]): string {
-  const shown = to.slice(0, 3).join(', ');
-  return to.length > 3 ? `${shown} and ${to.length - 3} more` : shown;
+  return to.join(', ');
 }
 
 export function panelAskCopy(ask: PanelAsk): PanelAskCopy {

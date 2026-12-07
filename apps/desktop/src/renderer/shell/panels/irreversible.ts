@@ -1,9 +1,10 @@
 /**
  * A panel's send, forward or delete forever in the running app. The wall has already refused a panel whose grant
- * doesn't list the action; here the core asks you on its own card first and performs it only after your yes. A send
- * is `Submission/set` on the draft's current revision. A forward is a fresh forward draft of the conversation's
- * latest message (seeded the way compose seeds one), then sent. The engine has no delete forever yet, so after your
- * yes it says so and deletes nothing.
+ * doesn't list the action; here the core asks you on its own card first, naming every recipient, and performs it only
+ * after your yes. A send is `Submission/set` on the draft's current revision. A forward is a fresh forward draft of the
+ * conversation's latest message (seeded the way compose seeds one), then sent. The engine has no delete forever yet,
+ * so after your yes it says so and deletes nothing. Engine op ids carry a key of what you approved, so a Retry that
+ * changes the draft, message or recipients can never replay an earlier write.
  */
 import type { PanelAction, PanelRecord } from '@aplos/contract/panels/protocol';
 import type { Draft, DraftFields, Message } from '../../data';
@@ -47,6 +48,13 @@ async function latestMessage(ports: IrreversiblePorts, conversationId: string) {
   return message;
 }
 
+/** A short key of what the card showed, so different approvals never share an engine op id. */
+export async function approvalKey(...parts: readonly string[]): Promise<string> {
+  const bytes = new TextEncoder().encode(JSON.stringify(parts));
+  const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(digest.slice(0, 8), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 function forwardFields(message: Message, text: string, to: DraftFields['to']): DraftFields {
   return {
     accountId: message.accountId,
@@ -70,10 +78,11 @@ async function send(
 ): Promise<PanelAnswer> {
   const draft = await ports.draft(draftId);
   if (!draft) return { ok: false, reason: NO_DRAFT };
-  const to = draft.to.map(address => address.address);
+  const to = [...draft.to, ...draft.cc, ...draft.bcc].map(address => address.address);
   if (!(await ports.ask({ op: 'send', panel, subject: draft.subject, to })))
     return { ok: false, reason: DECLINED.send };
-  await ports.send(opId, draft.id, draft.revision);
+  const key = await approvalKey(draft.id, String(draft.revision));
+  await ports.send(`${opId}-send-${key}`, draft.id, draft.revision);
   return { ok: true };
 }
 
@@ -89,8 +98,12 @@ async function forward(
   if (!(await ports.ask({ op: 'forward', panel, subject: message.subject, to })))
     return { ok: false, reason: DECLINED.forward };
   const text = await ports.body(message.id).catch(() => message.snippet);
-  const draft = await ports.saveDraft(`${opId}-draft`, forwardFields(message, text, action.to));
-  await ports.send(`${opId}-send`, draft.id, draft.revision);
+  const key = await approvalKey(action.conversationId, message.id, ...to);
+  const draft = await ports.saveDraft(
+    `${opId}-draft-${key}`,
+    forwardFields(message, text, action.to),
+  );
+  await ports.send(`${opId}-send-${key}`, draft.id, draft.revision);
   return { ok: true };
 }
 
