@@ -113,6 +113,17 @@ function handOff(node: unknown): { open(): void; onClose(): void } {
   return (node as ReactElement<{ open(): void; onClose(): void }>).props;
 }
 
+test("Settings → Blocks reads the connected engine's blocks through the shell's host", async () => {
+  assert.equal(createSettingsHost().blocks, undefined, 'no data layer, no blocks');
+  await boot();
+  const blocks = createSettingsHost().blocks;
+  assert.ok(blocks, 'the host carries the engine-backed source');
+  assert.equal(blocks.peek?.(), undefined);
+  const snapshot = await blocks.read();
+  assert.deepEqual(snapshot, { blocks: [], broken: [] });
+  assert.equal(blocks.peek?.(), snapshot);
+});
+
 test('the reconnect row opens the shell reconnect sheet with its account and mode, then clears its own flag', () => {
   const { host, calls } = recorded();
   let closed = 0;

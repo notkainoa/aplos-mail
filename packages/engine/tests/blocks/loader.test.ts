@@ -23,7 +23,7 @@ interface Rig {
   /** `unwatched`: refreshes happen only when the test calls `refresh`. */
   open(
     how?: 'unwatched',
-    extra?: Pick<BlockLoaderOptions, 'commands'>,
+    extra?: Pick<BlockLoaderOptions, 'commands' | 'onChange'>,
   ): ReturnType<typeof openBlockLoader>;
 }
 
@@ -462,4 +462,24 @@ test('a keys file may name a command a panel declares once the loader is given i
   const panel = { id: 'tasks.add', label: 'Add a task', contexts: ['list'] } as const;
   const withPanel = await r.open('unwatched', { commands: [...CORE_COMMANDS, panel] });
   assert.deepEqual(names(withPanel), ['user:keys/tasks']);
+});
+
+test('a keys file loads once a panel adds the command it names, and is skipped again once it goes', async t => {
+  const r = await rig(t);
+  await put(r.user, 'keys/tasks.json', '{ "bindings": { "list": { "t": "tasks.add" } } }');
+  const commands = new Map(CORE_COMMANDS.map(entry => [entry.id, entry]));
+  const sets: string[][] = [];
+  const loader = await r.open('unwatched', {
+    commands,
+    onChange: (_lines, set) => sets.push(set.blocks.map(b => b.path)),
+  });
+  assert.deepEqual(names(loader), []);
+  commands.set('tasks.add', { id: 'tasks.add', label: 'Add a task', contexts: ['list'] });
+  assert.deepEqual(await loader.refresh(), []);
+  assert.deepEqual(names(loader), ['user:keys/tasks']);
+  commands.delete('tasks.add');
+  await loader.refresh();
+  assert.deepEqual(names(loader), []);
+  await loader.refresh();
+  assert.deepEqual(sets, [['keys/tasks.json'], []]);
 });

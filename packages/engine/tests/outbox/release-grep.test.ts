@@ -99,8 +99,8 @@ const secrets = [...KILL_POINTS, KILL_ENV];
  * (`if (false) killpoint(KP.X)`, `false ? killableSend(...)`), so there only their declarations must be gone.
  */
 // The last is the text of the `from>to:why` argument built at the `during-commit` call sites: computed outside the guard
-// it would survive in a release bundle.
-const CANARIES = ['killableSend', 'installKillHook', 'killpoint', '.join("+")'];
+// it would survive in a release bundle. It ends in `}>` because other code joins with "+" (the contract's chord forms).
+const CANARIES = ['killableSend', 'installKillHook', 'killpoint', '.join("+")}>'];
 const DECLARATIONS = [
   'function killableSend',
   'function installKillHook',

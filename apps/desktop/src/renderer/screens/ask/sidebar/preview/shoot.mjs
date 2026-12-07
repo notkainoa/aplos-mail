@@ -5,7 +5,7 @@
 // then:
 //   node src/renderer/screens/ask/sidebar/preview/shoot.mjs [outDir] [--base http://127.0.0.1:5286] [--only name,name]
 // Every state is captured in light and dark at 1440 × 900 and 1100 × 760 into outDir (default
-// /tmp/aplos-shots/ui-ask-sidebar). Checks per capture: page errors, more than one visible filled button (the Ask/Today tab's white chip is not one), banned words
+// /tmp/aplos-shots/ui-ask-sidebar). Checks per capture: page errors, more than one visible filled button (the Ask/Today tab's and the agent picker's white chips are not), banned words
 // (DESIGN 10), banned glyphs (sparkle, wand, star, brain, robot) and any key-shaped string. Exits 1 on findings.
 // Playwright comes from the research tools install (PLAYWRIGHT overrides; CHROME picks the browser), always headless.
 import fs from 'node:fs';
@@ -84,7 +84,7 @@ async function audit(page) {
       const filled = [...root.querySelectorAll('button')].filter(
         b =>
           visible(b) &&
-          !b.matches('.ui-ask-dock__tab') &&
+          !b.matches('.ui-ask-dock__tab, .sidebar-agent__agent') &&
           getComputedStyle(b).backgroundColor !== 'rgba(0, 0, 0, 0)' &&
           b.offsetHeight > 0,
       );

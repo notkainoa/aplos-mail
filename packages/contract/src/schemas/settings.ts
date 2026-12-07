@@ -145,6 +145,8 @@ export const AiSettings = z.object({
     line(60),
     z.object({ address: z.optional(HttpAddress), paid: z.optional(bool()) }),
   ),
+  /** What powers the sidebar agent: Aplos's agent on the Ask model, or your own Claude Code or Codex. Absent is `aplos`. */
+  agent: z.optional(choice(['aplos', 'claudeCode', 'codex'])),
   /** Background enrichment on or off; Ask and other interactive features are unaffected. */
   background: bool(),
   /** The daily background budget in tokens (ARCH 8.4, Decision 13: 150,000 by default). */

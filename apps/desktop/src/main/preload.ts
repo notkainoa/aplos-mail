@@ -4,6 +4,7 @@ import { exposeEngineBridge } from '../host/transports/port';
 import { createEventHub } from '../shared/event-hub';
 import { MAIL_KEY_CHANNEL, mailKeyEvent } from '../shared/mail-keys';
 import { PANEL_KEY_CHANNEL, panelKeyEvent } from '../shared/panel-keys';
+import { exposePanelInstalls } from '../shared/panel-install';
 
 const allowed = new Set<string>(nativeMethodNames);
 const hub = createEventHub();
@@ -30,6 +31,8 @@ const bridge: Bridge = {
     hub.subscribe(listener, options),
 };
 contextBridge.exposeInMainWorld('aplos', bridge);
+// Your code panels and their grants (shared/panel-install.ts): list, grant, revoke, and main's changes.
+exposePanelInstalls({ contextBridge, ipcRenderer });
 
 // ---- The real engine's direct port (the default engine, contract-4) ---------------------------------------------
 // Only when main passed `ENGINE_PORT_ARG` (the real path): the default path exposes nothing and listens on nothing new.

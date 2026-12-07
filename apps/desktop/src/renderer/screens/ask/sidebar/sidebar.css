@@ -4,6 +4,39 @@
   flex-direction: column;
 }
 
+.sidebar-agent__agents {
+  display: inline-flex;
+  align-self: flex-start;
+  margin: 0 0 var(--space-2);
+  padding: var(--space-half);
+  border-radius: var(--radius-md);
+  background: var(--sunken);
+}
+
+.sidebar-agent__agent {
+  height: var(--control-xs);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--dim);
+  font: var(--type-ui);
+  letter-spacing: var(--track-ui);
+  transition:
+    background-color var(--dur-hover) var(--ease-std),
+    color var(--dur-hover) var(--ease-std);
+}
+
+.sidebar-agent__agent[aria-checked='true'] {
+  background: var(--float);
+  box-shadow: var(--elev-puck);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.sidebar-agent__agent:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-gap);
+}
+
 .sidebar-agent__power {
   margin: 0 0 var(--space-4);
   font: var(--type-small);

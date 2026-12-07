@@ -1,6 +1,6 @@
 import * as z from 'zod/mini';
 import { ContractError, ErrorBodySchema, type ErrorBody } from './errors';
-import { Count, EpochMs, Id, line, openEnum, Problem, text } from './schemas/common';
+import { Address, Count, EpochMs, Id, line, openEnum, Problem, text } from './schemas/common';
 import { Operation, WindowBody } from './schemas/mail';
 import { ConnectMode, ConnectState } from './schemas/account';
 import { Draft } from './schemas/compose';
@@ -114,6 +114,7 @@ export const ChangeType = openEnum([
   'SenderRule',
   'Client',
   'Queue',
+  'Record',
 ]);
 
 /**
@@ -165,6 +166,20 @@ export const DesktopEvent = z.discriminatedUnion('type', [
 export type DesktopEvent = z.infer<typeof DesktopEvent>;
 
 /** Push frames on a connection's one stream (ARCH 9.2). Discriminated by `frame`. */
+/**
+ * What the sidebar agent can only ask for: `PanelAction`'s three irreversible ops (`panels/protocol.ts`), kept here so
+ * the wire does not pull the panel manifest (and its chord code) into every engine bundle.
+ */
+const AgentRequestAction = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('send'), draftId: Id }),
+  z.object({
+    op: z.literal('forward'),
+    conversationId: Id,
+    to: z.array(Address).check(z.minLength(1), z.maxLength(50)),
+  }),
+  z.object({ op: z.literal('deleteForever'), conversationId: Id }),
+]);
+
 export const Frame = z.discriminatedUnion('frame', [
   /** Coalesced over 50-250 ms: per type, the newest `seq` that touched it. */
   z.object({ frame: z.literal('state'), ...at, types: z.record(z.string(), Count) }),
@@ -179,8 +194,18 @@ export const Frame = z.discriminatedUnion('frame', [
     frame: z.literal('progress'),
     ...at,
     runId: Id,
-    source: openEnum(['ask', 'search', 'ai', 'transcribe', 'setup']),
-    kind: openEnum(['step', 'text', 'citation', 'proposal', 'done', 'error', 'usage']),
+    source: openEnum(['ask', 'search', 'ai', 'transcribe', 'setup', 'agent']),
+    kind: openEnum([
+      'step',
+      'text',
+      'citation',
+      'proposal',
+      'done',
+      'error',
+      'usage',
+      'wrote',
+      'request',
+    ]),
     step: z.optional(
       z.object({
         id: Id,
@@ -201,6 +226,22 @@ export const Frame = z.discriminatedUnion('frame', [
     at: z.optional(Count),
     /** With `kind: 'proposal'`. */
     proposal: z.optional(Proposal),
+    /** With `kind: 'wrote'` (the sidebar agent): the block it changed, its plain line and the id `Agent/undo` takes. */
+    wrote: z.optional(
+      z.object({
+        line: line(500),
+        /** Absent when the change cannot be undone. */
+        undoId: z.optional(Id),
+        kind: line(20),
+        name: line(100),
+        title: z.optional(line(100)),
+        change: openEnum(['create', 'update', 'delete']),
+      }),
+    ),
+    /** With `kind: 'request'` (the sidebar agent): a send, forward or delete forever it asks for; only your yes performs it. */
+    request: z.optional(
+      z.object({ action: AgentRequestAction, target: line(500), detail: line(500) }),
+    ),
     problem: z.optional(Problem),
   }),
   /** Windows are void (another `dbEpoch`, below the change-log floor, a restore): re-open them and re-read. */

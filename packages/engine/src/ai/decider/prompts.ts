@@ -18,7 +18,7 @@ If a job is given, keep it.
 "short": one sentence on the new text only. Copy numbers, dates, names and codes exactly. Say if you left out something that could matter.
 "facts": for each fact name asked for, its value copied exactly from the new text; leave a fact out if the text does not have it.
 "topics": only the listed topics this email is about, each with "sure".
-"kind": for machine mail, the kind in a few words (one shop's shipping notices); null for a person.
+"kind": for machine mail, the kind in a few words (one shop's shipping notices), or a listed kind exactly when one fits; null for a person.
 Answer with JSON only:
 {"results":[{"id":"1","job":"update","confidence":0.9,"sure":true,"kind":null,"why":"One sentence.","short":"One sentence.","facts":{"name":"value"},"topics":[{"topic":"...","sure":true}]}]}`;
 
@@ -75,7 +75,8 @@ function newTextLines(email: PromptEmail) {
   return [...lines, 'Earlier new emails, oldest first:', '<<<', email.earlier.slice(-room), '>>>'];
 }
 
-/** One request's user message: every email of the batch, numbered. */
-export function deciderPrompt(emails: readonly PromptEmail[]) {
-  return emails.map(emailBlock).join('\n\n');
+/** One request's user message: the kinds the reader's settings name, then every email of the batch, numbered. */
+export function deciderPrompt(emails: readonly PromptEmail[], kinds: readonly string[] = []) {
+  const body = emails.map(emailBlock).join('\n\n');
+  return kinds.length ? `Listed kinds: ${kinds.join('; ')}\n\n${body}` : body;
 }

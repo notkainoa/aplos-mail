@@ -3,7 +3,7 @@
 //   node scripts/audit/measure-budgets.mjs [--record] [--tighten] [--only <id,...>] [--time-unit-suite] [--ci [--ci-run-limit <n>]]
 // Measures the rows owned by plat-ci (bundle and package sizes, unit-suite time, CI wall-clock and billed
 // minutes) and compares each with its budgets.json limit. An artifact that is absent is reported as
-// "not measurable here" and never fails. --ci reads the ci.* rows from the revamp runs of the CI workflow
+// "not measurable here" and never fails. --ci reads the ci.* rows from the next runs of the CI workflow
 // created in the last 30 days with `gh` (30 s limit per call): wall-clock rows use the newest successful
 // run in which the named jobs ran (static-unit: the median over the newest 5 such runs);
 // ci.billed-minutes sums every job that ran in every run in the window,
@@ -176,7 +176,7 @@ function measureSuite(root, options) {
   return { measured: roundUp((Date.now() - started) / 1000, 1), unit: 's' };
 }
 
-// CI rows: --ci reads job timings of the latest successful revamp CI runs with `gh`. A skipped
+// CI rows: --ci reads job timings of the latest successful next CI runs with `gh`. A skipped
 // job has no wall-clock (its timestamps are meaningless), so only jobs that ran are measured.
 export const ciJobNames = {
   staticJob: 'Static (format, lint, types, audit)',
@@ -268,7 +268,7 @@ export function createdSince(now, days) {
 }
 
 /**
- * Every revamp CI run created in the last 30 days (any outcome: failed and cancelled runs bill too,
+ * Every next CI run created in the last 30 days (any outcome: failed and cancelled runs bill too,
  * newest first, at most `limit`, default ciRunLimit), as { runs: [{ conclusion, jobs }], problems, complete }.
  * `complete` is false when the list hit the cap or any gh step failed, so a caller must not treat the
  * runs as the whole month. Each failing step is named in `problems`.
@@ -276,7 +276,7 @@ export function createdSince(now, days) {
 export function fetchCiRuns(root, now = new Date(), limit = ciRunLimit) {
   const list = ghJson(
     'gh run list',
-    ['run', 'list', '--branch', 'revamp', '--workflow', 'CI']
+    ['run', 'list', '--branch', 'next', '--workflow', 'CI']
       .concat(['--created', createdSince(now, ciWindowDays), '--limit', String(limit)])
       .concat(['--json', 'databaseId,conclusion,status']),
     root,
@@ -390,15 +390,17 @@ const measureCiE2eBrowser = (root, options) =>
     'no completed browser E2E job in the last 30 days',
   );
 
+// The macOS runner varies by several minutes between runs, so this row is judged on the median too.
 const measureCiMacos = (root, options) =>
   measureCiWallClock(
     options,
     named([ciJobNames.macosJob]),
     'no completed macOS run in the last 30 days',
+    medianMinutes,
   );
 
 /**
- * Billed minutes of every revamp CI run created in the last 30 days, whatever its outcome (the row is
+ * Billed minutes of every next CI run created in the last 30 days, whatever its outcome (the row is
  * per month). A partial sum would be written as a tighten-only limit by --record, so when the list hit
  * the run cap or any gh step failed the row is skipped, naming the first problem.
  */

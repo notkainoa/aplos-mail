@@ -323,6 +323,24 @@ export const samples: Samples = {
   'Ai/removeKey': { args: () => ({ provider: 'openrouter' }) },
   'Ai/testKey': { args: () => ({ provider: 'groq' }) },
   'Ai/test': { args: () => ({ model: groq }), allow: ai },
+  'Record/get': { args: async c => ({ conversationId: await c.thread() }), allow: ['notFound'] },
+  'Record/home': { args: () => ({ limit: 50 }) },
+  'Record/correct': {
+    args: async c => ({
+      opId: opId(),
+      conversationId: await c.thread(),
+      section: 'needsYou',
+      treatment: 'full',
+    }),
+    allow: ['notFound'],
+  },
+  'Record/undo': {
+    args: async c => ({
+      opId: opId(),
+      undo: { conversationId: await c.thread(), historyId: null, newest: null },
+    }),
+    allow: ['notFound'],
+  },
   'Ask/run': {
     args: async c => ({
       question: 'What needs my reply today?',
@@ -353,6 +371,13 @@ export const samples: Samples = {
     allow: ['notFound', 'notConfigured'],
   },
   'Ask/suggestions': { args: () => ({}) },
+  'Agent/run': { args: () => ({ question: 'What needs me today?', power: 'aplos' }), allow: ai },
+  'Agent/stop': { args: () => ({ runId: 'agent-none' }) },
+  'Agent/write': {
+    args: () => ({ action: 'create', kind: 'section', name: 'soccer', block: { title: 'Soccer' } }),
+    allow: ai,
+  },
+  'Agent/undo': { args: () => ({ undoId: 'undo-none' }), allow: ai },
   'Conversation/get': {
     args: async c => ({ ids: [(await c.conversation()).conversationId] }),
     allow: ai,
