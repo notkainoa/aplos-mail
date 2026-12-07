@@ -1,10 +1,9 @@
 /**
- * The kinds review's state for the first-sync screen: loads the kinds once through the panel host, applies each key at
- * once and writes the choice as a settings block behind it. A refused write keeps the review where it is and shows
- * Try again; the review never blocks Esc.
+ * The kinds review's state for the first-sync screen: once your newest mail is in it loads the kinds (from Home's
+ * records in the app, a fake panel host in tests), applies each key at once and writes the choice as a settings block
+ * behind it. A refused write keeps the review where it is and shows Try again; the review never blocks Esc.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { PanelHost } from '../firstLook/firstLook.model';
 import {
   promosWrite,
   treatmentWrite,
@@ -13,15 +12,16 @@ import {
 } from './blocks';
 import {
   currentKind,
-  loadKinds,
   pickOf,
   reviewReduce,
   startReview,
+  type ReviewKind,
   type ReviewState,
 } from './kinds.model';
 
 export interface KindsPorts {
-  readonly host: PanelHost;
+  /** The kinds to review at `now`, or `null` when the core refused the read: then the review does not show. */
+  readonly load: (now: number) => Promise<ReviewKind[] | null>;
   readonly writer: SettingsBlockWriter;
 }
 
@@ -40,6 +40,8 @@ export function useKindsReview(
   ports: KindsPorts | undefined,
   now: number,
   onFinish: () => void,
+  /** Your newest mail is in: the kinds are read once, then. */
+  ready = true,
 ): KindsReviewApi {
   const [state, setDisplayed] = useState<ReviewState | null>(null);
   // Keys read the newest state, so two presses before a render land on two kinds.
@@ -52,16 +54,16 @@ export function useKindsReview(
   const finished = useRef(false);
 
   useEffect(() => {
-    if (!ports) return;
+    if (!ports || !ready) return;
     let live = true;
-    void loadKinds(ports.host, now).then(kinds => {
+    void ports.load(now).then(kinds => {
       if (live && kinds && !finished.current) setState(startReview(kinds));
     });
     return () => {
       live = false;
     };
     // The review loads once per screen; the clock moving must not reload it.
-  }, [ports]);
+  }, [ports, ready]);
 
   const save = (write: SettingsBlockWrite, then?: () => void) => {
     if (!ports) return;
