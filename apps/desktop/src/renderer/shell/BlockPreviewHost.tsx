@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { dataClient, undoStack } from '../data';
 import { BlockPreviewCard, createLiveBlockPreviewPort, type BlockPreview } from '../screens/check';
 import { Dialog } from '../ui/surfaces';
-import { closeSheet, pushToast, type SheetArgs } from './index';
+import { closeSheet, dismissToast, pushToast, type SheetArgs } from './index';
 
 type BlockPreviewArgs = SheetArgs['blockPreview'];
 
@@ -22,12 +22,25 @@ export function BlockPreviewHost({ args }: { readonly args: BlockPreviewArgs }) 
     if (!client) return null;
     return createLiveBlockPreviewPort(client, args, {
       onUndoable: ({ label, undo }) => {
-        undoStack.push({ label, undo });
+        const toastId = `block-preview-${args.ref.kind}-${args.ref.name}-${Date.now()}`;
+        let spent = false;
+        const run = () => {
+          if (spent) return;
+          spent = true;
+          dismissToast(toastId);
+          return undo();
+        };
+        const handle = undoStack.push({ label, undo: run });
         pushToast({
-          id: `block-preview-${args.ref.kind}-${args.ref.name}`,
+          id: toastId,
           kind: 'info',
           message: label,
           undoable: true,
+          actions: [{ id: 'undo', label: 'Undo' }],
+          onAction: () => {
+            handle.forget();
+            void run();
+          },
         });
       },
       onClose: closeSheet,

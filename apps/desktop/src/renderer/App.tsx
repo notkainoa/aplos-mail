@@ -31,6 +31,7 @@ import {
   navigate,
   openCompose,
   openThread,
+  dismissToast,
   pushToast,
   useAccountScope,
   useComposeRequest,
@@ -342,8 +343,26 @@ function CheckSlot({ client }: { readonly client: AppClient }) {
       client={client}
       onOpenConversation={id => openThread(id, { from: { label: 'Check my work' } })}
       onUndoable={({ label, undo }) => {
-        undoStack.push({ label, undo });
-        pushToast({ id: `check-${label}`, kind: 'info', message: label, undoable: true });
+        const toastId = `check-${Date.now()}-${label}`;
+        let spent = false;
+        const run = () => {
+          if (spent) return;
+          spent = true;
+          dismissToast(toastId);
+          return undo();
+        };
+        const handle = undoStack.push({ label, undo: run });
+        pushToast({
+          id: toastId,
+          kind: 'info',
+          message: label,
+          undoable: true,
+          actions: [{ id: 'undo', label: 'Undo' }],
+          onAction: () => {
+            handle.forget();
+            void run();
+          },
+        });
       }}
     />
   );
