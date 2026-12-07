@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import type { BlocksSnapshot, Frame } from '@aplos/contract';
+import { BlockPreviewResult, type BlocksSnapshot, type Frame } from '@aplos/contract';
 import { nodeBlockFiles } from '../../../../apps/desktop/src/host/blocks/files';
 import { BUNDLED_DEFAULT_PATHS, bundledDefaults } from '../../src/blocks/live/defaults';
 import { openBlocksService } from '../../src/blocks/live/service';
@@ -300,4 +300,21 @@ test('Blocks/save refuses a file that is not a block, with a plain reason, and w
   assert.equal(refused.ok, false);
   assert.match(refused.reason ?? '', /^Not saved: /);
   assert.equal(existsSync(join(root, 'treatments/shipping.json')), false);
+});
+
+test('Blocks/preview clamps long valid summaries to fit the BlockPreviewResult schema', async t => {
+  const root = await userFolder(t);
+  const { call } = await engineOver(t, root);
+  const senders = Array.from({ length: 120 }, (_, i) => `member-${i}@long-club-name.example`);
+  const text = JSON.stringify({ title: 'Big Club', match: { sender: senders } });
+  const raw = await call<unknown>('Blocks/preview', {
+    ref: { kind: 'section', name: 'BigClub' },
+    text,
+  });
+  const parsed = BlockPreviewResult.parse(raw);
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.ok(parsed.summary.length <= 2_000);
+    assert.ok(parsed.summary.endsWith('…'));
+  }
 });

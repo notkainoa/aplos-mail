@@ -104,20 +104,26 @@ function speedOf(kind: BlockRef['kind'], block: unknown): BlockPreviewSpeed {
   return 'immediate';
 }
 
+const MAX_REASON_CHARS = 2_000;
+
+function clampReason(value: string): string {
+  return value.length <= MAX_REASON_CHARS ? value : `${value.slice(0, MAX_REASON_CHARS - 1)}…`;
+}
+
 function previewOf(ref: BlockRef, text: string, commands?: CommandRegistry): BlockPreviewResult {
   try {
     blockPath(ref);
   } catch (error) {
-    return { ok: false, reason: plainReason(error) };
+    return { ok: false, reason: clampReason(plainReason(error)) };
   }
   const check = checkBlockContent(ref.kind, text, commands);
-  if (!check.ok) return { ok: false, reason: check.reason };
+  if (!check.ok) return { ok: false, reason: clampReason(check.reason) };
   const file = { kind: ref.kind, name: ref.name, block: check.block };
   const out = previewBlock(file as Parameters<typeof previewBlock>[0], { commands });
   return {
     ok: true,
-    summary: out.summary,
-    details: [...out.details],
+    summary: clampReason(out.summary),
+    details: out.details.map(clampReason),
     speed: speedOf(ref.kind, check.block),
   };
 }
