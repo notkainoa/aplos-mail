@@ -179,7 +179,7 @@ test('a Record change pushes what moved or went among the records the panel has 
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
-test('a change reads only what it names: a new conversation comes as added, an account re-reads its seen records', async () => {
+test('a change re-reads only the seen records it names, by conversation or by account', async () => {
   const ports = fakePorts();
   ports.pages = [
     { records: [rec('c1', 'Updates'), { ...rec('c2', 'Updates'), accountId: 'acct-2' }] },
@@ -195,16 +195,17 @@ test('a change reads only what it names: a new conversation comes as added, an a
     return get(id);
   };
   ports.records.set('c1', rec('c1', 'Updates', 'Changed at test.example'));
-  ports.records.set('c2', rec('c2', 'Updates'));
+  const c2 = { ...rec('c2', 'Receipts'), accountId: 'acct-2' };
+  ports.records.set('c2', c2);
   ports.records.set('c9', rec('c9', 'Updates'));
-  ports.fire({ conversationIds: ['c9'], accountIds: [] });
+  ports.fire({ conversationIds: ['c2', 'c9'], accountIds: [] });
   await tick();
-  assert.deepEqual(asked, ['c9']);
-  assert.deepEqual(heard.pop(), [{ change: 'added', record: rec('c9', 'Updates') }]);
+  assert.deepEqual(asked, ['c2'], 'c9 was never seen, so it waits for the next read');
+  assert.deepEqual(heard.pop(), [{ change: 'moved', record: c2, from: 'Updates' }]);
   asked.length = 0;
   ports.fire({ conversationIds: [], accountIds: ['acct-1'] });
   await tick();
-  assert.deepEqual(asked.sort(), ['c1', 'c9'], 'acct-2’s c2 is not read');
+  assert.deepEqual(asked, ['c1'], 'acct-2’s c2 is not read');
   assert.deepEqual(heard.pop(), [
     { change: 'moved', record: rec('c1', 'Updates', 'Changed at test.example') },
   ]);
@@ -220,7 +221,10 @@ test('the wall forwards a record change only inside the panel’s grant', async 
     irreversible: [],
   });
   const ports = fakePorts();
+  ports.pages = [{ records: [fakeRecord('c-in', 'Updates'), fakeRecord('c-out', 'Receipts')] }];
   const core = createAppPanelCore(ports);
+  await core.readSection('Updates', undefined, 50);
+  await core.readSection('Receipts', undefined, 50);
   const posted: CoreToPanel[] = [];
   const wall = createPanelWall({
     manifest,
@@ -229,19 +233,16 @@ test('the wall forwards a record change only inside the panel’s grant', async 
     post: message => posted.push(message),
   });
   await wall.receive({ v: 1, type: 'hello', panel: 'triage' });
-  ports.records.set('c-in', fakeRecord('c-in', 'Updates'));
-  ports.records.set('c-out', fakeRecord('c-out', 'Receipts'));
+  const inside = fakeRecord('c-in', 'Updates', { short: 'Changed at test.example' });
+  ports.records.set('c-in', inside);
+  ports.records.set('c-out', fakeRecord('c-out', 'Receipts', { short: 'Changed at test.example' }));
   ports.fire({ conversationIds: ['c-in', 'c-out'], accountIds: [] });
   await tick();
   ports.fire({ conversationIds: ['c-out'], accountIds: [] });
   await tick();
   const changed = posted.filter(m => m.type === 'changed');
   assert.deepEqual(changed, [
-    {
-      v: 1,
-      type: 'changed',
-      changes: [{ change: 'added', record: fakeRecord('c-in', 'Updates') }],
-    },
+    { v: 1, type: 'changed', changes: [{ change: 'moved', record: inside }] },
   ]);
   assert.ok(!JSON.stringify(posted).includes('c-out'), 'nothing about c-out reaches the panel');
 });

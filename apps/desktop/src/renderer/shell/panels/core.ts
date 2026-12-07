@@ -1,8 +1,8 @@
 /**
  * The core behind an installed panel's wall in the running app, over the data layer's `Record/*` reads and
  * `Thread/act`. A section reads Home's pages and keeps that section's records (there's no per-section read yet). A
- * records change re-reads the conversations it names and the seen records of the accounts it names, and pushes what
- * came, moved or went; the wall drops whatever falls outside the panel's grant. Full text, sending, forwarding and deleting forever aren't
+ * records change re-reads the seen records it names, by conversation or by account, and pushes what moved or went; a
+ * new record reaches the panel on its next read, and the wall drops whatever falls outside the panel's grant. Full text, sending, forwarding and deleting forever aren't
  * wired yet: the text is empty and those changes are refused with a plain reason.
  */
 import { useMemo } from 'react';
@@ -130,31 +130,23 @@ function engineOpIds() {
 
 async function changeOf(
   ports: AppPanelPorts,
-  conversationId: string,
-  before: PanelRecord | undefined,
+  before: PanelRecord,
 ): Promise<RecordChange | undefined> {
+  const { conversationId } = before;
   const after = await ports.get(conversationId).catch(() => undefined);
-  if (!after) return before && { change: 'removed', conversationId, section: before.section };
-  if (!before) return { change: 'added', record: after };
+  if (!after) return { change: 'removed', conversationId, section: before.section };
   if (JSON.stringify(after) === JSON.stringify(before)) return undefined;
   if (after.section === before.section) return { change: 'moved', record: after };
   return { change: 'moved', record: after, from: before.section };
 }
 
-/** The conversations a change asks about: the named ones (at most `MAX_SEEN` new to the panel) and every seen record
- * of a named account. */
-function idsOf(changed: RecordsChanged, seen: ReadonlyMap<string, PanelRecord>): string[] {
-  if (changed.all) return [...seen.keys()];
-  const ids = new Set<string>();
-  let unseen = 0;
-  for (const id of changed.conversationIds) {
-    if (!seen.has(id) && unseen++ >= MAX_SEEN) continue;
-    ids.add(id);
-  }
+/** The seen records a change names, by conversation or by account; the core never reads mail the panel hasn't seen,
+ * since it can't tell whether the grant covers it. */
+function namedSeen(changed: RecordsChanged, seen: ReadonlyMap<string, PanelRecord>): PanelRecord[] {
+  if (changed.all) return [...seen.values()];
+  const ids = new Set(changed.conversationIds);
   const accounts = new Set(changed.accountIds);
-  for (const record of seen.values())
-    if (accounts.has(record.accountId)) ids.add(record.conversationId);
-  return [...ids];
+  return [...seen.values()].filter(r => ids.has(r.conversationId) || accounts.has(r.accountId));
 }
 
 export function createAppPanelCore(ports: AppPanelPorts): PanelCore {
@@ -215,8 +207,8 @@ export function createAppPanelCore(ports: AppPanelPorts): PanelCore {
   }
 
   async function changes(changed: RecordsChanged): Promise<RecordChange[]> {
-    const ids = idsOf(changed, seen);
-    const found = await Promise.all(ids.map(id => changeOf(ports, id, seen.get(id))));
+    const named = namedSeen(changed, seen);
+    const found = await Promise.all(named.map(before => changeOf(ports, before)));
     const out = found.filter((change): change is RecordChange => change !== undefined);
     for (const change of out) {
       if (change.change === 'removed') seen.delete(change.conversationId);
