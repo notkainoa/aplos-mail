@@ -198,13 +198,22 @@ export function ComposePageView({
       <div className="aplos-compose" data-cards={cards}>
         <Composer
           {...shared}
+          editor={
+            replyingTo ? (
+              <div className="aplos-compose-body">
+                {shared.editor}
+                <TheirWords messageId={replyingTo} />
+              </div>
+            ) : (
+              shared.editor
+            )
+          }
           subject={state.fields.subject}
           onSubjectChange={subject =>
             session.dispatch({ type: 'edit', patch: { subject }, now: getNow() })
           }
           onFormat={anchor => controls.setMenuAnchor(anchor)}
         />
-        {replyingTo ? <TheirWords messageId={replyingTo} /> : null}
       </div>
       <ComposeMenu
         anchor={controls.menuAnchor}
