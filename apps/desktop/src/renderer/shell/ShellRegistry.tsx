@@ -58,6 +58,12 @@ export const DEFAULT_HANDLERS: CommandHandlerTable = {
       undoStack.undoLast();
     },
   },
+  // Check my work: opens the sorter review screen from the command palette.
+  'nav.check': {
+    run: () => {
+      setScreen({ label: 'Check my work' });
+    },
+  },
 };
 
 /** Wraps a registry in the shell's `register` API, with the default handlers already attached. */
