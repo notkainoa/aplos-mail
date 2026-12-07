@@ -133,6 +133,7 @@ export function core(fx: Fixture) {
     'Blocks/keepMine': () => ({ ok: false, reason: 'There is no default with that name.' }),
     'Blocks/reset': () => ({ ok: false, reason: 'There is no default with that name.' }),
     'Blocks/restore': () => ({ ok: false, reason: 'That earlier version is gone.' }),
+    'Blocks/save': () => ({ ok: false, reason: 'Aplos cannot change that file.' }),
     'Outbox/pending': () => {
       const subs = fx.store.all('Submission');
       const scheduled = subs.filter(s => s.state === 'queued' || s.state === 'scheduled');

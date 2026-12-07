@@ -425,3 +425,63 @@ test("an unmatched topic brief's facts do not drop the facts the old brief needs
     assert.equal(sectionOf(store, 't1')?.treatment, 'brief');
     assert.match(facts?.facts_json ?? '', /Saturday/);
   }));
+
+test('a redo that newer blocks took over writes nothing more', () =>
+  withStore(async store => {
+    seed(store, { recent: 1, edge: 13 });
+    const { deps, transport } = aiDeps(store);
+    const source = deps.slow!.source;
+    let live = true;
+    const superseded: SlowSource = {
+      current: () => live,
+      item(accountId, remoteThreadId) {
+        live = false;
+        return source.item(accountId, remoteThreadId);
+      },
+    };
+    const report = await blocksRedo({
+      ...deps,
+      slow: { ...deps.slow!, source: superseded },
+    }).onBlocksChanged(TOPIC_SECTION);
+    assert.equal(transport.calls.length, 1);
+    assert.deepEqual(report, { moved: 0, decided: 0, left: 1 });
+    assert.notEqual(sectionOf(store, 'recent')?.section, 'soccer');
+    assert.notEqual(sectionOf(store, 'edge')?.section, 'soccer');
+  }));
+
+test('a conversation needing its topic and its short version is asked once, and keeps its topic match', () =>
+  withStore(async store => {
+    seed(store, { t1: 1 });
+    const { deps, transport } = aiDeps(store);
+    const both = compile(
+      [loaded('soccer', { match: { topic: TOPIC } }, 'yours')],
+      [loaded('shopLine', { match: { sender: 'shop.example' }, shape: 'line' }, 'yours')],
+    );
+    const report = await blocksRedo(deps).onBlocksChanged(both);
+    assert.equal(transport.calls.length, 1);
+    assert.equal(report.decided, 1);
+    const row = sectionOf(store, 't1');
+    assert.equal(row?.section, 'soccer');
+    assert.equal(row?.treatment, 'line');
+    assert.ok(
+      JSON.parse(row?.topics_json ?? '[]').some((t: { topic: string }) => t.topic === TOPIC),
+    );
+  }));
+
+test("a sender line keeps its short version when a higher topic treatment's topic does not match", () =>
+  withStore(async store => {
+    seed(store, { t1: 1 });
+    const { deps, transport } = aiDeps(store, undefined, { topics: [] });
+    const both = compile(
+      [],
+      [
+        loaded('soccerFull', { match: { topic: TOPIC }, shape: 'full' }, 'yours'),
+        loaded('shopLine', { match: { sender: 'shop.example' }, shape: 'line' }, 'yours'),
+      ],
+    );
+    await blocksRedo(deps).onBlocksChanged(both);
+    assert.equal(transport.calls.length, 1);
+    assert.equal(sectionOf(store, 't1')?.treatment, 'line');
+    assert.equal(transport.calls.length, 1);
+    assert.equal(sectionOf(store, 't1')?.treatment, 'line');
+  }));

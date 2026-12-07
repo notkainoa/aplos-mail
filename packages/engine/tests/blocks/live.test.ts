@@ -66,6 +66,7 @@ test('Blocks/read lists our defaults, read-only, when your folder is empty', asy
   assert.equal(named(snapshot, 'needsYou')?.origin, 'ours');
   assert.ok(named(snapshot, 'needsYou')?.summary);
   assert.deepEqual(snapshot.broken, []);
+  assert.equal(snapshot.theme, undefined, 'Paper, ours, runs: no theme colours cross');
   await assert.rejects(bundledDefaults().write('sections/x.json', '{}'), /readOnly/);
 });
 
@@ -145,6 +146,41 @@ test('broken files show their reasons and what runs instead, and Home keeps the 
   assert.equal(named(snapshot, 'Soccer'), undefined);
 });
 
+const THEME = {
+  light: { '--accent': '#1f5f8b', '--selection': '#1f5f8b2e' },
+  night: { '--accent': '#7fb6dd' },
+};
+
+test("Blocks/read carries your theme block's colours", async t => {
+  const root = await userFolder(t);
+  await put(root, 'themes/harbor.json', JSON.stringify(THEME));
+  const { read } = await engineOver(t, root);
+  assert.deepEqual((await read()).theme, { name: 'harbor', ...THEME });
+});
+
+test('a theme that fails the contrast check is not the active theme; its reason is in broken', async t => {
+  const root = await userFolder(t);
+  await put(
+    root,
+    'themes/low-ink.json',
+    JSON.stringify({ light: { '--keycap-ink': '#7a7a7a' }, night: {} }),
+  );
+  const { read } = await engineOver(t, root);
+  const snapshot = await read();
+  assert.equal(snapshot.theme, undefined);
+  const broken = snapshot.broken.find(b => b.name === 'low-ink');
+  assert.equal(broken?.kind, 'theme');
+  assert.match(broken?.reason ?? '', /contrast/);
+});
+
+test('with several themes of your own the first by name is the active one', async t => {
+  const root = await userFolder(t);
+  await put(root, 'themes/zinc.json', JSON.stringify({ light: {}, night: {} }));
+  await put(root, 'themes/harbor.json', JSON.stringify(THEME));
+  const { read } = await engineOver(t, root);
+  assert.equal((await read()).theme?.name, 'harbor');
+});
+
 test('without a block folder Blocks/* answer unavailable', async t => {
   const rig = await testEngine();
   t.after(() => rig.cleanup());
@@ -218,4 +254,47 @@ test('Blocks/compare answers notFound when you have no copy', async t => {
     call('Blocks/compare', { ref: { kind: 'section', name: 'needsYou' } }),
     /no copy of yours/,
   );
+});
+
+test('Blocks/save writes your copy of ours or a new block, and its kept version undoes it', async t => {
+  const root = await userFolder(t);
+  const { call, read } = await engineOver(t, root);
+  await read();
+  const shipping = { kind: 'treatment', name: 'shipping' };
+  const line = '{ "match": { "kind": "shipping" }, "shape": "line" }\n';
+  const saved = await call<{ ok: boolean; kept?: string }>('Blocks/save', {
+    ref: shipping,
+    text: line,
+  });
+  assert.equal(saved.ok, true);
+  assert.equal(await readFile(join(root, 'treatments/shipping.json'), 'utf8'), line);
+  assert.equal(named(await read(), 'shipping')?.origin, 'edited');
+  const promos = { kind: 'section', name: 'promos' };
+  const section = '{ "title": "Promos", "match": { "kind": "promo" } }\n';
+  const added = await call<{ ok: boolean; kept?: string }>('Blocks/save', {
+    ref: promos,
+    text: section,
+  });
+  assert.equal(added.ok, true);
+  assert.equal(named(await read(), 'promos')?.origin, 'yours');
+  assert.ok(saved.kept, 'the save can be undone');
+  const undone = await call<{ ok: boolean }>('Blocks/restore', {
+    ref: shipping,
+    versionId: saved.kept,
+  });
+  assert.equal(undone.ok, true);
+  assert.equal(named(await read(), 'shipping')?.origin, 'ours');
+});
+
+test('Blocks/save refuses a file that is not a block, with a plain reason, and writes nothing', async t => {
+  const root = await userFolder(t);
+  const { call } = await engineOver(t, root);
+  const ref = { kind: 'treatment', name: 'shipping' };
+  const refused = await call<{ ok: boolean; reason?: string }>('Blocks/save', {
+    ref,
+    text: '{ "shape": 3 }',
+  });
+  assert.equal(refused.ok, false);
+  assert.match(refused.reason ?? '', /^Not saved: /);
+  assert.equal(existsSync(join(root, 'treatments/shipping.json')), false);
 });

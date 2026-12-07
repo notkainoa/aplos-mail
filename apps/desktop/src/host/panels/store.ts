@@ -44,9 +44,10 @@ export interface PanelStore {
   revoke(name: string): Promise<void>;
   /**
    * Undo for the last Revoke of `name`: puts back the grant and what the manifest asked for then, so a request you had
-   * not answered is still asked. Refused when nothing was revoked or the grant no longer fits the manifest.
+   * not answered is still asked. `grant` is the one that Undo took back; refused when it is not the last revoked, or no
+   * longer fits the manifest.
    */
-  restore(name: string): Promise<void>;
+  restore(name: string, grant: unknown): Promise<void>;
   /** Calls `changed` (debounced) when anything under your panels folder changes; returns a stop. */
   watch(changed: () => void): () => void;
 }
@@ -86,6 +87,8 @@ export function within(inner: PanelGrant, outer: PanelGrant): boolean {
   const depth = outer.depth === 'fullText' || inner.depth === 'record';
   return mail && depth && subset(inner.irreversible, outer.irreversible);
 }
+
+const sameGrant = (a: PanelGrant, b: PanelGrant) => within(a, b) && within(b, a);
 
 const askOf = (manifest: PanelManifest): PanelGrant => ({
   mail: manifest.mail,
@@ -169,11 +172,13 @@ export function openPanelStore(options: PanelStoreOptions): PanelStore {
         await writeGrants(user, kept);
         revoked.set(name, before);
       }),
-    restore: name =>
+    restore: (name, grant) =>
       serial(async () => {
         const before = revoked.get(name);
+        const undone = PanelGrant.safeParse(grant);
+        const same = !!before && undone.success && sameGrant(undone.data, before.grant);
         const manifest = (await readManifests(user)).get(name);
-        if (!before || !manifest || !within(before.grant, askOf(manifest)))
+        if (!before || !same || !manifest || !within(before.grant, askOf(manifest)))
           throw new Error('There is no grant to put back.');
         const kept = await readGrants(user);
         kept.set(name, before);

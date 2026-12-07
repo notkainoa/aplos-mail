@@ -1,6 +1,7 @@
 import type { CommitExtension } from '../store/port';
 import type { DeadlineSource } from '../ports';
 import type { EngineServices, LaneModule } from '../runtime/services';
+import type { BlocksChanged } from '../blocks/module';
 import { detachedTransport, type AiTransport } from './host';
 import { consentExtension } from './consent';
 import { aiWritesExtension } from './writes';
@@ -93,17 +94,34 @@ function jobsSource(services: EngineServices): DeadlineSource {
   };
 }
 
+/** The record's hook on a block change (RETHINK.md Part 3 item 33): the redo loads on the first change. */
+function blocksChangedHook(services: EngineServices): BlocksChanged {
+  return {
+    async onBlocksChanged(compiled) {
+      const { redoForBlocks } = await import('./impl/blocks-redo');
+      return redoForBlocks(services, compiled);
+    },
+  };
+}
+
 /** Builds the lane's services once the core services exist; runs once, in the root's fixed order. */
 export function createModule(services: EngineServices): LaneModule {
   const ai = createAiService();
   // A host-composed transport binds here; absent, the service stays on the detached stand-in.
   if (services.aiTransport) ai.useTransport(services.aiTransport);
   return {
-    services: { ai },
-    start() {
+    services: { ai, blocksChanged: blocksChangedHook(services) },
+    async start() {
       // Stranded 'running' rows from a crash are reclaimed lazily on the first fire (impl/runner), so this stays a
       // register: nothing commits on a store that never ran jobs.
       services.deadlines.register(jobsSource(services));
+      // New mail is placed by the blocks from its first commit; without them the plain facts' own places stand.
+      const { placeWithBlocks } = await import('./impl/blocks-place');
+      await placeWithBlocks(services).catch(() => undefined);
+    },
+    async stop() {
+      const { stopBlocks } = await import('./impl/blocks-place');
+      stopBlocks(services);
     },
   };
 }

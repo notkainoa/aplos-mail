@@ -156,7 +156,7 @@ const LABEL_SEP = '\u001f';
 
 /** The fixed fields the blocks match on (Part 3 item 12), from the email the record is decided from. */
 export function conversationFacts(
-  q: StoreReader,
+  q: Pick<StoreReader, 'get'>,
   threadId: number,
   decidedFrom: string,
 ): ConversationFacts {
