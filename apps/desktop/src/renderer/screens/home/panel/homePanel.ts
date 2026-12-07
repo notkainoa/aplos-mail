@@ -171,12 +171,14 @@ export function createHomePanel(
   }
 
   function onChanged(changes: readonly RecordChange[]): void {
+    let shown = false;
     for (const change of changes) {
       if (change.change === 'added' && doneIds.delete(change.record.conversationId)) {
         handled = Math.max(0, handled - 1);
       }
-      store.applyChange(data, change);
+      shown = store.applyChange(data, change) || shown;
     }
+    if (!shown) return;
     if (why && !store.findRecord(data, why.conversationId)) why = null;
     render(false);
   }

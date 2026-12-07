@@ -239,17 +239,25 @@ function insertByDate(list: PanelRecord[], record: PanelRecord): void {
   list.splice(index < 0 ? list.length : index, 0, record);
 }
 
-/** What the core says changed elsewhere (another window, a sync, an Undo). The cursor stays on its conversation. */
-export function applyChange(store: HomeStore, change: RecordChange): void {
+/**
+ * What the core says changed elsewhere (another window, a sync, an Undo). The cursor stays on its conversation.
+ * False when nothing on screen changed.
+ */
+export function applyChange(store: HomeStore, change: RecordChange): boolean {
   if (change.change === 'removed') {
-    store.taken.delete(change.conversationId);
+    const unseen = store.taken.delete(change.conversationId);
     const place = locate(store, change.conversationId);
-    if (!place) return;
+    if (!place) return false;
+    // Our own Done coming back: the row was already out of sight, so the rows and layout stand.
+    if (unseen) {
+      store.sections.get(place.section)!.splice(place.index, 1);
+      return false;
+    }
     if (store.focusId === change.conversationId) moveFocusOff(store);
     store.sections.get(place.section)!.splice(place.index, 1);
     store.selected.delete(change.conversationId);
     changed(store);
-    return;
+    return true;
   }
   store.taken.delete(change.record.conversationId);
   const place = locate(store, change.record.conversationId);
@@ -258,6 +266,7 @@ export function applyChange(store: HomeStore, change: RecordChange): void {
   else if (store.focusId === change.record.conversationId) store.focusId = null;
   changed(store);
   if (store.focusId === null) focusAt(store, 0);
+  return true;
 }
 
 function moveFocusOff(store: HomeStore): void {
