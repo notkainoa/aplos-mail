@@ -2,18 +2,22 @@
  * The core behind an installed panel's wall in the running app, over the data layer's `Record/*` reads and
  * `Thread/act`. A section reads Home's pages and keeps that section's records (there's no per-section read yet). A
  * `Record` state change carries no ids, so the core re-reads the records the panel has seen and pushes what moved or
- * went; a new record reaches the panel on its next read. Full text, sending, forwarding and deleting forever aren't
- * wired yet: the text is empty and those changes are refused with a plain reason.
+ * went; a new record reaches the panel on its next read. Full text is each message's `MessageBody/get` text, the
+ * engine's sanitised plain-text rendering (the wall sends it only to a full-text panel). Send, forward and delete
+ * forever ask you first (irreversible.ts).
  */
 import { useMemo } from 'react';
 import type { PanelAction, PanelRecord, RecordChange } from '@aplos/contract/panels/protocol';
-import { api, subscribeRecords, type DataApi, type ThreadAction } from '../../data';
+import { api, subscribeRecords, type DataApi, type Message, type ThreadAction } from '../../data';
 import { openThread } from '../index';
+import { releaseSend } from '../../screens/compose/runtime/sendHandoff';
+import { askOwner } from './confirm';
+import { isIrreversible, performIrreversible, type IrreversiblePorts } from './irreversible';
 import { replayCoreChord, chordOfEvent } from './keys';
 import { liveTheme } from './theme';
-import type { PanelAnswer, PanelCore } from './wall';
+import type { MessageText, PanelAnswer, PanelCore } from './wall';
 
-export const NOT_YET = "Panels can't send, forward or delete forever yet. Nothing changed.";
+export const NOT_YET = "Panels can't do that yet. Nothing changed.";
 export const FAILED = "That didn't go through. Nothing changed.";
 
 /** Home pages read for one section page before the core answers with what it found. */
@@ -24,6 +28,10 @@ const MAX_SEEN = 200;
 const HOME_LIMIT = 1_000;
 /** Cursors and operation ids remembered for one panel frame. */
 const MAX_KEPT = 1_000;
+/** A thread view's largest read; a panel gets the text of a conversation's newest messages up to this many. */
+const MAX_MESSAGES = 200;
+/** The contract's longest text for one message. */
+const MAX_TEXT = 1_000_000;
 
 const TREATMENTS = ['line', 'brief', 'full', 'hidden'] as const;
 type Treatment = (typeof TREATMENTS)[number];
@@ -34,7 +42,7 @@ export interface HomePage {
 }
 
 /** What the app core needs from the data layer; tests pass fakes. */
-export interface AppPanelPorts {
+export interface AppPanelPorts extends IrreversiblePorts {
   home(args: { readonly after?: string; readonly limit: number }): Promise<HomePage>;
   get(conversationId: string): Promise<PanelRecord>;
   correct(args: {
@@ -122,6 +130,48 @@ function engineOpIds() {
   };
 }
 
+function senderOf(message: Message): MessageText['from'] {
+  const from: { name?: string; address?: string } = {};
+  if (message.from?.name) from.name = message.from.name.slice(0, 200);
+  if (message.from?.address) from.address = message.from.address.slice(0, 320);
+  return from;
+}
+
+type ThreadQuery = (args: {
+  spec: { kind: 'thread'; threadId: string };
+  anchor?: { position: number };
+  limit: number;
+}) => Promise<{
+  readonly ids: readonly string[];
+  readonly position: number;
+  readonly total: number;
+}>;
+
+/** A thread's newest `MAX_MESSAGES` message ids, oldest first (a thread view reads from its oldest). */
+export async function newestIds(query: ThreadQuery, threadId: string): Promise<readonly string[]> {
+  const spec = { kind: 'thread', threadId } as const;
+  const first = await query({ spec, limit: MAX_MESSAGES });
+  if (first.total <= first.position + first.ids.length) return first.ids;
+  const position = Math.max(0, first.total - MAX_MESSAGES);
+  return (await query({ spec, anchor: { position }, limit: MAX_MESSAGES })).ids;
+}
+
+/** The conversation's messages, oldest first, each with its plain text (its snippet when the body can't be read). */
+async function textOf(ports: AppPanelPorts, conversationId: string): Promise<MessageText[]> {
+  const ids = await ports.messageIds(conversationId);
+  if (ids.length === 0) return [];
+  const byId = new Map((await ports.messages(ids)).map(message => [message.id, message]));
+  const messages = ids.flatMap(id => byId.get(id) ?? []);
+  return Promise.all(
+    messages.map(async message => ({
+      messageId: message.id,
+      from: senderOf(message),
+      date: message.date,
+      text: (await ports.body(message.id).catch(() => message.snippet)).slice(0, MAX_TEXT),
+    })),
+  );
+}
+
 async function changeOf(
   ports: AppPanelPorts,
   before: PanelRecord,
@@ -135,7 +185,8 @@ async function changeOf(
   return { change: 'moved', record: after, from: before.section };
 }
 
-export function createAppPanelCore(ports: AppPanelPorts): PanelCore {
+/** `title` names the panel on the core's card. */
+export function createAppPanelCore(ports: AppPanelPorts, title = 'This panel'): PanelCore {
   const { seen, remember } = seenRecords();
   const pages = pageTokens();
   const opIdOf = engineOpIds();
@@ -183,6 +234,8 @@ export function createAppPanelCore(ports: AppPanelPorts): PanelCore {
   async function apply(id: string, action: PanelAction): Promise<PanelAnswer> {
     try {
       if (action.op === 'correct') return await correct(id, action);
+      if (isIrreversible(action))
+        return await performIrreversible(ports, title, opIdOf(id), action);
       const thread = threadActionOf(action);
       if (!thread || !('conversationId' in action)) return { ok: false, reason: NOT_YET };
       await ports.act(opIdOf(id), action.conversationId, thread);
@@ -213,7 +266,7 @@ export function createAppPanelCore(ports: AppPanelPorts): PanelCore {
   return {
     readSection,
     record,
-    text: async () => [],
+    text: conversationId => textOf(ports, conversationId),
     apply,
     open: id => ports.open(id),
     key: chord => {
@@ -239,10 +292,24 @@ export function dataPanelPorts(): AppPanelPorts {
       api.thread.act({ opId, ids: [conversationId], action } as ActArgs).receipt,
     subscribe: subscribeRecords,
     open: id => openThread(id),
+    messageIds: threadId => newestIds(args => api.view.query(args), threadId),
+    messages: async ids => (await api.message.get({ ids: [...ids] })).list,
+    body: async messageId => (await api.messageBody.get({ messageId })).text,
+    draft: async id => (await api.draft.get({ ids: [id] })).list[0],
+    saveDraft: async (opId, fields) => (await api.draft.set({ opId, fields })).draft,
+    async send(opId, draftId, revision) {
+      const { submission } = await api.submission.set({
+        opId,
+        action: { type: 'send', draftId, revision },
+      });
+      // The shell's toast stack shows its Undo Send, as for a send whose composer closed.
+      releaseSend(submission.id, true, submission);
+    },
+    ask: askOwner,
   };
 }
 
 /** One core per frame: `frame` changes when the frame is replaced, and the new panel starts its ids again. */
-export function usePanelCore(frame: string): PanelCore {
-  return useMemo(() => createAppPanelCore(dataPanelPorts()), [frame]);
+export function usePanelCore(frame: string, title: string): PanelCore {
+  return useMemo(() => createAppPanelCore(dataPanelPorts(), title), [frame, title]);
 }
