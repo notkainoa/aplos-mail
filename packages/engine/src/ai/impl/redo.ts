@@ -5,7 +5,6 @@ import {
   type CompiledBlocks,
   type ConversationFacts,
   type RematchChange,
-  type SlowItem,
   type TreatmentChoice,
 } from '../../blocks/resolve';
 import { decideMany } from '../decider';
@@ -19,6 +18,7 @@ import type {
 } from '../decider';
 import type { StorePort } from '../../store/port';
 import type { DecidedBy, RecordWrite, Treatment } from '../record';
+import { fixedShape } from './place-fixed';
 import { readRecords, type StoredRecord } from './redo-read';
 
 /*
@@ -34,6 +34,8 @@ const WRITES_PER_COMMIT = 500;
 
 /** The decider's input for one conversation (its emails' text), read by the wiring. */
 export interface SlowSource {
+  /** False once newer blocks took over: this redo then asks and writes nothing more. Absent: always current. */
+  current?(): boolean;
   item(
     accountId: string,
     remoteThreadId: string,
@@ -83,18 +85,11 @@ export interface BlocksChanged {
   resume(): Promise<RedoReport>;
 }
 
-/** A line or brief needs its short version; without one the email is shown in full (Part 1 item 6). */
-function shapeOf(w: RecordWrite, change: RematchChange): Treatment {
-  const shape = change.treatment?.shape ?? 'full';
-  if ((shape === 'line' || shape === 'brief') && !w.short) return 'full';
-  return shape;
-}
-
 function moveOf(s: StoredRecord, change: RematchChange): RecordWrite {
   return {
     ...s.write,
     section: change.section?.name ?? s.write.section,
-    treatment: shapeOf(s.write, change),
+    treatment: fixedShape(s.write, change.treatment),
   };
 }
 
@@ -127,22 +122,28 @@ function topicSections(compiled: CompiledBlocks, topics: readonly string[]): Top
   return [...out.values()];
 }
 
+const shortens = (c: TreatmentChoice | null | undefined) =>
+  c?.shape === 'line' || c?.shape === 'brief';
+
 function queuedOf(
   compiled: CompiledBlocks,
   s: StoredRecord,
   topics: readonly string[],
   now: number,
+  shortFor?: TreatmentChoice | null,
 ) {
   // Ask for the shape the blocks give if the topics asked about match; if they don't, the record keeps what it held.
   const asked = topics.map(topic => ({ topic, sure: true }));
   const record = { ...s.conversation.record, topics: [...(s.write.topics ?? []), ...asked] };
   const options = { ai: true, now };
   const hoped = treatmentFor(compiled, { ...s.conversation, record }, options);
+  // The fixed fields' line or brief still needs its short version should the topics not match.
+  const ask = shortens(shortFor) && !shortens(hoped) ? (shortFor ?? null) : hoped;
   return {
     accountId: s.write.accountId,
     remoteThreadId: s.write.remoteThreadId,
     topics: topicSections(compiled, topics),
-    treatment: askedFor(hoped),
+    treatment: askedFor(ask),
     decidedBy: s.write.decidedBy,
     checked: s.write.topics,
     facts: s.conversation.facts,
@@ -164,6 +165,7 @@ function slowQueue(
   compiled: CompiledBlocks,
   byId: ReadonlyMap<string, StoredRecord>,
   wanted: readonly { id: string; topics: readonly string[] }[],
+  shortFor: ReadonlyMap<string, TreatmentChoice | null>,
   now: number,
 ) {
   const since = now - SLOW_DAYS * DAY_MS;
@@ -171,7 +173,7 @@ function slowQueue(
   for (const { id, topics } of wanted) {
     const s = byId.get(id);
     if (!s || s.write.decidedBy === 'you' || s.conversation.facts.date < since) continue;
-    queue.push(queuedOf(compiled, s, topics, now));
+    queue.push(queuedOf(compiled, s, topics, now, shortFor.get(id)));
   }
   return queue;
 }
@@ -183,17 +185,22 @@ function fastPass(deps: RedoDeps, compiled: CompiledBlocks, ai: boolean): Fast {
   const items = stored.map(s => ({ id: s.id, conversation: s.conversation }));
   const { changes, slow } = rematchFixed(compiled, items, { ai, now });
   const writes: RecordWrite[] = [];
-  const shortless: SlowItem[] = [];
+  const shortFor = new Map<string, TreatmentChoice | null>();
   for (const change of changes) {
     const s = byId.get(change.id);
     if (!s) continue;
     const next = moveOf(s, change);
     if (ai && next.treatment !== (change.treatment?.shape ?? 'full'))
-      shortless.push({ id: s.id, topics: [], facts: false });
+      shortFor.set(s.id, change.treatment);
     if (!unchanged(next, s.write)) writes.push(next);
   }
   commitAll(deps.store, writes);
-  const queue = ai ? slowQueue(compiled, byId, [...slow, ...shortless], now) : [];
+  // One ask per conversation: one already asked about its topics gets its short version from the same answer.
+  const asked = new Set(slow.map(item => item.id));
+  const shortless = [...shortFor.keys()]
+    .filter(id => !asked.has(id))
+    .map(id => ({ id, topics: [] }));
+  const queue = ai ? slowQueue(compiled, byId, [...slow, ...shortless], shortFor, now) : [];
   return { moved: writes.length, queue };
 }
 
@@ -261,6 +268,7 @@ async function drainOnce(
 ) {
   const items = batch.flatMap(q => itemOf(q, slow.source));
   const results = await decideMany(items, slow.config, slow.decider);
+  if (slow.source.current?.() === false) return 0;
   const writes: RecordWrite[] = [];
   results.forEach((w, i) => {
     // The plain facts already had their say in the fast speed; a failed or capped call writes nothing.
@@ -280,7 +288,12 @@ async function drain(deps: RedoDeps, state: State) {
   let decided = 0;
   if (!slow || !state.compiled) return decided;
   const { config, decider } = slow;
-  while (state.queue.length > 0 && capOpen(config.dailyCap, decider.usage, decider.now())) {
+  const current = () => slow.source.current?.() !== false;
+  while (
+    state.queue.length > 0 &&
+    current() &&
+    capOpen(config.dailyCap, decider.usage, decider.now())
+  ) {
     const batch = state.queue.splice(0, Math.max(1, config.batchSize));
     decided += await drainOnce(deps, slow, state.compiled, batch);
   }
