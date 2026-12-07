@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import {
-  promosWrite,
+  promosWrites,
   treatmentWrite,
   type SettingsBlockWrite,
   type SettingsBlockWriter,
@@ -18,11 +18,19 @@ import {
   type ReviewKind,
   type ReviewState,
 } from './kinds.model';
+import { loadSettled } from './records';
 
 export interface KindsPorts {
   /** The kinds to review at `now`, or `null` when the core refused the read: then the review does not show. */
   readonly load: (now: number) => Promise<ReviewKind[] | null>;
   readonly writer: SettingsBlockWriter;
+  /** Home's sections in order, as the last load read them: Show promos places Promos in it. */
+  readonly order?: () => readonly string[];
+}
+
+interface FailedSave {
+  readonly writes: readonly SettingsBlockWrite[];
+  readonly finishAfter: boolean;
 }
 
 export interface KindsReviewApi {
@@ -50,13 +58,13 @@ export function useKindsReview(
     current.current = next;
     setDisplayed(next);
   };
-  const [failed, setFailed] = useState<SettingsBlockWrite | null>(null);
+  const [failed, setFailed] = useState<FailedSave | null>(null);
   const finished = useRef(false);
 
   useEffect(() => {
     if (!ports || !ready) return;
     let live = true;
-    void ports.load(now).then(kinds => {
+    void loadSettled(ports.load, now).then(kinds => {
       if (live && kinds && !finished.current) setState(startReview(kinds));
     });
     return () => {
@@ -65,19 +73,26 @@ export function useKindsReview(
     // The review loads once per screen; the clock moving must not reload it.
   }, [ports, ready]);
 
-  const save = (write: SettingsBlockWrite, then?: () => void) => {
-    if (!ports) return;
-    setFailed(null);
-    void ports.writer
-      .write(write)
-      .catch(() => ({ ok: false as const, reason: 'write failed' }))
-      .then(result => (result.ok ? then?.() : setFailed(write)));
-  };
-
   const finish = () => {
     finished.current = true;
     setState(null);
     onFinish();
+  };
+
+  /** Saves the files in order; the first refusal holds the review with what is left, for Try again. */
+  const save = async (writes: readonly SettingsBlockWrite[], finishAfter = false) => {
+    if (!ports) return;
+    setFailed(null);
+    for (const [at, write] of writes.entries()) {
+      const result = await ports.writer
+        .write(write)
+        .catch(() => ({ ok: false as const, reason: 'write failed' }));
+      if (!result.ok) {
+        setFailed({ writes: writes.slice(at), finishAfter });
+        return;
+      }
+    }
+    if (finishAfter) finish();
   };
 
   return {
@@ -88,7 +103,7 @@ export function useKindsReview(
       const kind = now ? currentKind(now) : null;
       if (!now || !kind) return;
       setState(reviewReduce(now, { type: 'keep' }));
-      save(treatmentWrite(kind.match, pickOf(now, kind), kind.facts));
+      void save([treatmentWrite(kind.match, pickOf(now, kind), kind.facts)]);
     },
     change() {
       if (current.current) setState(reviewReduce(current.current, { type: 'change' }));
@@ -97,12 +112,11 @@ export function useKindsReview(
       if (current.current) setState(reviewReduce(current.current, { type: 'more' }));
     },
     promos(show) {
-      save(promosWrite(show), finish);
+      void save(promosWrites(show, ports?.order?.() ?? []), true);
     },
     retry() {
       if (!failed) return;
-      const promosAnswer = failed.name === 'promos';
-      save(failed, promosAnswer ? finish : undefined);
+      void save(failed.writes, failed.finishAfter);
     },
   };
 }

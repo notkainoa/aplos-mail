@@ -4,11 +4,14 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { PanelRecord } from '@aplos/contract/panels/protocol';
-import { promosWrite } from '../../src/renderer/onboarding/kinds/blocks';
+import { promosWrites } from '../../src/renderer/onboarding/kinds/blocks';
 import { fakeKindRecords } from '../../src/renderer/onboarding/kinds/fakeKinds';
-import { buildKinds } from '../../src/renderer/onboarding/kinds/kinds.model';
+import { buildKinds, KINDS_PER_ROUND } from '../../src/renderer/onboarding/kinds/kinds.model';
 import {
   homeKinds,
+  LOAD_RETRY_MS,
+  LOAD_TRIES,
+  loadSettled,
   readHomeRecords,
   recordKindsPorts,
   type ReadHome,
@@ -24,6 +27,7 @@ function pagedHome(records: readonly PanelRecord[], size: number) {
     const from = page.after === undefined ? 0 : Number(page.after);
     const to = from + size;
     return {
+      order: ['needsYou', 'updates', 'everythingElse'],
       records: records.slice(from, to),
       ...(to < records.length ? { next: String(to) } : {}),
     };
@@ -35,7 +39,7 @@ describe('kinds from Home records', () => {
   test('reads every page, passing next back as after', async () => {
     const records = fakeKindRecords(NOW);
     const home = pagedHome(records, 10);
-    assert.deepEqual(await readHomeRecords(home.read), records);
+    assert.deepEqual((await readHomeRecords(home.read)).records, records);
     assert.equal(home.calls[0]!.after, undefined);
     assert.equal(home.calls[1]!.after, '10');
     assert.equal(home.calls.length, Math.ceil(records.length / 10));
@@ -79,9 +83,47 @@ describe('kinds from Home records', () => {
         throw new Error('engine gone');
       },
     });
-    assert.deepEqual(await ports.writer.write(promosWrite(false)), {
+    assert.deepEqual(await ports.writer.write(promosWrites(false, [])[0]!), {
       ok: false,
       reason: 'write failed',
     });
+  });
+
+  test("the ports keep Home's order from the last read, for Show promos", async () => {
+    const ports = recordKindsPorts({
+      readHome: pagedHome(fakeKindRecords(NOW), 100).read,
+      save: async () => ({ ok: true }),
+    });
+    assert.deepEqual(ports.order?.(), []);
+    await ports.load(NOW);
+    assert.deepEqual(ports.order?.(), ['needsYou', 'updates', 'everythingElse']);
+  });
+
+  test('a read with fewer than a round of kinds is tried again, a bounded number of times', async () => {
+    const kinds = buildKinds(fakeKindRecords(NOW), NOW);
+    assert.ok(kinds.length >= KINDS_PER_ROUND);
+    const waits: number[] = [];
+    const wait = async (ms: number) => {
+      waits.push(ms);
+    };
+    const answers = [[], kinds.slice(0, 2), kinds];
+    let reads = 0;
+    const filling = async () => answers[Math.min(reads++, answers.length - 1)]!;
+    assert.deepEqual(await loadSettled(filling, NOW, wait), kinds);
+    assert.deepEqual(waits, [LOAD_RETRY_MS, LOAD_RETRY_MS]);
+    reads = 0;
+    const few = async () => {
+      reads += 1;
+      return kinds.slice(0, 1);
+    };
+    assert.deepEqual(await loadSettled(few, NOW, wait), kinds.slice(0, 1));
+    assert.equal(reads, LOAD_TRIES);
+    reads = 0;
+    const refused = async () => {
+      reads += 1;
+      return null;
+    };
+    assert.equal(await loadSettled(refused, NOW, wait), null);
+    assert.equal(reads, 1, 'a refused read stops at once');
   });
 });
