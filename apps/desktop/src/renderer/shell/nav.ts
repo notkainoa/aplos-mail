@@ -89,7 +89,13 @@ export const FOOTER_PLACES: readonly Place[] = ['settings', 'help'].map(
 );
 
 /** Every place, group by group, for the minimised menu. */
-export const ALL_PLACES: readonly Place[] = [...TOP_PLACES, ...MAIL_PLACES, ...FOOTER_PLACES];
+/** Every place with a nav command: the sidebar's, plus Calendar, which left the sidebar but keeps View → Calendar. */
+export const ALL_PLACES: readonly Place[] = [
+  ...TOP_PLACES,
+  ...MAIL_PLACES,
+  ...FOOTER_PLACES,
+  PLACES.calendar,
+];
 
 /** The Settings route a place opens instead of a plain screen, when it has one (Help → "Help & about"). */
 export function placeRoute(id: PlaceId): SettingRoute | null {

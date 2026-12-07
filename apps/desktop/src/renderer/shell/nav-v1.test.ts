@@ -44,6 +44,12 @@ test('every sidebar place opens its own screen; Search opens the search screen',
   );
 });
 
+test('Calendar left the sidebar but View → Calendar still has its nav command', () => {
+  const calendar = ALL_PLACES.find(p => p.id === 'calendar');
+  assert.equal(calendar?.commandId, 'nav.calendar');
+  assert.equal(placeScreen('calendar'), 'calendar');
+});
+
 test('the sidebar draws the new places and the Needs you count on Home', () => {
   const html = renderToStaticMarkup(
     createElement(Sidebar, {
