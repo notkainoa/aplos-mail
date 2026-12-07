@@ -449,6 +449,7 @@ export function createHooks(layer: DataLayer): DataRuntime {
     useSettings: () => useSingleton('settings', readSettings),
     useConsent: () => useSingleton('consent', readConsent),
     blocks: createBlocksSource(layer.client),
+    client: layer.client,
     kinds: createKindsCalls(layer.client),
     useFrames: useFrames as DataRuntime['useFrames'],
     useNow,

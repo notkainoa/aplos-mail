@@ -18,6 +18,8 @@ export interface FakeRecordApi extends RecordCalls {
   /** Each conversation `get` was asked for, in order. */
   readonly gets: string[];
   refuseFixes: boolean;
+  /** `Record/home` fails while set, as when the engine is away. */
+  failHome: boolean;
   write(record: PanelRecord): void;
   remove(conversationId: string): void;
   /** Tell every listener this account's records changed, naming no conversation (a backfill page). */
@@ -71,8 +73,10 @@ export function createFakeRecordApi(
     fixes: [],
     gets: [],
     refuseFixes: false,
+    failHome: false,
     async home({ after, limit }): Promise<HomeFeedPage> {
       api.pages.push({ ...(after === undefined ? {} : { after }), limit });
+      if (api.failHome) throw new Error('engine away');
       const order = feedOrder(api.order, records.values());
       const list = feedList(order, records.values());
       const start = after === undefined ? 0 : Number(after);

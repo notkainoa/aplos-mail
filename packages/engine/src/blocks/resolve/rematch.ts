@@ -42,11 +42,21 @@ function moved(c: Conversation, section: SectionChoice | null, treatment: Treatm
   return c.record.treatment != null && shape !== c.record.treatment;
 }
 
+/** Every compiled block that carries a `match`, in the order redo checks them. */
+export function matchableBlocks(compiled: CompiledBlocks) {
+  return [...compiled.sections, ...compiled.treatments, ...compiled.rules];
+}
+
+/** Whether any compiled block carries a `topic` match (which waits for the slow AI pass). */
+export function hasTopicMatch(compiled: CompiledBlocks): boolean {
+  return matchableBlocks(compiled).some(block => block.match.topic !== undefined);
+}
+
 /** Topics of blocks whose fixed fields hold, which the record has no match for, sure or unsure. */
 function uncheckedTopics(compiled: CompiledBlocks, c: Conversation, now: number) {
   const checked = new Set((c.record.topics ?? []).map(t => fold(t.topic)));
   const out = new Set<string>();
-  for (const block of [...compiled.sections, ...compiled.treatments, ...compiled.rules]) {
+  for (const block of matchableBlocks(compiled)) {
     const topic = block.match.topic;
     if (topic !== undefined && !checked.has(topic) && block.match.fixed(c, now)) out.add(topic);
   }

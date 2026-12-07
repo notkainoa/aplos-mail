@@ -232,11 +232,19 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
       for (const listener of orderListeners) listener(next);
   }
 
-  const snapshot = () =>
-    (current ??= readFeed(calls).then(read => {
-      noteOrder(read.order);
-      return read;
-    }));
+  /** A failed read is forgotten, so the next section read or `Record` change asks again. */
+  function snapshot(): Promise<Snapshot> {
+    if (current) return current;
+    const read = readFeed(calls).then(done => {
+      noteOrder(done.order);
+      return done;
+    });
+    current = read;
+    read.catch(() => {
+      if (current === read) current = null;
+    });
+    return read;
+  }
 
   async function reread(): Promise<RecordChange[]> {
     const before = await snapshot();

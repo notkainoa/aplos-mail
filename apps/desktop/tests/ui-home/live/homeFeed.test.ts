@@ -172,3 +172,20 @@ test('a change naming an account reads the whole feed again', async () => {
     [['moved', 'c0']],
   );
 });
+
+test('a failed read is not kept: the next section read, or a Record change, reads again', async () => {
+  const { api, feed, seen } = start();
+  api.failHome = true;
+  await assert.rejects(feed.readSection('needsYou', undefined, 50), /engine away/);
+  api.failHome = false;
+  assert.ok((await feed.readSection('needsYou', undefined, 50)).records.length > 0);
+
+  const other = start();
+  other.api.failHome = true;
+  await assert.rejects(other.feed.order(), /engine away/);
+  other.api.failHome = false;
+  other.api.remove('c0');
+  await settle();
+  assert.equal((await other.feed.order()).length, 4, 'the change read the feed again');
+  assert.equal(seen.length, 0);
+});
