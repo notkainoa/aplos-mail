@@ -143,6 +143,8 @@ function toKind(id: string, records: readonly PanelRecord[]): ReviewKind {
 function isReviewable(record: PanelRecord, since: number): boolean {
   if (record.decidedBy === 'you') return false;
   if (record.kind === PROMO_KIND) return false;
+  // Everything else is not a kind: promos and the rest sit there until you answer.
+  if (!record.kind && record.job === 'other') return false;
   return record.headers.date >= since;
 }
 
@@ -239,6 +241,11 @@ export async function loadKinds(host: PanelHost, now: number): Promise<ReviewKin
   } catch {
     return null;
   }
+}
+
+/** The review's reads from a panel host: the fake one in tests and preview states. */
+export function panelKinds(host: PanelHost): (now: number) => Promise<ReviewKind[] | null> {
+  return now => loadKinds(host, now);
 }
 
 /** Focus (F12): the filled button, again for each kind and for the promos question. */
