@@ -57,7 +57,15 @@ const refused = async (): Promise<never> => {
   throw new Error(NO_BLOCKS);
 };
 const refusedBlocks: BlockToolDeps = {
-  loader: { save: refused, remove: refused, undo: refused, original: async () => undefined },
+  loader: {
+    save: refused,
+    remove: refused,
+    undo: refused,
+    original: async () => undefined,
+    current: () => ({ blocks: [], skipped: [] }),
+    refresh: async () => [],
+    history: async () => [],
+  },
   user: { read: async () => undefined },
 };
 
