@@ -52,7 +52,9 @@ export type AckState = 'posted' | 'dropped';
 export type NotificationWrite =
   | { kind: 'notification'; op: 'claim'; token: string; max: number; now: number; leaseMs: number }
   | { kind: 'notification'; op: 'ack'; keys: string[]; state: AckState }
-  | { kind: 'notification'; op: 'expire'; now: number };
+  | { kind: 'notification'; op: 'expire'; now: number }
+  /** A rule's "notify me" (RETHINK.md Part 3 item 17): a pending row for the email, once; `unrule` is its Undo. */
+  | { kind: 'notification'; op: 'rule' | 'unrule'; accountId: string; remoteMessageId: string };
 
 declare module '../store/port' {
   interface ExtensionWrites {
@@ -201,11 +203,38 @@ function ack(tx: CommitExtensionTx, w: Extract<NotificationWrite, { op: 'ack' }>
   tx.run(ACK_SQL, w.state, JSON.stringify(w.keys));
 }
 
+type RuleNotify = Extract<NotificationWrite, { op: 'rule' | 'unrule' }>;
+
+const MESSAGE_ROW = 'SELECT id FROM messages WHERE account_id = ? AND remote_id = ?';
+
+/** A row the email already has, from ingest or an earlier rule, stays as it is: the banner is offered once. */
+function ruleNotify(tx: CommitExtensionTx, w: RuleNotify) {
+  const result = tx.run(
+    `INSERT OR IGNORE INTO notifications(message_id, state, created_at)
+     SELECT id, 'pending', ? FROM messages WHERE account_id = ? AND remote_id = ?`,
+    tx.now(),
+    w.accountId,
+    w.remoteMessageId,
+  );
+  if (result.changes > 0) signalWritten();
+}
+
+/** Clears a row not posted yet; a banner already shown cannot be taken back. */
+function ruleUnnotify(tx: CommitExtensionTx, w: RuleNotify) {
+  tx.run(
+    `DELETE FROM notifications WHERE state IN ('pending', 'claimed') AND message_id = (${MESSAGE_ROW})`,
+    w.accountId,
+    w.remoteMessageId,
+  );
+}
+
 export function applyNotification(write: { kind: string }, tx: CommitExtensionTx): void {
   const w = write as NotificationWrite;
   if (w.op === 'claim') return claim(tx, w);
   if (w.op === 'ack') return ack(tx, w);
   if (w.op === 'expire') return expire(tx, w.now);
+  if (w.op === 'rule') return ruleNotify(tx, w);
+  if (w.op === 'unrule') return ruleUnnotify(tx, w);
   throw new Error(`Unknown notification write ${String((w as { op?: unknown }).op)}`);
 }
 

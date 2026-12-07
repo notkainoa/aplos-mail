@@ -155,7 +155,7 @@ export function typeChecks(api: ReturnType<typeof createClient>['api']) {
   // @ts-expect-error `opId` is required
   void api.thread.act({ ids: ['a1:t1'], action: { type: 'done' } });
   // @ts-expect-error a closed input enum
-  void api.thread.act({ opId: 'o1', ids: ['a1:t1'], action: { type: 'archive' } });
+  void api.thread.act({ opId: 'o1', ids: ['a1:t1'], action: { type: 'explode' } });
   void api.session.get();
   void api.ai.pasteKey({ provider: 'groq' }).then(result => result.keySource);
 }

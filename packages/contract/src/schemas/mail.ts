@@ -210,6 +210,8 @@ export type MailFrame = z.infer<typeof MailFrame>;
 export const ThreadAction = z.discriminatedUnion('type', [
   /** Done, then the account's `doneAction` (archive, mark read or unread). Done on mail needing a reply leaves Home. */
   z.object({ type: z.literal('done') }),
+  /** Done and out of the Inbox, whatever the account's `doneAction` says (a rule's archive, RETHINK.md Part 3 item 17). */
+  z.object({ type: z.literal('archive') }),
   /** Back to Home / Inbox (H in the Done place; Restore in Trash and Spam). */
   z.object({ type: z.literal('restore') }),
   /** Later until a time, or Someday without one. */

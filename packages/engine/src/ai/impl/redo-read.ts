@@ -37,8 +37,7 @@ interface Row {
 
 const LABEL_SEP = '\u001f';
 
-/** Every record with the fixed facts of the email it was decided from, in one pass (Part 3 item 33). */
-const ALL = `SELECT r.thread_id, t.account_id, t.remote_id, r.decided_from, r.job, r.kind, r.section, r.treatment, r.short,
+const SELECT = `SELECT r.thread_id, t.account_id, t.remote_id, r.decided_from, r.job, r.kind, r.section, r.treatment, r.short,
   r.facts_json, r.why, r.topics_json, r.confidence, r.sure, r.decided_by, r.model,
   m.from_addr AS sender, m.date, a.address AS account, c.sent_to, w.reply_status,
   (SELECT group_concat(f.name, char(31)) FROM message_folders mf JOIN folders f ON f.id = mf.folder_id
@@ -46,8 +45,13 @@ const ALL = `SELECT r.thread_id, t.account_id, t.remote_id, r.decided_from, r.jo
 FROM thread_record r JOIN threads t ON t.id = r.thread_id JOIN accounts a ON a.id = t.account_id
 LEFT JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from
 LEFT JOIN correspondents c ON c.account_id = t.account_id AND c.address = lower(trim(m.from_addr))
-LEFT JOIN thread_workflow w ON w.thread_id = r.thread_id
-ORDER BY r.thread_id`;
+LEFT JOIN thread_workflow w ON w.thread_id = r.thread_id`;
+
+/** Every record with the fixed facts of the email it was decided from, in one pass (Part 3 item 33). */
+const ALL = `${SELECT} ORDER BY r.thread_id`;
+
+/** The same, for the conversations named (`<account>:<remote thread>`). */
+const OF = `${SELECT} WHERE t.account_id || ':' || t.remote_id IN (SELECT value FROM json_each(?)) ORDER BY r.thread_id`;
 
 const parsed = <T>(json: string | null): T | null => (json ? (JSON.parse(json) as T) : null);
 
@@ -88,8 +92,19 @@ function conversationOf(r: Row, w: RecordWrite): Conversation {
 }
 
 export function readRecords(q: StoreReader): StoredRecord[] {
+  return recordsOf(q.iterate<Row>(ALL));
+}
+
+/** The stored records of these conversations; one with no record is left out. */
+export function readRecordsOf(q: StoreReader, conversationIds: readonly string[]): StoredRecord[] {
+  return conversationIds.length
+    ? recordsOf(q.iterate<Row>(OF, JSON.stringify(conversationIds)))
+    : [];
+}
+
+function recordsOf(rows: Iterable<Row>): StoredRecord[] {
   const out: StoredRecord[] = [];
-  for (const r of q.iterate<Row>(ALL)) {
+  for (const r of rows) {
     const write = writeOf(r);
     out.push({ id: String(r.thread_id), write, conversation: conversationOf(r, write) });
   }
