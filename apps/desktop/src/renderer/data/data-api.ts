@@ -311,6 +311,17 @@ export interface DataApi {
     /** `Ai/cancel {requestId?}`: Esc during `draft`, `polish` or `transcribe`, naming the request's `requestId`; absent cancels every interactive request. Ask's own Esc is `ask.cancel`. */
     readonly cancel: ClientApi['ai']['cancel'];
   };
+  /** Conversation records (RETHINK Part 3 items 31 and 32): what Home and the panels read, at record depth only. A `Record` state change means re-read (`subscribeRecords`). */
+  readonly record: {
+    /** `Record/get {conversationId}`: one conversation's record: job, section, treatment, short version, facts and reason. */
+    readonly get: ClientApi['record']['get'];
+    /** `Record/home {after?, limit?}`: Home's records in the `home` block's section order, newest first within a section, a page at a time; `order` names every section. */
+    readonly home: ClientApi['record']['home'];
+    /** `Record/correct`: fix one conversation's section and treatment, decided by you. Returns the undo and the "do this for all" offers; writes nothing to your blocks. */
+    readonly correct: Command<'Record/correct'>;
+    /** `Record/undo {undo}`: put back the record a correction replaced. */
+    readonly undo: Command<'Record/undo'>;
+  };
   /** Unsubscribe. */
   readonly unsubscribe: {
     /** `Unsubscribe/run`: one-click or mailto where offered, else `outcome: 'openLink'` with an https link to review. */
