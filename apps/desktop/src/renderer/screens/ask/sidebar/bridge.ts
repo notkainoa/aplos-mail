@@ -46,7 +46,7 @@ type AgentProgress = {
     name: string;
     title?: string;
     change: string;
-    summary?: string;
+    preview?: string[];
     block?: unknown;
   };
   request?: IrreversibleRequest;
@@ -115,7 +115,7 @@ function eventOf(p: AgentProgress, tools: AgentTools, cards: CardQueue): AgentEv
   const { request, confirm } = p;
   if (p.kind === 'request' && request) cards(() => tools.requestAction(request));
   if (p.kind === 'confirm' && confirm)
-    cards(() => tools.confirmWrite(confirmed(confirm), confirm.summary));
+    cards(() => tools.confirmWrite(confirmed(confirm), confirm.preview));
   if (p.kind !== 'wrote' || !p.wrote) return null;
   const { line, undoId, kind, name, title, change } = p.wrote;
   if (!undoId) return { type: 'text', text: line };

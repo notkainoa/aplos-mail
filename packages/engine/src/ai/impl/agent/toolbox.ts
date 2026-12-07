@@ -164,19 +164,20 @@ function confirmWrite(deps: ToolboxDeps, args: string): string {
     const checked = checkBlock(call.ref.kind, `${JSON.stringify(call.block, null, 2)}\n`);
     if (!checked.ok) return `Refused. Not saved: ${checked.reason}`;
   }
-  const summary = call.block
-    ? summaryOf({ ...call.ref, block: call.block } as unknown as BlockFile)
-    : undefined;
-  deps.emit({ type: 'confirm', args, ...(summary ? { summary } : {}) });
+  const preview = call.block
+    ? previewOf({ ...call.ref, block: call.block } as unknown as BlockFile)
+    : [];
+  deps.emit({ type: 'confirm', args, ...(preview.length > 0 ? { preview } : {}) });
   return CONFIRM_REPLY;
 }
 
-/** What the block does in plain words (`Mail from shop.example: archive it`), so the card shows what you approve. */
-function summaryOf(file: BlockFile): string | undefined {
+/** What the block really does, in plain words (`Archives mail from shop.example`), whatever its title says. */
+function previewOf(file: BlockFile): string[] {
   try {
-    return previewBlock(file).summary;
+    const { summary, details } = previewBlock(file);
+    return [summary, ...details];
   } catch {
-    return undefined;
+    return [];
   }
 }
 

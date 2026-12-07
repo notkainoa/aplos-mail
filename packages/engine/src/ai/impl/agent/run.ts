@@ -119,12 +119,18 @@ function wroteOf(raw: string): {
 }
 
 /** A held write as its card needs it: the block it names and the whole file `Agent/write` writes on your yes. */
-function confirmOf(raw: string, summary: string | undefined) {
+/** The most preview lines a confirm frame carries. */
+const PREVIEW_LINES = 8;
+
+function confirmOf(raw: string, lines: string[] = []) {
   const { block } = JSON.parse(raw) as { block?: unknown };
-  const said = summary === undefined ? '' : oneLine(summary, 300);
+  const preview = lines
+    .map(text => oneLine(text, 300))
+    .filter(Boolean)
+    .slice(0, PREVIEW_LINES);
   return {
     ...wroteOf(raw),
-    ...(said ? { summary: said } : {}),
+    ...(preview.length > 0 ? { preview } : {}),
     ...(block === undefined ? {} : { block }),
   };
 }
@@ -146,7 +152,7 @@ function frameOf(services: EngineServices, event: AgentEvent, lastWrite: string)
     };
   if (event.type === 'request') return { kind: 'request', request: event.request };
   if (event.type === 'confirm')
-    return { kind: 'confirm', confirm: confirmOf(event.args, event.summary) };
+    return { kind: 'confirm', confirm: confirmOf(event.args, event.preview) };
   const undoId = event.undo === undefined ? {} : { undoId: keepUndo(services, event.undo) };
   return { kind: 'wrote', wrote: { line: event.line, ...undoId, ...wroteOf(lastWrite) } };
 }

@@ -217,7 +217,7 @@ function confirm(): SidebarState {
     request: {
       kind: 'write',
       write: SOCCER,
-      summary: 'Mail from coach@league.example or team@league.example',
+      preview: ['Section "Soccer": shows mail from coach@league.example or team@league.example'],
     },
     state: 'pending',
   });

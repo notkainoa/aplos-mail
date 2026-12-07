@@ -22,7 +22,7 @@ export type AgentEvent =
   /** `undo` is the block loader's history entry for the line's Undo; absent when it cannot be undone. */
   | { type: 'wrote'; line: string; undo?: string }
   /** A checked `write_block` call (its raw arguments) held for your yes, because the run had read an email. */
-  | { type: 'confirm'; args: string; summary?: string }
+  | { type: 'confirm'; args: string; preview?: string[] }
   | { type: 'request'; request: AgentRequest }
   | { type: 'failed'; reason: string };
 

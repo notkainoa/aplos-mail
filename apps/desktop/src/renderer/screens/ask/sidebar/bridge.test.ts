@@ -194,7 +194,13 @@ test('a confirm frame shows a settings card; your yes sends the block through Ag
 test('two confirm frames open one card at a time, each with its own yes', async () => {
   const held = (name: string) => ({
     kind: 'confirm',
-    confirm: { kind: 'section', name, change: 'create', summary: `Mail about ${name}`, block: {} },
+    confirm: {
+      kind: 'section',
+      name,
+      change: 'create',
+      preview: [`Shows mail about ${name}`],
+      block: {},
+    },
   });
   const { client, calls } = fakeClient(() => [held('soccer'), held('chess'), { kind: 'done' }]);
   const agent = createSidebarAgent({
@@ -207,7 +213,7 @@ test('two confirm frames open one card at a time, each with its own yes', async 
   const grants = () => agent.get().turns[0]!.grants;
   assert.equal(grants().length, 1, 'the second card waits for the first');
   const first = grants()[0]!.request;
-  assert.equal(first.kind === 'write' && first.summary, 'Mail about soccer');
+  assert.deepEqual(first.kind === 'write' && first.preview, ['Shows mail about soccer']);
   agent.decide(grants()[0]!.id, true);
   await new Promise(r => setTimeout(r, 0));
   assert.equal(grants().length, 2);
