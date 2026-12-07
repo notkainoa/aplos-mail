@@ -6,9 +6,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BRIEF_RECORD, FULL_RECORD, RECORDS } from './fixtures';
+import { FAKE_THEME } from '../../../shell/panels/fake-core';
 import { REFUSALS } from '../../../shell/panels/wall';
 import { createReaderCore, wallOnPort } from './readerCore';
-import { connectReaderPanel, conversationOf } from './readerPanelClient';
+import { connectReaderPanel } from './readerPanelClient';
 import type { ReaderState } from './readerPanelModel';
 
 const open: (() => void)[] = [];
@@ -20,15 +21,20 @@ async function until(ready: () => boolean) {
   for (let tries = 0; tries < 200 && !ready(); tries += 1) await tick();
 }
 
-async function boot(conversationId: string, refuse?: string) {
+async function boot(
+  conversationId: string,
+  refuse?: string,
+  prepare?: (core: ReturnType<typeof createReaderCore>) => void,
+) {
   const channel = new MessageChannel();
   const core = createReaderCore(RECORDS);
   if (refuse) core.refuse.set(conversationId, refuse);
+  prepare?.(core);
   const host = wallOnPort(channel.port1, core);
+  void host.wall.show(conversationId);
   const states: ReaderState[] = [];
   let id = 0;
   const panel = connectReaderPanel(channel.port2, {
-    conversationId,
     onState: state => states.push(state),
     newId: () => `op-${++id}`,
   });
@@ -161,8 +167,15 @@ test('the Reply button hands the core R; Tab stays in the panel and Return keeps
   assert.deepEqual(r.handed, ['r', 'Enter']);
 });
 
-test('a conversation the core will not hand over says so', async () => {
-  const r = await boot('conv-missing');
+test('a conversation gone before the panel reads it says so', async () => {
+  const r = await boot('conv-brief', undefined, core => {
+    const record = core.record.bind(core);
+    let reads = 0;
+    core.record = async id => {
+      reads += 1;
+      return reads === 1 ? record(id) : undefined;
+    };
+  });
   assert.equal(r.panel.state().unreadable, REFUSALS.outside);
 });
 
@@ -175,7 +188,45 @@ test('a change the core pushes through the wall replaces the panel’s copy', as
   assert.equal(r.panel.state().record?.section, 'needsYou');
 });
 
-test('the panel reads its conversation from its URL', () => {
-  assert.equal(conversationOf('?conversation=conv-brief'), 'conv-brief');
-  assert.equal(conversationOf(''), null);
+test('J / K: a new show reads the next conversation in the same frame; the same one again reads nothing', async () => {
+  const r = await boot('conv-brief');
+  await r.host.wall.show(FULL_RECORD.conversationId);
+  await until(() => r.panel.state().record?.conversationId === FULL_RECORD.conversationId);
+  await r.host.wall.show(FULL_RECORD.conversationId);
+  await tick();
+  const reads = r.host.received.filter(m => m.type === 'readConversation');
+  assert.deepEqual(
+    reads.map(m => m.type === 'readConversation' && m.conversationId),
+    ['conv-brief', 'conv-full'],
+  );
+  assert.deepEqual(r.host.dropped, []);
+});
+
+test('the panel drops a record outside its grant, and an answer to an older show', async () => {
+  const channel = new MessageChannel();
+  const sent: unknown[] = [];
+  channel.port1.onmessage = event => sent.push(event.data);
+  const panel = connectReaderPanel(channel.port2, { onState: () => undefined });
+  open.push(() => {
+    panel.destroy();
+    channel.port1.close();
+    channel.port2.close();
+  });
+  const post = (message: unknown) => channel.port1.postMessage(message);
+  const grant = { mail: ['needsYou'], depth: 'record', irreversible: [] };
+  const keys = { bindings: [] };
+  post({ v: 1, type: 'init', grant, keys, theme: FAKE_THEME, density: 'comfortable' });
+  post({ v: 1, type: 'show', conversationId: BRIEF_RECORD.conversationId });
+  await until(() => sent.length >= 2);
+  post({ v: 1, type: 'conversation', req: 'r1', record: BRIEF_RECORD });
+  await tick();
+  assert.equal(panel.state().record, null, 'a record in updates is outside a needsYou grant');
+  post({ v: 1, type: 'show', conversationId: FULL_RECORD.conversationId });
+  await until(() => sent.length >= 3);
+  post({ v: 1, type: 'conversation', req: 'r1', record: { ...BRIEF_RECORD, section: 'needsYou' } });
+  await tick();
+  assert.equal(panel.state().record, null, 'the answer to the first show is stale');
+  post({ v: 1, type: 'conversation', req: 'r2', record: { ...FULL_RECORD, section: 'needsYou' } });
+  await until(() => panel.state().record !== null);
+  assert.equal(panel.state().record?.conversationId, FULL_RECORD.conversationId);
 });

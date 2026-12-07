@@ -316,6 +316,7 @@ function OpenReader(props: OpenProps & { readonly source: readonly string[] }) {
           key={id}
           threadId={id}
           paper={id === shown}
+          panel={id === shown}
           cards={cards}
           topBarMore
           ui={uiFor(ui, id)}

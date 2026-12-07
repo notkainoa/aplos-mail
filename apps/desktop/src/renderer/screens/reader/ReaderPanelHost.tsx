@@ -100,40 +100,39 @@ function letterOf(root: HTMLElement | null, threadId: string): HTMLElement | nul
   );
 }
 
-function useReaderCore(
-  props: ReaderPanelHostProps,
-  row: { current: ThreadRow | undefined },
-): ApiCore {
-  const { threadId, actions, root } = props;
-  const { registry } = useShellRegistry();
-  return useMemo(
-    () =>
-      createApiCore({
-        records: threadRecordPort({
-          row: id => (id === threadId ? row.current : undefined),
-          why: id => api.thread.why({ threadId: id }),
-          lane: (_id, lane) => actions.lane(lane as MovableLane) ?? null,
-        }),
-        act: action =>
-          'conversationId' in action && action.conversationId === threadId
-            ? runTriage(actions, threadId, action)
-            : null,
-        refusal: refusalOf,
-        open: id => letterOf(root.current, id)?.scrollIntoView({ block: 'start' }),
-        key: chord => root.current?.dispatchEvent(new KeyboardEvent('keydown', keyInitOf(chord))),
-        keys: () => panelKeysOf(registry),
-        theme: () => liveTheme(),
-        density: () => 'comfortable',
-      }),
-    [threadId, actions, root, row, registry],
-  );
+/** What the core reads at call time: J / K changes the thread under one core, so one frame serves the reading. */
+interface Current extends ReaderPanelHostProps {
+  readonly row: ThreadRow | undefined;
+  readonly registry: Pick<Registry, 'bindingsFor'>;
+}
+
+function readerCore(current: { readonly current: Current }): ApiCore {
+  const now = () => current.current;
+  return createApiCore({
+    records: threadRecordPort({
+      row: id => (id === now().threadId ? now().row : undefined),
+      why: id => api.thread.why({ threadId: id }),
+      lane: (_id, lane) => now().actions.lane(lane as MovableLane) ?? null,
+    }),
+    act: action =>
+      'conversationId' in action && action.conversationId === now().threadId
+        ? runTriage(now().actions, now().threadId, action)
+        : null,
+    refusal: refusalOf,
+    open: id => letterOf(now().root.current, id)?.scrollIntoView({ block: 'start' }),
+    key: chord => now().root.current?.dispatchEvent(new KeyboardEvent('keydown', keyInitOf(chord))),
+    keys: () => panelKeysOf(now().registry),
+    theme: () => liveTheme(),
+    density: () => 'comfortable',
+  });
 }
 
 export function ReaderPanelHost(props: ReaderPanelHostProps) {
   const row = useRow('Thread', props.threadId);
-  const latest = useRef(row);
-  latest.current = row;
-  const core = useReaderCore(props, latest);
+  const { registry } = useShellRegistry();
+  const latest = useRef<Current>({ ...props, row, registry });
+  latest.current = { ...props, row, registry };
+  const core = useMemo(() => readerCore(latest), []);
   // A row that changed under the panel (moved lane, read elsewhere) reaches it as a record change.
   useEffect(() => {
     if (row) core.emit([{ change: 'moved', record: threadRecord(row) }]);
@@ -142,10 +141,10 @@ export function ReaderPanelHost(props: ReaderPanelHostProps) {
   return (
     <div className="aplos-reader__panel">
       <PanelFrame
-        key={props.threadId}
         manifest={READER_PANEL_MANIFEST}
         grant={READER_GRANT}
         core={core}
+        conversationId={props.threadId}
       />
     </div>
   );

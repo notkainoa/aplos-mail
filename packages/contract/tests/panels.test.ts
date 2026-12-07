@@ -150,6 +150,7 @@ const coreToPanel = [
     ],
   },
   { v, type: 'command', command: 'nextSection' },
+  { v, type: 'show', conversationId },
 ];
 
 type Union = {
@@ -180,6 +181,14 @@ test('every protocol message kind round-trips through JSON', () => {
   assert.deepEqual(new Set(kindsOf(PanelAction, 'op')), sent(actions, 'op'));
   const changes = coreToPanel.flatMap(m => ('changes' in m ? m.changes : []));
   assert.deepEqual(new Set(kindsOf(RecordChange, 'change')), sent(changes, 'change'));
+});
+
+test('show names one conversation by id and carries nothing else', () => {
+  const stray = { v, type: 'show', conversationId, html: '<p>Hi</p>', record };
+  assert.deepEqual(CoreToPanel.parse(stray), { v, type: 'show', conversationId });
+  assert.ok(!CoreToPanel.safeParse({ v, type: 'show' }).success);
+  assert.ok(!CoreToPanel.safeParse({ v, type: 'show', conversationId: '' }).success);
+  assert.ok(!CoreToPanel.safeParse({ v, type: 'show', conversationId: 'x'.repeat(5000) }).success);
 });
 
 test('a message with another version is refused', () => {

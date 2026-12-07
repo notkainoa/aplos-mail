@@ -12,7 +12,7 @@ import { KitContext } from './KitPart';
 import { onPanelPort } from './panelPort';
 import { ReaderPanel } from './ReaderPanel';
 import { chordTextOf } from './readerKeys';
-import { connectReaderPanel, conversationOf, type ReaderPanelClient } from './readerPanelClient';
+import { connectReaderPanel, type ReaderPanelClient } from './readerPanelClient';
 import type { ReaderState } from './readerPanelModel';
 
 function listenForKeys(client: ReaderPanelClient) {
@@ -38,7 +38,6 @@ function mount(port: MessagePort) {
     );
   };
   client = connectReaderPanel(port, {
-    conversationId: conversationOf(window.location.search) ?? '',
     onState: draw,
     onTheme: theme => kit.applyTheme(themeTokensFrom(theme)),
   });
