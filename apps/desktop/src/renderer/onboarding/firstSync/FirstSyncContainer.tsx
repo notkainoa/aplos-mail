@@ -93,7 +93,7 @@ export function FirstSyncContainer({
   // (once at a time, and again after a failed handoff), so a failed handoff never leaves these keys dead.
   const open = () => onOpen();
   const review = useKindsReview(kinds, now, open, view.canOpen);
-  const reviewing = review.state !== null;
+  const reviewing = review.state !== null || review.loading;
 
   // Aplos opens by itself only on a clean finish, after "Your mail is ready" has shown, and not while the drill is open.
   useEffect(() => {
