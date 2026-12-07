@@ -227,7 +227,11 @@ describe('harness git safety flags', () => {
     const r = freshRepo();
     const marker = join(tmp, `fired-${seq}`);
     const evil = join(tmp, `evil-${seq}.sh`);
-    writeFileSync(evil, `#!/bin/sh\ntouch "${marker}"\nexit 0\n`, { mode: 0o755 });
+    // The trap logs every ancestor's pid: an editor or agent running its own `git status` in this repo trips it
+    // too, and only a git call this process made is the harness's.
+    const ancestors =
+      'p=$PPID; while [ "$p" -gt 1 ]; do echo "$p"; p=$(ps -o ppid= -p "$p" | tr -d " "); done';
+    writeFileSync(evil, `#!/bin/sh\n${ancestors} >> "${marker}"\nexit 0\n`, { mode: 0o755 });
     writeFileSync(join(r.dir, 'a.ts'), 'x\n');
     const sha = r.commit('work');
     // Set the traps only after the commit, so the marker can only have been created by
@@ -238,7 +242,8 @@ describe('harness git safety flags', () => {
     diffBetween(r.dir, `${sha}~1`, sha);
     binaryPaths(r.dir, `${sha}~1`, sha);
     statusPorcelain(r.dir);
-    assert.equal(existsSync(marker), false, 'external command ran');
+    const callers = existsSync(marker) ? readFileSync(marker, 'utf8').split('\n') : [];
+    assert.equal(callers.includes(String(process.pid)), false, 'external command ran');
   });
 });
 

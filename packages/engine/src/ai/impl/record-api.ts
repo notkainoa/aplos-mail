@@ -139,11 +139,20 @@ export function recordGet(args: Input<'Record/get'>, ctx: MethodContext): Output
 export function homeOrder(q: StoreReader, listed: readonly string[]): string[] {
   const order = [...new Set(listed)];
   const known = new Set(order);
-  const used = q.all<{ section: string }>(
-    'SELECT DISTINCT section FROM thread_record ORDER BY section',
-  );
-  for (const { section } of used) if (!known.has(section)) order.push(section);
+  for (const section of usedSections(q)) if (!known.has(section)) order.push(section);
   return order;
+}
+
+/** Every section a record sits in, by name: one index step per section (`thread_record_home`), not a scan of records. */
+function usedSections(q: StoreReader): string[] {
+  const next = (after: string) =>
+    q.get<{ section: string }>(
+      'SELECT section FROM thread_record WHERE section > ? ORDER BY section LIMIT 1',
+      after,
+    )?.section;
+  const sections: string[] = [];
+  for (let s = next(''); s !== undefined; s = next(s)) sections.push(s);
+  return sections;
 }
 
 interface Cursor {
@@ -163,12 +172,15 @@ function cursorOf(text: string | undefined): Cursor | undefined {
   return { section, date: Number(date), threadId: Number(threadId) };
 }
 
-/** One section's records newest first, after the cursor when it points into this section. */
+/**
+ * One section's records newest first, after the cursor when it points into this section, read in `thread_record_home`
+ * order (`r.last_date` is the thread's `last_date`, kept equal by the record's `threads` hook).
+ */
 function sectionPage(q: StoreReader, section: string, after: Cursor | undefined, limit: number) {
-  const order = 'ORDER BY t.last_date DESC, r.thread_id DESC LIMIT ?';
+  const order = 'ORDER BY r.last_date DESC, r.thread_id DESC LIMIT ?';
   if (!after) return q.all<Row>(`${SELECT} WHERE r.section = ? ${order}`, section, limit);
   return q.all<Row>(
-    `${SELECT} WHERE r.section = ? AND (t.last_date < ? OR (t.last_date = ? AND r.thread_id < ?)) ${order}`,
+    `${SELECT} WHERE r.section = ? AND (r.last_date < ? OR (r.last_date = ? AND r.thread_id < ?)) ${order}`,
     section,
     after.date,
     after.date,

@@ -307,13 +307,55 @@ test('v7 to v8 keeps existing threads and adds the record and its history, empty
     db.close();
 
     const db2 = file.open();
-    assert.deepEqual(migrate(db2, MIGRATIONS).applied, [8]);
+    assert.deepEqual(migrate(db2, MIGRATIONS.slice(0, 8)).applied, [8]);
     assert.equal(
       db2.prepare("SELECT count(*) AS n FROM threads WHERE remote_id = 'T-1'").get()!.n,
       1,
     );
     for (const t of ['thread_record', 'thread_record_history'])
       assert.equal(db2.prepare(`SELECT count(*) AS n FROM ${t}`).get()!.n, 0, `${t} starts empty`);
+    db2.close();
+  } finally {
+    file.cleanup();
+  }
+});
+
+test("v8 to v9 copies each record its thread's last date and indexes Home by section, newest first", () => {
+  const file = tempDb();
+  try {
+    const db = file.open();
+    migrate(db, MIGRATIONS.slice(0, 8));
+    db.prepare(
+      `INSERT INTO accounts(id, provider, address, capabilities, status, created_at, updated_at)
+       VALUES('acct-1', 'google', 'a@b.c', '{}', 'ok', 0, 0)`,
+    ).run();
+    db.prepare(
+      `INSERT INTO threads(id, account_id, remote_id, last_date, msg_count, unread_count, flagged, has_attach, rev)
+       VALUES(7, 'acct-1', 'T-1', 4200, 1, 0, 0, 0, 1)`,
+    ).run();
+    db.prepare(
+      `INSERT INTO thread_record(thread_id, account_id, decided_from, job, section, treatment, why, sure, decided_by,
+       decided_at) VALUES(7, 'acct-1', 'M-1', 'update', 'updates', 'full', 'A reason.', 1, 'facts', 1)`,
+    ).run();
+    db.close();
+
+    const db2 = file.open();
+    assert.deepEqual(migrate(db2, MIGRATIONS).applied, [9]);
+    assert.equal(
+      db2.prepare('SELECT last_date FROM thread_record WHERE thread_id = 7').get()!.last_date,
+      4200,
+    );
+    const plan = db2
+      .prepare(
+        "EXPLAIN QUERY PLAN SELECT thread_id FROM thread_record WHERE section = 'updates' ORDER BY last_date DESC, thread_id DESC LIMIT 5",
+      )
+      .all()
+      .map(r => String(r.detail));
+    assert.ok(
+      plan.some(d => d.includes('thread_record_home')),
+      plan.join('; '),
+    );
+    assert.ok(!plan.some(d => d.includes('TEMP B-TREE')), plan.join('; '));
     db2.close();
   } finally {
     file.cleanup();

@@ -24,6 +24,11 @@ export interface SectionBlockJson {
   readonly match: BlockMatch;
 }
 
+/** The `home` file: Home's sections in order. */
+export interface HomeBlockJson {
+  readonly sections: readonly string[];
+}
+
 /** One settings file, whole: it replaces your copy, or ours, of the file with that name. */
 export type SettingsBlockWrite =
   | {
@@ -35,6 +40,11 @@ export type SettingsBlockWrite =
       readonly kind: 'section';
       readonly name: string;
       readonly block: SectionBlockJson;
+    }
+  | {
+      readonly kind: 'home';
+      readonly name: 'home';
+      readonly block: HomeBlockJson;
     };
 
 /** The core's answer. `kept` is the history copy the write replaced, for Undo; a refusal's reason is never shown. */
@@ -48,6 +58,10 @@ export interface SettingsBlockWriter {
 /** The kind of machine mail promos carry in the record. */
 export const PROMO_KIND = 'promo';
 
+const PROMOS = 'promos';
+const EVERYTHING_ELSE = 'everythingElse';
+const KIND_SUFFIX = 'Kind';
+
 const NAME_MAX = 64;
 
 /** Our default treatment file for each job (packages/engine/src/blocks/defaults/treatments/). */
@@ -59,6 +73,8 @@ const JOB_FILES: Readonly<Record<string, string>> = {
   record: 'records',
   other: 'everythingElse',
 };
+
+const JOB_FILE_NAMES: ReadonlySet<string> = new Set(Object.values(JOB_FILES));
 
 const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
@@ -72,8 +88,15 @@ export function blockName(value: string): string {
   return (name || 'mail').slice(0, NAME_MAX);
 }
 
+/** A kind named like one of our job files ("newsletters") gets its own file, so it never replaces the job's. */
+function kindName(kind: string): string {
+  const name = blockName(kind);
+  if (!JOB_FILE_NAMES.has(name)) return name;
+  return `${name.slice(0, NAME_MAX - KIND_SUFFIX.length)}${KIND_SUFFIX}`;
+}
+
 function matchName(match: BlockMatch): string {
-  if ('kind' in match) return blockName(match.kind);
+  if ('kind' in match) return kindName(match.kind);
   return JOB_FILES[match.job] ?? blockName(match.job);
 }
 
@@ -88,10 +111,27 @@ export function treatmentWrite(
   return { kind: 'treatment', name: matchName(match), block };
 }
 
-/** Show promos: a Promos section. Keep them hidden: promos are not shown, so they stay in Everything else. */
-export function promosWrite(show: boolean): SettingsBlockWrite {
+/** Home's order with Promos just before Everything else: a conversation goes to the first section that matches. */
+export function homeWithPromos(order: readonly string[]): string[] {
+  const rest = order.filter(name => name !== PROMOS);
+  const at = rest.indexOf(EVERYTHING_ELSE);
+  return at < 0 ? [...rest, PROMOS] : [...rest.slice(0, at), PROMOS, ...rest.slice(at)];
+}
+
+/**
+ * The promos answer. Keep them hidden: a not-shown treatment, so they stay in Everything else. Show them: a Promos
+ * section, shown as lines, placed before Everything else in Home's order (`order`, Home's sections as the core reads
+ * them; without it the order is left alone).
+ */
+export function promosWrites(show: boolean, order: readonly string[]): SettingsBlockWrite[] {
   const match = { kind: PROMO_KIND };
-  return show
-    ? { kind: 'section', name: 'promos', block: { title: 'Promos', match } }
-    : { kind: 'treatment', name: 'promos', block: { match, shape: 'hidden' } };
+  if (!show) return [{ kind: 'treatment', name: PROMOS, block: { match, shape: 'hidden' } }];
+  const writes: SettingsBlockWrite[] = [
+    { kind: 'section', name: PROMOS, block: { title: 'Promos', match } },
+    { kind: 'treatment', name: PROMOS, block: { match, shape: 'line' } },
+  ];
+  if (order.length > 0) {
+    writes.push({ kind: 'home', name: 'home', block: { sections: homeWithPromos(order) } });
+  }
+  return writes;
 }

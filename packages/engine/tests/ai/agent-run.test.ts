@@ -173,7 +173,7 @@ test("Agent/run masks the owner's own address before the question reaches the mo
   await w.engine.close();
 });
 
-test("Agent/write and Agent/undo reach the engine's running block loader with no useBlockTool", async () => {
+test("Agent/write and Agent/undo reach the engine's running block loader with no useBlockTool", async t => {
   const mine = mkdtempSync(join(tmpdir(), 'agent-live-mine-'));
   const ours = mkdtempSync(join(tmpdir(), 'agent-live-ours-'));
   writeFileSync(join(ours, 'home.json'), '{ "sections": [] }\n');
@@ -181,14 +181,16 @@ test("Agent/write and Agent/undo reach the engine's running block loader with no
     user: nodeBlockFiles(mine),
     defaults: nodeBlockFiles(ours, { readOnly: true }),
   });
+  t.after(async () => {
+    await w.engine.close();
+    rmSync(mine, { recursive: true, force: true });
+    rmSync(ours, { recursive: true, force: true });
+  });
   const out = await w.call('Agent/write', SOCCER as never);
   assert.equal(out.ok, true);
   assert.ok(out.undoId);
   const undone = await w.call('Agent/undo', { undoId: out.undoId! });
   assert.equal(undone.ok, true);
-  await w.engine.close();
-  rmSync(mine, { recursive: true, force: true });
-  rmSync(ours, { recursive: true, force: true });
 });
 
 test('Agent/run after reading an email holds the write as a confirm frame; Agent/write applies it on your yes', async () => {

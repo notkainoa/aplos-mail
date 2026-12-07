@@ -10736,6 +10736,37 @@
             "properties": {
               "frame": {
                 "type": "string",
+                "const": "Record/changed"
+              },
+              "dbEpoch": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[^\\r\\n]*$"
+              },
+              "seq": {
+                "$ref": "#/components/schemas/Count"
+              },
+              "conversationIds": {
+                "maxItems": 1000,
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Id"
+                }
+              },
+              "accountIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Id"
+                }
+              }
+            },
+            "required": ["frame", "dbEpoch", "seq", "conversationIds", "accountIds"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "frame": {
+                "type": "string",
                 "const": "host"
               },
               "dbEpoch": {
