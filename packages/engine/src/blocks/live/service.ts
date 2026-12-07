@@ -27,7 +27,14 @@ import {
   type HistoryEntry,
 } from '../loader';
 import { readVersion } from '../loader/history';
-import { compileBlocks, type CompiledBlocks, type LoadedBlocks } from '../resolve';
+import {
+  compileBlocks,
+  hasTopicMatch,
+  matchableBlocks,
+  type CompiledBlocks,
+  type LoadedBlocks,
+} from '../resolve';
+import type { BlockBodies, BlockFileKind, RuleBlock, SectionBlock, TreatmentBlock } from '../types';
 import { loadedBlocks } from './compiled';
 import { snapshotOf } from './snapshot';
 
@@ -93,15 +100,22 @@ function summaryOf(ref: BlockRef, text: string | undefined, commands?: CommandRe
   return previewBlock(file as Parameters<typeof previewBlock>[0], { commands }).summary;
 }
 
-function speedOf(kind: BlockRef['kind'], block: unknown): BlockPreviewSpeed {
-  if (kind === 'theme' || kind === 'keys' || kind === 'home') return 'none';
-  if (block && typeof block === 'object' && 'match' in block) {
-    const match = (block as { match?: Record<string, unknown> }).match;
-    if (match && typeof match === 'object' && ('topic' in match || 'job' in match)) {
-      return 'batched';
-    }
-  }
-  return 'immediate';
+function speedOf(ref: BlockRef, block: BlockBodies[BlockFileKind]): BlockPreviewSpeed {
+  const empty: LoadedBlocks = { home: { sections: [] }, sections: [], treatments: [], rules: [] };
+  const loaded: LoadedBlocks =
+    ref.kind === 'section'
+      ? { ...empty, sections: [{ name: ref.name, origin: 'yours', block: block as SectionBlock }] }
+      : ref.kind === 'treatment'
+        ? {
+            ...empty,
+            treatments: [{ name: ref.name, origin: 'yours', block: block as TreatmentBlock }],
+          }
+        : ref.kind === 'rule'
+          ? { ...empty, rules: [{ name: ref.name, origin: 'yours', block: block as RuleBlock }] }
+          : empty;
+  const compiled = compileBlocks(loaded);
+  if (matchableBlocks(compiled).length === 0) return 'none';
+  return hasTopicMatch(compiled) ? 'batched' : 'immediate';
 }
 
 const MAX_REASON_CHARS = 2_000;
@@ -124,7 +138,7 @@ function previewOf(ref: BlockRef, text: string, commands?: CommandRegistry): Blo
     ok: true,
     summary: clampReason(out.summary),
     details: out.details.map(clampReason),
-    speed: speedOf(ref.kind, check.block),
+    speed: speedOf(ref, check.block as BlockBodies[BlockFileKind]),
   };
 }
 

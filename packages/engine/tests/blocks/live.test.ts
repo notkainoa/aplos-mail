@@ -354,3 +354,64 @@ test('Blocks/preview clamps long valid summaries to fit the BlockPreviewResult s
     assert.ok(parsed.summary.endsWith('…'));
   }
 });
+
+test('Blocks/preview reports immediate for fixed/job matches, batched only for topic, and none for non-match blocks', async t => {
+  const root = await userFolder(t);
+  const { call } = await engineOver(t, root);
+
+  const cases: ReadonlyArray<{
+    label: string;
+    ref: { kind: string; name: string };
+    text: string;
+    expected: 'immediate' | 'batched' | 'none';
+  }> = [
+    {
+      label: 'sender match is immediate',
+      ref: { kind: 'rule', name: 'archive-shop' },
+      text: JSON.stringify({ match: { sender: 'shop.example' }, actions: [{ do: 'archive' }] }),
+      expected: 'immediate',
+    },
+    {
+      label: 'job match is immediate (stored on record, moved by fast redo)',
+      ref: { kind: 'section', name: 'Receipts' },
+      text: JSON.stringify({ title: 'Receipts', match: { job: 'record' } }),
+      expected: 'immediate',
+    },
+    {
+      label: 'topic match is batched (waits for slow AI pass)',
+      ref: { kind: 'section', name: 'Soccer' },
+      text: JSON.stringify({ title: 'Soccer', match: { topic: 'youth soccer' } }),
+      expected: 'batched',
+    },
+    {
+      label: 'job + topic match is batched because of topic',
+      ref: { kind: 'treatment', name: 'soccer-brief' },
+      text: JSON.stringify({
+        match: { job: 'update', topic: 'youth soccer' },
+        shape: 'line',
+      }),
+      expected: 'batched',
+    },
+    {
+      label: 'theme block has speed none',
+      ref: { kind: 'theme', name: 'warm' },
+      text: JSON.stringify({ light: { '--paper': '#f7f5f0' }, night: { '--paper': '#1b1a18' } }),
+      expected: 'none',
+    },
+    {
+      label: 'home order block has speed none',
+      ref: { kind: 'home', name: 'home' },
+      text: JSON.stringify({ sections: ['needsYou', 'updates'] }),
+      expected: 'none',
+    },
+  ];
+
+  for (const c of cases) {
+    const raw = await call<unknown>('Blocks/preview', { ref: c.ref, text: c.text });
+    const parsed = BlockPreviewResult.parse(raw);
+    assert.equal(parsed.ok, true, c.label);
+    if (parsed.ok) {
+      assert.equal(parsed.speed, c.expected, c.label);
+    }
+  }
+});
