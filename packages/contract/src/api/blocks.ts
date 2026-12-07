@@ -3,6 +3,7 @@ import { area } from '../registry/define';
 import { Empty, line, text } from '../schemas/common';
 import {
   BlockComparison,
+  BlockPreviewResult,
   BlockRef,
   BlocksSnapshot,
   BlockVersion,
@@ -65,5 +66,13 @@ export const blocks = area('blocks', {
     audit: true,
     input: z.object({ ref: BlockRef, versionId: line(500) }),
     output: BlockWrite,
+  },
+  'Blocks/preview': {
+    summary:
+      "Runs the block loader's schema check and plain-words preview on a block file without writing it.",
+    kind: 'query',
+    scope: 'read',
+    input: z.object({ ref: BlockRef, text: text(64 * 1024) }),
+    output: BlockPreviewResult,
   },
 });

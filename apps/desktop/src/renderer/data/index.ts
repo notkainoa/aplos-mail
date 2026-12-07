@@ -24,6 +24,7 @@
 import type { BlocksSource } from '../screens/settings/blocks/source';
 import type { OutsideBlockChange } from './blocks-source';
 export type { OutsideBlockChange } from './blocks-source';
+import type { DataClient } from './client';
 import type { KindsCalls } from './kinds-source';
 import type {
   Account,
@@ -147,6 +148,8 @@ export interface DataRuntime {
   readonly blockChanges?: (
     onChanges: (changes: readonly OutsideBlockChange[]) => void,
   ) => () => void;
+  /** The connected engine client for live screens and sheets (`Record/*`, `Blocks/*`). */
+  readonly client?: DataClient;
   /** The first run's kinds review over the engine (`./kinds-source.ts`). */
   readonly kinds?: KindsCalls;
 }
@@ -165,11 +168,15 @@ export function subscribeOutsideBlockChanges(
   return runtime?.blockChanges?.(onChanges) ?? (() => undefined);
 }
 
+/** The connected engine client; undefined until a data layer is connected. */
+export function dataClient(): DataClient | undefined {
+  return runtime?.client;
+}
+
 /** The kinds review's engine calls; undefined until a data layer is connected. */
 export function kindsCalls(): KindsCalls | undefined {
   return runtime?.kinds;
 }
-
 /** Installs the data runtime (`connectDataLayer()` does this), or removes it with null. */
 export function installDataRuntime(next: DataRuntime | null): void {
   runtime = next;

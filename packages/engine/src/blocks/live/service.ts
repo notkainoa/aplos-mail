@@ -6,6 +6,8 @@
 import type {
   BlockChange,
   BlockComparison,
+  BlockPreviewResult,
+  BlockPreviewSpeed,
   BlocksSnapshot,
   BlockVersion,
   BlockWrite,
@@ -26,7 +28,14 @@ import {
   type HistoryEntry,
 } from '../loader';
 import { readVersion } from '../loader/history';
-import { compileBlocks, type CompiledBlocks, type LoadedBlocks } from '../resolve';
+import {
+  compileBlocks,
+  hasTopicMatch,
+  matchableBlocks,
+  type CompiledBlocks,
+  type LoadedBlocks,
+} from '../resolve';
+import type { BlockBodies, BlockFileKind, RuleBlock, SectionBlock, TreatmentBlock } from '../types';
 import { loadedBlocks } from './compiled';
 import { snapshotOf } from './snapshot';
 
@@ -54,6 +63,8 @@ export interface BlocksService {
   /** Undefined when you have no copy of one of ours by that name. */
   compare(ref: BlockRef): Promise<BlockComparison | undefined>;
   keepMine(ref: BlockRef): Promise<BlockWrite>;
+  /** Validates a block file through the loader's schema check and returns its plain-words preview without writing. */
+  preview(ref: BlockRef, text: string): BlockPreviewResult;
   close(): Promise<void>;
 }
 
@@ -95,6 +106,48 @@ const changeOf = ({ line, ref, undo }: ChangeLine): BlockChange => ({
   ...(ref ? { ref } : {}),
   ...(undo ? { undo } : {}),
 });
+
+function speedOf(ref: BlockRef, block: BlockBodies[BlockFileKind]): BlockPreviewSpeed {
+  const empty: LoadedBlocks = { home: { sections: [] }, sections: [], treatments: [], rules: [] };
+  const loaded: LoadedBlocks =
+    ref.kind === 'section'
+      ? { ...empty, sections: [{ name: ref.name, origin: 'yours', block: block as SectionBlock }] }
+      : ref.kind === 'treatment'
+        ? {
+            ...empty,
+            treatments: [{ name: ref.name, origin: 'yours', block: block as TreatmentBlock }],
+          }
+        : ref.kind === 'rule'
+          ? { ...empty, rules: [{ name: ref.name, origin: 'yours', block: block as RuleBlock }] }
+          : empty;
+  const compiled = compileBlocks(loaded);
+  if (matchableBlocks(compiled).length === 0) return 'none';
+  return hasTopicMatch(compiled) ? 'batched' : 'immediate';
+}
+
+const MAX_REASON_CHARS = 2_000;
+
+function clampReason(value: string): string {
+  return value.length <= MAX_REASON_CHARS ? value : `${value.slice(0, MAX_REASON_CHARS - 1)}…`;
+}
+
+function previewOf(ref: BlockRef, text: string, commands?: CommandRegistry): BlockPreviewResult {
+  try {
+    blockPath(ref);
+  } catch (error) {
+    return { ok: false, reason: clampReason(plainReason(error)) };
+  }
+  const check = checkBlockContent(ref.kind, text, commands);
+  if (!check.ok) return { ok: false, reason: clampReason(check.reason) };
+  const file = { kind: ref.kind, name: ref.name, block: check.block };
+  const out = previewBlock(file as Parameters<typeof previewBlock>[0], { commands });
+  return {
+    ok: true,
+    summary: clampReason(out.summary),
+    details: out.details.map(clampReason),
+    speed: speedOf(ref, check.block as BlockBodies[BlockFileKind]),
+  };
+}
 
 export async function openBlocksService(options: BlocksServiceOptions): Promise<BlocksService> {
   const { user, commands } = options;
@@ -155,6 +208,7 @@ export async function openBlocksService(options: BlocksServiceOptions): Promise<
         await loader.keepMine(ref);
         return undefined;
       }),
+    preview: (ref, text) => previewOf(ref, text, commands),
     async close() {
       await loader.close();
       await queue;
