@@ -22,6 +22,7 @@
  */
 
 import type { BlocksSource } from '../screens/settings/blocks/source';
+import type { DataClient } from './client';
 import type { KindsCalls } from './kinds-source';
 import type {
   Account,
@@ -141,6 +142,8 @@ export interface DataRuntime {
   readonly api: DataApi;
   /** Settings → Blocks over the engine (`./blocks-source.ts`). */
   readonly blocks?: BlocksSource;
+  /** The connected engine client for live screens and sheets (`Record/*`, `Blocks/*`). */
+  readonly client?: DataClient;
   /** The first run's kinds review over the engine (`./kinds-source.ts`). */
   readonly kinds?: KindsCalls;
 }
@@ -152,11 +155,15 @@ export function blocksSource(): BlocksSource | undefined {
   return runtime?.blocks;
 }
 
+/** The connected engine client; undefined until a data layer is connected. */
+export function dataClient(): DataClient | undefined {
+  return runtime?.client;
+}
+
 /** The kinds review's engine calls; undefined until a data layer is connected. */
 export function kindsCalls(): KindsCalls | undefined {
   return runtime?.kinds;
 }
-
 /** Installs the data runtime (`connectDataLayer()` does this), or removes it with null. */
 export function installDataRuntime(next: DataRuntime | null): void {
   runtime = next;

@@ -17,6 +17,7 @@ import type { StandIn } from './data/standin';
 import type { ErrorBody, Frame, HomeSectionKey, WindowBody, WindowSection } from './data';
 import { EmptyLine, LowBand, SectionHeader } from './ui/list';
 import {
+  undoStack,
   useAccounts,
   useAccountsLoaded,
   useConnection,
@@ -30,6 +31,8 @@ import {
   navigate,
   openCompose,
   openThread,
+  dismissToast,
+  pushToast,
   useAccountScope,
   useComposeRequest,
   useHomeShellProps,
@@ -38,6 +41,7 @@ import {
   type Screen,
 } from './shell';
 import { HomeScreen as HomeRoute, OneByOneScreen } from './screens/home';
+import { CheckScreen } from './screens/check';
 import { CalendarScreen } from './screens/calendar';
 import { LaterScreen } from './screens/later';
 import { ListScreen, type ListWhich, type OpenKind } from './screens/lists';
@@ -332,6 +336,38 @@ function DoneSlot() {
   return <DoneScreen {...useListProps('done')} />;
 }
 
+/** Check my work in the screen slot: reads real records via Record/home and sends corrections via Record/correct. */
+function CheckSlot({ client }: { readonly client: AppClient }) {
+  return (
+    <CheckScreen
+      client={client}
+      onOpenConversation={id => openThread(id, { from: { label: 'Check my work' } })}
+      onUndoable={({ label, undo }) => {
+        const toastId = `check-${Date.now()}-${label}`;
+        let spent = false;
+        const run = () => {
+          if (spent) return;
+          spent = true;
+          dismissToast(toastId);
+          return undo();
+        };
+        const handle = undoStack.push({ label, undo: run });
+        pushToast({
+          id: toastId,
+          kind: 'info',
+          message: label,
+          undoable: true,
+          actions: [{ id: 'undo', label: 'Undo' }],
+          onAction: () => {
+            handle.forget();
+            void run();
+          },
+        });
+      }}
+    />
+  );
+}
+
 function ListSlot({ which }: { readonly which: ListWhich }) {
   // Keyed by place, so Trash -> Spam -> All mail never carries an open Confirm or a cursor across.
   return <ListScreen key={JSON.stringify(which)} which={which} {...useListProps(which)} />;
@@ -387,7 +423,7 @@ function isListPlace(screen: string): screen is Exclude<ListWhich, { label: stri
 const PanelScreen = lazy(() => import('./shell/panels/PanelScreen'));
 
 /** The screen slot: a code panel is `ui-shell`'s (`shell/panels`); Home, Later, the lists and Done are `ui-home`'s, the reader is `ui-reader`'s (it goes back to where `openThread` recorded), Search is `ui-ask`'s, Settings is `ui-settings`' mounted by `shell/settingsHost`; nothing (so the placeholder) for the rest. */
-export function renderScreen(_client: AppClient, screen: Screen) {
+export function renderScreen(client: AppClient, screen: Screen) {
   if (typeof screen !== 'string' && screen.panel)
     return (
       <Suspense fallback={null}>
@@ -398,6 +434,9 @@ export function renderScreen(_client: AppClient, screen: Screen) {
   if (typeof screen !== 'string' && screen.label === 'compose') return <ComposeSlot />;
   if (typeof screen !== 'string' && screen.label === 'Search') return <SearchScreen />;
   if (typeof screen !== 'string' && screen.label === 'one by one') return <OneByOneSlot />;
+  if (typeof screen !== 'string' && screen.label === 'Check my work') {
+    return <CheckSlot client={client} />;
+  }
   if (typeof screen !== 'string') return <ListSlot which={{ label: screen.label }} />;
   if (screen === 'home') return <HomeSlot />;
   if (screen === 'calendar') return <CalendarSlot />;
