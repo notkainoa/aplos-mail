@@ -335,7 +335,7 @@ export const ask = area('ask', {
   },
   'Agent/run': {
     summary:
-      "Ask the sidebar agent (RETHINK Part 4 items 1 and 2) on Aplos's own agent with your key, or your own Claude Code or Codex. Returns a run id at once and streams `progress` frames with `source: 'agent'`: `step`, `text`, `wrote` (a settings block it changed, with its Undo id) and `request` (a send, forward or delete forever it asks for, which nothing performs). A missing key or CLI ends the run with one `error` frame whose `problem.message` says why.",
+      "Ask the sidebar agent (RETHINK Part 4 items 1 and 2) on Aplos's own agent with your key, or your own Claude Code or Codex. Returns a run id at once and streams `progress` frames with `source: 'agent'`: `step`, `text`, `wrote` (a settings block it changed, with its Undo id), `confirm` (a block write held for your yes because the run read an email; `Agent/write` applies it) and `request` (a send, forward or delete forever it asks for, which nothing performs). A missing key or CLI ends the run with one `error` frame whose `problem.message` says why.",
     kind: 'command',
     scope: 'ai',
     input: z.object({
