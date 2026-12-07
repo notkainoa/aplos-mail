@@ -44,8 +44,6 @@ function readAt(root: string, path: string): string | undefined {
 async function rig(t: { after: (fn: () => Promise<void> | void) => void }): Promise<Rig> {
   const mine = mkdtempSync(join(tmpdir(), 'aplos-blocks-mine-'));
   const ours = mkdtempSync(join(tmpdir(), 'aplos-blocks-ours-'));
-  t.after(() => rmSync(mine, { recursive: true, force: true }));
-  t.after(() => rmSync(ours, { recursive: true, force: true }));
   mkdirSync(join(ours, 'sections'));
   writeFileSync(join(ours, 'sections', 'needs-you.json'), NEEDS_YOU);
   writeFileSync(join(ours, 'home.json'), '{ "sections": ["needs-you"] }\n');
@@ -56,7 +54,12 @@ async function rig(t: { after: (fn: () => Promise<void> | void) => void }): Prom
     defaults: nodeBlockFiles(ours, { readOnly: true }),
     clock: { now: () => now++ },
   });
-  t.after(() => loader.close());
+  // One hook, in this order: the loader stops watching before its folders go.
+  t.after(async () => {
+    await loader.close();
+    rmSync(mine, { recursive: true, force: true });
+    rmSync(ours, { recursive: true, force: true });
+  });
   const deps: BlockToolDeps = { loader, user };
   const history = () =>
     readdirSync(join(mine, '.history'), { recursive: true, encoding: 'utf8' }).sort();
