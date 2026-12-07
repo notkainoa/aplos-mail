@@ -3,15 +3,23 @@
  * command, and how a place maps to a screen. No React here, so the grouping is testable on its own.
  */
 import type { CountsBlock } from '../data';
+import type { RecordCounts } from '../data/records';
 import type { SettingRoute, SettingSection } from '../commands';
 import type { CommandId, IconName } from '../ui/props';
 import type { Screen } from './index';
 
-/** A sidebar row. Search has no screen of its own yet, so it opens a labelled placeholder; Help opens Settings at its "Help & about" section (`placeRoute`). */
+/**
+ * A sidebar row. Newsletters, Receipts and records and Everything else are views of the records in those sections
+ * (RETHINK Part 2); Calendar is out of the default version, so no group shows it; Help opens Settings at its
+ * "Help & about" section (`placeRoute`).
+ */
 export type PlaceId =
   | 'search'
   | 'home'
   | 'later'
+  | 'newsletters'
+  | 'records'
+  | 'everythingElse'
   | 'calendar'
   | 'all'
   | 'done'
@@ -27,7 +35,8 @@ export interface Place {
   readonly id: PlaceId;
   readonly label: string;
   readonly icon: IconName;
-  readonly commandId: CommandId;
+  /** The registry command that opens it (and gives its keycap); absent for a place with no command yet. */
+  readonly commandId?: CommandId;
   /** Second tooltip line. */
   readonly tooltip?: string;
 }
@@ -39,6 +48,9 @@ const PLACES: Readonly<Record<PlaceId, Place>> = {
   search: { id: 'search', label: 'Search', icon: 'search', commandId: 'nav.search' },
   home: { id: 'home', label: 'Home', icon: 'home', commandId: 'nav.home' },
   later: { id: 'later', label: 'Later', icon: 'clock', commandId: 'nav.later' },
+  newsletters: { id: 'newsletters', label: 'Newsletters', icon: 'file-text' },
+  records: { id: 'records', label: 'Receipts and records', icon: 'file-archive' },
+  everythingElse: { id: 'everythingElse', label: 'Everything else', icon: 'more' },
   calendar: { id: 'calendar', label: 'Calendar', icon: 'calendar', commandId: 'nav.calendar' },
   all: { id: 'all', label: 'All mail', icon: 'tray', commandId: 'nav.allMail' },
   done: {
@@ -56,10 +68,15 @@ const PLACES: Readonly<Record<PlaceId, Place>> = {
   help: { id: 'help', label: 'Help', icon: 'help', commandId: 'app.shortcuts' },
 };
 
-/** The first group, which carries no label. */
-export const TOP_PLACES: readonly Place[] = ['search', 'home', 'later', 'calendar'].map(
-  id => PLACES[id as PlaceId],
-);
+/** The first group, which carries no label: Search, Home, Later and the record sections Home never shows. */
+export const TOP_PLACES: readonly Place[] = [
+  'search',
+  'home',
+  'later',
+  'newsletters',
+  'records',
+  'everythingElse',
+].map(id => PLACES[id as PlaceId]);
 
 /** The "Mail" group, in DESIGN 7.1's order. */
 export const MAIL_PLACES: readonly Place[] = ['all', 'done', 'drafts', 'sent', 'spam', 'trash'].map(
@@ -74,10 +91,6 @@ export const FOOTER_PLACES: readonly Place[] = ['settings', 'help'].map(
 /** Every place, group by group, for the minimised menu. */
 export const ALL_PLACES: readonly Place[] = [...TOP_PLACES, ...MAIL_PLACES, ...FOOTER_PLACES];
 
-const LABEL_SCREENS: Readonly<Partial<Record<PlaceId, string>>> = {
-  search: 'Search',
-};
-
 /** The Settings route a place opens instead of a plain screen, when it has one (Help → "Help & about"). */
 export function placeRoute(id: PlaceId): SettingRoute | null {
   return id === 'help' ? 'settings/help' : null;
@@ -85,19 +98,12 @@ export function placeRoute(id: PlaceId): SettingRoute | null {
 
 /** The screen a place opens. Help's screen is `settings`; `placeRoute` selects the section. */
 export function placeScreen(id: PlaceId): Screen {
-  if (id === 'help') return 'settings';
-  const label = LABEL_SCREENS[id];
-  return label ? { label } : (id as Exclude<Screen, { label: string }>);
+  return id === 'help' ? 'settings' : id;
 }
 
-/** The place a screen belongs to, or null when no row stands for it (a placeholder another lane opened). */
+/** The place a screen belongs to, or null when no row stands for it (the reader, a panel, a placeholder). */
 export function screenPlace(screen: Screen): PlaceId | null {
-  if (typeof screen === 'string') return screen;
-  if (screen.panel) return null;
-  const found = (Object.keys(LABEL_SCREENS) as PlaceId[]).find(
-    id => LABEL_SCREENS[id] === screen.label,
-  );
-  return found ?? null;
+  return typeof screen === 'string' ? screen : null;
 }
 
 /**
@@ -129,14 +135,19 @@ export function screenLabel(screen: Screen): string {
   return typeof screen === 'string' ? PLACES[screen].label : screen.label;
 }
 
-/** Row counts (DESIGN 7.1): Home is Do now plus Important updates, Later what has come due, Drafts the drafts. Hidden during first sync; zero shows nothing. */
+/**
+ * Row counts (DESIGN 7.1, RETHINK Part 2): Home is the records in Needs you, Later what has come due, Drafts the drafts,
+ * Everything else its unread records. Hidden during first sync; zero shows nothing.
+ */
 export function placeCounts(
   counts: CountsBlock,
+  records: RecordCounts,
   hidden: boolean,
 ): Readonly<Partial<Record<PlaceId, number>>> {
   if (hidden) return {};
   const out: Partial<Record<PlaceId, number>> = {};
-  if (counts.home > 0) out.home = counts.home;
+  if (records.needsYou > 0) out.home = records.needsYou;
+  if (records.everythingElse > 0) out.everythingElse = records.everythingElse;
   if (counts.laterDue > 0) out.later = counts.laterDue;
   if (counts.drafts > 0) out.drafts = counts.drafts;
   return out;

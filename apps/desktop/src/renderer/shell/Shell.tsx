@@ -22,6 +22,7 @@ import {
   useCounts,
   useSettings,
 } from '../data';
+import { useRecordCounts } from '../data/records';
 // ui-ask's index also pulls the hosts' stylesheets, which node's test runner cannot load; the store module is
 // css-free and is the same object the index re-exports.
 import { askStore } from '../screens/ask/askStore';
@@ -70,20 +71,16 @@ import {
 export interface ShellProps {
   /** A screen's content, or undefined for the placeholder line. */
   readonly renderScreen?: (screen: Screen) => ReactNode | undefined;
-  /** The dock's content for the open tab (ui-ask's `AskDockHost`; DESIGN 7.7); the shell wraps it in the second pane. */
-  readonly renderDock?: (
-    tab: 'ask' | 'today',
-    onTab: (tab: 'ask' | 'today') => void,
-    close: () => void,
-  ) => ReactNode;
+  /** The dock's content: the sidebar agent (ui-ask's `SidebarDockHost`, RETHINK Part 4); the shell wraps it in the second pane. */
+  readonly renderDock?: (close: () => void) => ReactNode;
 }
 
-/** Which dock tab the pane header's Ask and Today buttons show as pressed; `closed` mounts no dock pane. */
-export type DockTab = 'closed' | 'ask' | 'today';
+/** Whether the sidebar agent shows in the dock (the pane header's Ask is pressed); `closed` mounts no dock pane. */
+export type DockTab = 'closed' | 'ask';
 
 /** The commands the shell answers itself: the dock, palette and sidebar toggles. A mounted host's own registration shadows these. */
 export function shellCommands(actions: {
-  readonly openTab: (tab: 'ask' | 'today') => void;
+  readonly openTab: (tab: 'ask') => void;
   readonly toggleDock: () => void;
   readonly togglePalette: () => void;
   readonly toggleSidebar: () => void;
@@ -92,7 +89,6 @@ export function shellCommands(actions: {
     'app.palette': { run: () => actions.togglePalette() },
     'app.sidebar': { run: () => actions.toggleSidebar() },
     'ask.open': { run: () => actions.openTab('ask') },
-    'nav.today': { run: () => actions.openTab('today') },
     'ask.toggleDock': { run: () => actions.toggleDock() },
     'ask.dictate': {
       // Hold A with the dock closed: open it and leave a pending dictation the host starts on mount
@@ -149,10 +145,9 @@ function ShellCommands(props: Parameters<typeof shellCommands>[0]) {
   return null;
 }
 
-/** Focus the pane header's Ask or Today button after the dock they owned closes; a no-op where there is no DOM. */
-export function focusDockButton(tab: 'ask' | 'today'): void {
+/** Focus the pane header's Ask button after the dock it owned closes; a no-op where there is no DOM. */
+export function focusDockButton(): void {
   if (typeof document === 'undefined') return;
-  const label = tab === 'ask' ? 'Ask' : 'Today';
   const tools = document.querySelectorAll<HTMLElement>(
     '.ui-pane[data-kind="main"] .ui-pane__tools button',
   );
@@ -162,7 +157,7 @@ export function focusDockButton(tab: 'ask' | 'today'): void {
       button.querySelector('.ui-part-button__label, .ui-button-label')?.textContent ??
       button.getAttribute('aria-label')
     )?.trim();
-    if (name === label) {
+    if (name === 'Ask') {
       button.focus();
       return;
     }
@@ -172,30 +167,22 @@ export function focusDockButton(tab: 'ask' | 'today'): void {
 /** How often a command asked for the dock (the palette's Ask row, `askStore.open`); 0 at start-up. */
 const dockOpenTick = () => askStore.get().openTick;
 
-/** The tab a new open request asks for, or undefined when `tick` is the value the frame mounted with. */
-export function dockRequest(mountTick: number, tick: number): 'ask' | 'today' | undefined {
-  return tick !== mountTick ? askStore.get().tab : undefined;
+/** True when an open request came after the frame mounted with `mountTick`. */
+export function dockRequest(mountTick: number, tick: number): boolean {
+  return tick !== mountTick;
 }
 
-/** The dock the saved settings reopen to: the remembered tab, or closed on a first run (open false, DESIGN 7.7). */
-export function dockSeed(saved: {
-  readonly open: boolean;
-  readonly tab: 'ask' | 'today';
-}): DockTab {
-  return saved.open ? saved.tab : 'closed';
+/**
+ * The dock the saved settings reopen to: the sidebar agent when it was left open, closed on a first run (open false,
+ * DESIGN 7.7). Today left the default version (RETHINK Part 2), so a remembered Today tab reopens the agent.
+ */
+export function dockSeed(saved: { readonly open: boolean }): DockTab {
+  return saved.open ? 'ask' : 'closed';
 }
 
-/** The `settings.ui.dock` {open, tab} a dock state writes back: the open flag and the tab to reopen — the last shown, when closed. */
-export function dockPersistPatch(
-  dock: DockTab,
-  lastTab: 'ask' | 'today',
-): { readonly open: boolean; readonly tab: 'ask' | 'today' } {
-  return { open: dock !== 'closed', tab: dock === 'closed' ? lastTab : dock };
-}
-
-/** The dock pane's landmark name for the tab it shows. */
-export function dockLabel(dock: DockTab): string {
-  return dock === 'today' ? 'Today' : 'Ask';
+/** The `settings.ui.dock` {open, tab} a dock state writes back: whether it is open, and always the agent's tab. */
+export function dockPersistPatch(dock: DockTab): { readonly open: boolean; readonly tab: 'ask' } {
+  return { open: dock !== 'closed', tab: 'ask' };
 }
 
 export function paneHeader(
@@ -211,10 +198,7 @@ export function paneHeader(
         scope: 'mail',
         onPress: () => setDock(dock === 'ask' ? 'closed' : 'ask'),
       },
-      today: {
-        pressed: dock === 'today',
-        onPress: () => setDock(dock === 'today' ? 'closed' : 'today'),
-      },
+      today: { pressed: false, onPress: () => undefined },
     },
     part,
     run,
@@ -418,8 +402,6 @@ export interface ShellLayoutProps {
   readonly toasts: ReactNode;
   /** The dock's content (DESIGN 7.7); mounted as the second pane beside the main one. */
   readonly dock?: ReactNode;
-  /** The dock pane's landmark name: the open tab's ('Ask' or 'Today'). */
-  readonly dockLabel?: string;
   /** Singletons beside the pane: the sheet and palette hosts. */
   readonly overlay?: ReactNode;
   /** The screen slot's content. */
@@ -512,7 +494,7 @@ export function ShellLayout(props: ShellLayoutProps) {
           {props.toasts}
         </Pane>
         {props.dock ? (
-          <Pane kind="dock" label={props.dockLabel ?? 'Ask'}>
+          <Pane kind="dock" label="Ask">
             {props.dock}
           </Pane>
         ) : null}
@@ -538,12 +520,12 @@ type FramedProps = Omit<ShellLayoutProps, 'header' | 'dock'> & {
   readonly dockPane?: ReactNode;
 };
 
-/** The layout with the pane header the mounted screen's part asks for (`usePaneHeaderPart`) plus Ask and Today; sits inside the key providers so a tool press can run a command. */
+/** The layout with the pane header the mounted screen's part asks for (`usePaneHeaderPart`) plus Ask; sits inside the key providers so a tool press can run a command. */
 function FramedLayout({ dock, setDock, dockPane, ...layout }: FramedProps) {
   const part = usePaneHeaderParts();
   const run = useRunCommand();
   const header = useMemo(() => paneHeader(dock, setDock, part, run), [dock, setDock, part, run]);
-  return <ShellLayout {...layout} header={header} dock={dockPane} dockLabel={dockLabel(dock)} />;
+  return <ShellLayout {...layout} header={header} dock={dockPane} />;
 }
 
 function ShellFrame({ renderScreen, renderDock }: ShellProps) {
@@ -559,6 +541,7 @@ function ShellFrame({ renderScreen, renderDock }: ShellProps) {
     if (scopeIsStale(scope, accounts, accountsLoaded)) setAccountScope(null);
   }, [scope, accounts, accountsLoaded]);
   const counts = useCounts(scope ?? undefined);
+  const recordCounts = useRecordCounts(scope ?? undefined);
   const settings = useSettings();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -583,7 +566,6 @@ function ShellFrame({ renderScreen, renderDock }: ShellProps) {
   // remembered-open dock never flashes, and a dock the owner already moved keeps their choice.
   const dockRestored = useRef(false);
   const dockTouched = useRef(false);
-  const lastDockTab = useRef<'ask' | 'today'>('ask');
   const setDock = useCallback((next: SetStateAction<DockTab>) => {
     dockTouched.current = true;
     setDockState(next);
@@ -591,10 +573,9 @@ function ShellFrame({ renderScreen, renderDock }: ShellProps) {
   // {open, tab} are remembered on every change — the host owns width — but never before the saved value seeded,
   // so a first run can't write 'closed' over a remembered 'open'.
   useEffect(() => {
-    if (dock !== 'closed') lastDockTab.current = dock;
     const current = settingsRef.current;
     if (!dockRestored.current || !current) return;
-    const next = dockPersistPatch(dock, lastDockTab.current);
+    const next = dockPersistPatch(dock);
     if (current.ui.dock.open === next.open && current.ui.dock.tab === next.tab) return;
     void api.settings
       .set({ patch: { ui: { dock: { ...current.ui.dock, ...next } } } })
@@ -605,14 +586,13 @@ function ShellFrame({ renderScreen, renderDock }: ShellProps) {
     dockRestored.current = true;
     if (dockTouched.current) {
       // The owner acted before settings landed: write their choice back, not the saved value.
-      const next = dockPersistPatch(dock, lastDockTab.current);
+      const next = dockPersistPatch(dock);
       if (settings.ui.dock.open !== next.open || settings.ui.dock.tab !== next.tab)
         void api.settings
           .set({ patch: { ui: { dock: { ...settings.ui.dock, ...next } } } })
           .catch(() => undefined);
       return;
     }
-    lastDockTab.current = settings.ui.dock.tab;
     const seeded = dockSeed(settings.ui.dock);
     if (seeded !== 'closed') setDockState(seeded);
   }, [settings, dock]);
@@ -622,8 +602,7 @@ function ShellFrame({ renderScreen, renderDock }: ShellProps) {
   // a remounted frame would otherwise pop the dock open unasked on the store's last tab.
   const mountTick = useRef(dockTick);
   useEffect(() => {
-    const tab = dockRequest(mountTick.current, dockTick);
-    if (tab) setDock(tab);
+    if (dockRequest(mountTick.current, dockTick)) setDock('ask');
   }, [dockTick, setDock]);
   // Search's `>` asks for the palette with a seeded query (screens/palette REQUESTS.md).
   useEffect(() => onPaletteOpenRequest(() => setPaletteOpen(true)), []);
@@ -632,9 +611,9 @@ function ShellFrame({ renderScreen, renderDock }: ShellProps) {
   useEffect(() => {
     const was = lastDock.current;
     lastDock.current = dock;
-    if (was !== 'closed' && dock === 'closed' && dockFocusOrphaned()) focusDockButton(was);
+    if (was !== 'closed' && dock === 'closed' && dockFocusOrphaned()) focusDockButton();
   }, [dock]);
-  const openTab = useCallback((tab: 'ask' | 'today') => setDock(tab), [setDock]);
+  const openTab = useCallback((tab: 'ask') => setDock(tab), [setDock]);
   const toggleDock = useCallback(
     () => setDock(d => (d === 'closed' ? 'ask' : 'closed')),
     [setDock],
@@ -647,8 +626,7 @@ function ShellFrame({ renderScreen, renderDock }: ShellProps) {
     if (settingsRef.current?.ui.sidebarMinimised === true) return;
     toggleCollapsed();
   }, []);
-  const dockPane =
-    renderDock && dock !== 'closed' ? renderDock(dock, openTab, closeDock) : undefined;
+  const dockPane = renderDock && dock !== 'closed' ? renderDock(closeDock) : undefined;
   const account = (
     <AccountMenu
       accounts={accounts}
@@ -672,7 +650,7 @@ function ShellFrame({ renderScreen, renderDock }: ShellProps) {
         setDock={setDock}
         dockPane={dockPane}
         screen={screen}
-        counts={placeCounts(counts.counts, counts.hidden)}
+        counts={placeCounts(counts.counts, recordCounts, counts.hidden)}
         minimised={minimised}
         chrome={chrome}
         mac={mac}

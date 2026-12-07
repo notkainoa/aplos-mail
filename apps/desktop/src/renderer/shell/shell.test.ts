@@ -98,9 +98,16 @@ test('the sidebar has its groups in order: places, the Mail label, Mail rows, th
 test('counts show when the baseline is done and hide during first sync', async () => {
   const { connection } = await boot('demo');
   const session = connection.layer.session;
-  const shown = placeCounts(session.counts!.all, false);
-  assert.ok((shown.home ?? 0) > 0, 'Home shows Do now plus Important updates');
-  assert.deepEqual(placeCounts(session.counts!.all, true), {});
+  const records = { needsYou: 2, everythingElse: 5 };
+  const shown = placeCounts(session.counts!.all, records, false);
+  assert.equal(shown.home, 2, 'Home counts the records in Needs you, not the old lanes');
+  assert.equal(shown.everythingElse, 5, 'Everything else counts its unread records');
+  assert.deepEqual(placeCounts(session.counts!.all, records, true), {});
+  assert.deepEqual(
+    placeCounts(session.counts!.all, { needsYou: 0, everythingElse: 0 }, false).home,
+    undefined,
+    'an empty Needs you shows no count, whatever the old lanes hold',
+  );
   assert.match(render(), /ui-puck__count/);
 
   session.accounts = session.accounts.map(account => ({ ...account, baselineDoneAt: undefined }));
@@ -229,8 +236,8 @@ test('other screens show a plain placeholder line, not another lane’s content'
   await boot('demo');
   navigate('later');
   assert.match(render(), /Nothing set aside for later/);
-  navigate({ label: 'Search' });
-  assert.match(render(), /Search isn’t in this build yet/);
+  navigate({ label: 'Reports' });
+  assert.match(render(), /Reports isn’t in this build yet/);
 });
 
 test('the open reconnect sheet is hosted over the shell', async () => {
@@ -353,33 +360,6 @@ test('the dock is closed on first run, opens beside the main pane, and ⌘K reac
   assert.match(docked, /dock body/);
   assert.match(docked, /data-kind="dock"[^>]*aria-label="Ask"/, 'the dock landmark is the Ask tab');
 
-  // On the Today tab the landmark says so.
-  const today = renderToStaticMarkup(
-    createElement(ShellLayout, {
-      screen: 'home',
-      counts: {},
-      minimised: false,
-      chrome: { fullscreen: false, collapsed: false },
-      mac: false,
-      onNavigate: () => undefined,
-      onCompose: () => undefined,
-      onToggleSidebar: () => undefined,
-      accountSwitcher: null,
-      status: null,
-      header: paneHeader(
-        'today',
-        () => undefined,
-        {},
-        () => undefined,
-      ),
-      toasts: null,
-      dock: createElement('div', null, 'today body'),
-      dockLabel: 'Today',
-      children: createElement('div', null, 'home body'),
-    }),
-  );
-  assert.match(today, /data-kind="dock"[^>]*aria-label="Today"/);
-
   // The shell's own table: ⌘K toggles the palette, the dock keys open and toggle it (a mounted host shadows them).
   const ctx = context(['global']);
   let palette = false;
@@ -397,8 +377,8 @@ test('the dock is closed on first run, opens beside the main pane, and ⌘K reac
   commands['app.palette']!.run(ctx);
   assert.equal(palette, false, '⌘K again closes it');
   commands['ask.open']!.run(ctx);
-  commands['nav.today']!.run(ctx);
-  assert.deepEqual(opened, ['ask', 'today']);
+  assert.deepEqual(opened, ['ask']);
+  assert.equal(commands['nav.today'], undefined, 'Today left the default version');
 
   // Mounted in the overlay slot, the open palette draws its panel.
   const paletteHtml = renderToStaticMarkup(

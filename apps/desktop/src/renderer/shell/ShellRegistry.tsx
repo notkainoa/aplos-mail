@@ -24,7 +24,7 @@ export interface ShellRegistry {
 /** One handler per sidebar place, keyed by the place's command (nav.home, nav.later, ..., app.settings): it opens the screen the sidebar row opens — a place with a Settings route (Help's `app.shortcuts`) deep-links it instead. */
 export function placeHandlers(): CommandHandlerTable {
   return Object.fromEntries(
-    ALL_PLACES.map(place => [
+    ALL_PLACES.filter(place => place.commandId !== undefined).map(place => [
       place.commandId,
       {
         run: () => {

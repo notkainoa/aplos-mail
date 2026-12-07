@@ -36,11 +36,13 @@ const homeState = { stack: ['global', 'home'] as const, target: null, conditions
 
 test('Ctrl+1..8 through the key dispatcher open the sidebar places', () => {
   const shell = shellRegistryFor(createAppRegistry());
-  const expected = ['home', 'later', 'all', 'drafts', 'sent', 'calendar', 'trash', 'spam'];
+  // Ctrl+6 was Calendar, which left the default version (RETHINK Part 2): it opens nothing now.
+  const expected = ['home', 'later', 'all', 'drafts', 'sent', null, 'trash', 'spam'];
   expected.forEach((screen, index) => {
     setScreen('settings');
-    assert.equal(dispatchShellKey(shell.registry, homeState, ctrl(String(index + 1))), true);
-    assert.equal(getScreen(), screen, `Ctrl+${index + 1}`);
+    const ran = dispatchShellKey(shell.registry, homeState, ctrl(String(index + 1)));
+    assert.equal(getScreen(), screen ?? 'settings', `Ctrl+${index + 1}`);
+    if (screen) assert.equal(ran, true, `Ctrl+${index + 1}`);
   });
 });
 

@@ -13,7 +13,7 @@ test('browser preview renders the app shell and stays on loopback', async ({ pag
   await expect(page).toHaveTitle('Aplos Mail');
   const places = page.getByRole('navigation', { name: 'Places' });
   await expect(places).toBeVisible();
-  for (const name of ['Search', 'Home', 'Later', 'Calendar']) {
+  for (const name of ['Search', 'Home', 'Later', 'Newsletters']) {
     await expect(places.getByRole('button', { name: new RegExp(`^${name}`) })).toBeVisible();
   }
   const mail = page.getByRole('navigation', { name: 'Mail' });
