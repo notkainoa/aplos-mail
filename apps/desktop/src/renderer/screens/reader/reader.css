@@ -56,6 +56,11 @@
   block-size: calc(var(--space-7) * 8);
 }
 
+/* A thread with no record (sent mail only) has nothing for the panel to show. */
+.aplos-reader__panel[hidden] {
+  display: none;
+}
+
 /* A letter laying itself out off paper: out of flow and invisible, but measured. Never display:none, which would
    give the frame no width to measure at. */
 .aplos-reader__letter[data-paper='false'] {

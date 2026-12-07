@@ -5,8 +5,8 @@
  * shows Retry. The record is the engine's (`api.record`): a correction says so on the core's toast, with Undo, and
  * a `Record` change re-reads the one on show. Reply and the rest come back as keys and run through the shell's key layer.
  */
-import { useEffect, useMemo, useRef, type RefObject } from 'react';
-import type { PanelKeys } from '@aplos/contract/panels/protocol';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import type { PanelGrant, PanelKeys, PanelRecord } from '@aplos/contract/panels/protocol';
 import { chordId } from '../../commands/keys';
 import type { Registry } from '../../commands/registry';
 import { api, subscribeRecords, type ThreadAction } from '../../data';
@@ -18,7 +18,9 @@ import {
   type Triage,
 } from '../../shell/panels/api-core';
 import { apiRecordPort, type Corrected } from '../../shell/panels/api-records';
-import { grantFor } from '../../shell/panels/grant';
+import { grantFor, sectionGranted } from '../../shell/panels/grant';
+import { usePanels, type InstalledPanel } from '../../shell/panels/installs';
+import { loadablePanel } from '../../shell/panels/open';
 import { PanelFrame } from '../../shell/panels/PanelFrame';
 import { liveTheme } from '../../shell/panels/theme';
 import { failurePhrase } from '../home/homeRows';
@@ -46,6 +48,36 @@ export interface ReaderPanelHostProps {
   readonly actions: ReaderActions;
   /** The reader's root: keys the panel hands back are replayed here, under the shell's key layer. */
   readonly root: RefObject<HTMLElement | null>;
+  /** Whether the panel shows this thread (it has a record the grant covers); the letter keeps its own bar when not. */
+  onUp?(up: boolean): void;
+}
+
+/**
+ * The grant of the reader main serves: ours with what its manifest asks, or a copy of yours in its place with only what
+ * you gave it. None while main has listed no reader that may load.
+ */
+export function readerGrantOf(panel: InstalledPanel | undefined): PanelGrant | null {
+  if (!panel) return null;
+  return (panel.source === 'default' ? READER_GRANT : panel.grant) ?? null;
+}
+
+/** The panel shows a thread only when it has a record and the grant covers its section. */
+export function panelShows(record: PanelRecord | undefined, grant: PanelGrant | null): boolean {
+  return !!record && !!grant && sectionGranted(grant, record.section);
+}
+
+type MakeKey = (type: 'keydown' | 'keyup', init: KeyboardEventInit) => Event;
+const keyEvent: MakeKey = (type, init) => new KeyboardEvent(type, init);
+
+/** A key the panel handed back, pressed and let go, so the shell never takes it for a held key. */
+export function replayChord(
+  target: EventTarget | null | undefined,
+  chord: string,
+  make = keyEvent,
+) {
+  const init = keyInitOf(chord);
+  target?.dispatchEvent(make('keydown', init));
+  target?.dispatchEvent(make('keyup', init));
 }
 
 /** The thread action a panel change stands for, for the core's refusal wording. */
@@ -153,7 +185,7 @@ function readerCore(current: { readonly current: Current }): ApiCore {
         : null,
     refusal: refusalOf,
     open: id => letterOf(now().root.current, id)?.scrollIntoView({ block: 'start' }),
-    key: chord => now().root.current?.dispatchEvent(new KeyboardEvent('keydown', keyInitOf(chord))),
+    key: chord => replayChord(now().root.current, chord),
     keys: () => panelKeysOf(now().registry),
     theme: () => liveTheme(),
     density: () => 'comfortable',
@@ -165,25 +197,41 @@ export function ReaderPanelHost(props: ReaderPanelHostProps) {
   const latest = useRef<Current>({ ...props, registry });
   latest.current = { ...props, registry };
   const core = useMemo(() => readerCore(latest), []);
+  const listed = loadablePanel(usePanels(), READER_PANEL_MANIFEST.name);
+  const key = listed ? JSON.stringify([listed.manifest, listed.grant]) : '';
+  // Same manifest and grant, same frame: a fresh list from main must not reconnect the panel.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const panel = useMemo(() => listed, [key]);
+  const grant = readerGrantOf(panel);
+  const [up, setUp] = useState(false);
+  const { threadId } = props;
   // A record that changed under the panel (a correction, a new decision) reaches it as a record change.
-  useEffect(
-    () =>
-      subscribeRecords(() => {
-        const id = latest.current.threadId;
-        void core.record(id).then(record => {
-          if (record && id === latest.current.threadId) core.emit([{ change: 'moved', record }]);
-        });
-      }),
-    [core],
-  );
-  if (!READER_GRANT) return null;
+  useEffect(() => {
+    let live = true;
+    const check = (changed: boolean) =>
+      void core.record(threadId).then(record => {
+        if (!live) return;
+        setUp(panelShows(record, grant));
+        if (record && changed) core.emit([{ change: 'moved', record }]);
+      });
+    check(false);
+    const unsubscribe = subscribeRecords(() => check(true));
+    return () => {
+      live = false;
+      unsubscribe();
+    };
+  }, [core, threadId, grant]);
+  const shows = up && grant !== null;
+  useEffect(() => latest.current.onUp?.(shows), [shows]);
+  if (!panel || !grant) return null;
   return (
-    <div className="aplos-reader__panel">
+    <div className="aplos-reader__panel" hidden={!shows}>
       <PanelFrame
-        manifest={READER_PANEL_MANIFEST}
-        grant={READER_GRANT}
+        key={key}
+        manifest={panel.manifest}
+        grant={grant}
         core={core}
-        conversationId={props.threadId}
+        conversationId={threadId}
       />
     </div>
   );
