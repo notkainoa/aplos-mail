@@ -9,6 +9,8 @@ import type { PanelGrant } from '@aplos/contract/panels/protocol';
 import { PANEL_PORT_MESSAGE, PANEL_SANDBOX, panelUrl } from './frame';
 import { replayCoreChord, type PanelChordSubscribe, bridgeChords } from './keys';
 import { createPanelWall, type DropReason, type PanelCore, type PanelWall } from './wall';
+import { useShellRegistry } from '../ShellRegistry';
+import { usePanels } from './installs';
 
 export interface PanelFrameProps {
   readonly manifest: PanelManifest;
@@ -58,13 +60,31 @@ function connect(frame: HTMLIFrameElement, props: PanelFrameProps): () => void {
   };
 }
 
+/** While the frame is up, the palette's run of `<panel>.<id>` sends `command` through the wall. */
+function usePanelCommandHandlers(manifest: PanelManifest, wall: { current: PanelWall | null }) {
+  const { registry } = useShellRegistry();
+  const panels = usePanels();
+  useEffect(() => {
+    const detach = manifest.commands
+      .map(command => `${manifest.name}.${command.id}`)
+      .filter(id => registry.get(id) !== undefined)
+      .map(id =>
+        registry.attach(id, {
+          run: () => wall.current?.command(id.slice(manifest.name.length + 1)),
+        }),
+      );
+    return () => detach.forEach(stop => stop());
+  }, [manifest, registry, panels, wall]);
+}
+
 export function PanelFrame(props: PanelFrameProps): JSX.Element | null {
   const frame = useRef<HTMLIFrameElement>(null);
-  const latest = useRef(props);
   const wall = useRef<PanelWall | null>(null);
+  const latest = useRef(props);
   useEffect(() => {
     latest.current = props;
   });
+  usePanelCommandHandlers(props.manifest, wall);
   const { manifest, grant, core, subscribeChords, conversationId } = props;
   const srcDoc = props.srcDoc;
   const src = srcDoc === undefined ? (props.src ?? panelUrl(manifest.name)) : undefined;

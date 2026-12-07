@@ -37,6 +37,7 @@ import { focusRegion, type RegionRoot } from './regions';
 import { KeysProviders, useRunCommand } from './KeysProviders';
 import { MinimisedNav } from './MinimisedNav';
 import { SheetHost } from './SheetHost';
+import { PanelInstalls } from './panels/PanelInstalls';
 import { ShortcutsHost } from './ShortcutsHost';
 import { Sidebar } from './Sidebar';
 import { StatusHost } from './StatusHost';
@@ -665,6 +666,7 @@ function ShellFrame({ renderScreen, renderDock }: ShellProps) {
         togglePalette={togglePalette}
         toggleSidebar={toggleSidebar}
       />
+      <PanelInstalls />
       <FramedLayout
         dock={dock}
         setDock={setDock}

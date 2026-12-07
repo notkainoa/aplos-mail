@@ -219,6 +219,7 @@ export class CommitRun implements WriteScope {
       origin: this.input.origin,
       step: this.input.step,
       seq: this.seq,
+      coarse: this.coarse,
       now: () => this.now(),
       run: (sql, ...params) => this.q(sql).run(...params),
       get: (sql, ...params) => this.q(sql).get(...params),

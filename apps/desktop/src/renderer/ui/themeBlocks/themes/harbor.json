@@ -1,0 +1,15 @@
+{
+  "light": {
+    "--paper": "#fbfcfd",
+    "--float": "#fbfcfd",
+    "--accent": "#1f5f8b",
+    "--accent-wash": "#1f5f8b12",
+    "--selection": "#1f5f8b2e"
+  },
+  "night": {
+    "--paper": "#1b2129",
+    "--accent": "#7fb6dd",
+    "--accent-wash": "#7fb6dd24",
+    "--selection": "#7fb6dd38"
+  }
+}

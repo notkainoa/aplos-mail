@@ -1,0 +1,293 @@
+import type { Input, Output, Receipt } from '@aplos/contract';
+import { ContractError } from '@aplos/contract/contract-error';
+import type { PanelRecord } from '@aplos/contract/panels/protocol';
+import { loadedBlocks } from '../../blocks/live/compiled';
+import { compileBlocks } from '../../blocks/resolve';
+import type { MethodContext } from '../../methods/types';
+import { StoreError, type StorePort, type StoreReader } from '../../store/port';
+import { splitId } from '../../views/compile';
+import { newestHistory, type DecidedBy, type RecordWrite, type Treatment } from '../record';
+import { correct } from './correct';
+
+/*
+ * The record through the contract (lazy-loaded): `Record/get` for the reader, `Record/home` for Home's feed, and
+ * `Record/correct` / `Record/undo` over `correct.ts`. Panels see the record's fields, never the email's text.
+ */
+
+/** The shipped `home` file's order (`blocks/defaults/home.json`), for an engine the host gave no block folder. */
+export const DEFAULT_HOME_ORDER: readonly string[] = [
+  'needsYou',
+  'updates',
+  'newPeople',
+  'waitingOn',
+];
+
+const PAGE = 200;
+const NOT_FOUND = 'That conversation has no record yet.';
+
+interface Row {
+  [k: string]: string | number | null;
+  thread_id: number;
+  account_id: string;
+  remote_id: string;
+  decided_from: string;
+  seen_upto: string | null;
+  job: RecordWrite['job'];
+  kind: string | null;
+  section: string;
+  treatment: Treatment;
+  short: string | null;
+  facts_json: string | null;
+  why: string;
+  topics_json: string | null;
+  confidence: number | null;
+  sure: number;
+  decided_by: DecidedBy;
+  model: string | null;
+  decided_at: number;
+  subject: string | null;
+  last_date: number;
+  unread_count: number;
+  msg_count: number;
+  from_name: string | null;
+  from_addr: string | null;
+}
+
+const SELECT = `SELECT r.thread_id, t.account_id, t.remote_id, r.decided_from, r.seen_upto, r.job, r.kind, r.section,
+  r.treatment, r.short, r.facts_json, r.why, r.topics_json, r.confidence, r.sure, r.decided_by, r.model, r.decided_at,
+  t.subject, t.last_date, t.unread_count, t.msg_count, m.from_name, m.from_addr
+FROM thread_record r JOIN threads t ON t.id = r.thread_id
+LEFT JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from`;
+
+const parsed = <T>(json: string | null): T | undefined =>
+  json ? (JSON.parse(json) as T) : undefined;
+const clip = (s: string | null | undefined, max: number) => (s ? s.slice(0, max) : undefined);
+
+function fromOf(r: Row): PanelRecord['headers']['from'] {
+  const from: PanelRecord['headers']['from'] = {};
+  const name = clip(r.from_name, 200);
+  const address = clip(r.from_addr, 320);
+  if (name) from.name = name;
+  if (address) from.address = address;
+  return from;
+}
+
+/** Drops absent fields, so the record parses as the contract's optional fields. */
+function defined<T extends object>(o: T): T {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+}
+
+export function panelRecord(r: Row): PanelRecord {
+  return defined({
+    conversationId: `${r.account_id}:${r.remote_id}`,
+    accountId: r.account_id,
+    decidedFrom: r.decided_from,
+    seenUpTo: r.seen_upto ?? undefined,
+    job: r.job,
+    kind: clip(r.kind, 100),
+    section: r.section,
+    treatment: r.treatment,
+    short: clip(r.short, 2_000),
+    facts: parsed<RecordWrite['facts']>(r.facts_json) as PanelRecord['facts'],
+    why: r.why.slice(0, 500),
+    topics: parsed<RecordWrite['topics']>(r.topics_json) as PanelRecord['topics'],
+    confidence: r.confidence ?? undefined,
+    sure: r.sure === 1,
+    decidedBy: r.decided_by,
+    model: clip(r.model, 200),
+    decidedAt: r.decided_at,
+    headers: {
+      from: fromOf(r),
+      subject: (r.subject ?? '').slice(0, 2_000),
+      date: r.last_date,
+      unread: r.unread_count > 0,
+      messageCount: r.msg_count,
+    },
+  });
+}
+
+function target(q: StoreReader, conversationId: string) {
+  const parts = splitId(q, conversationId);
+  if (!parts)
+    throw new ContractError({ type: 'notFound', message: 'That conversation is not in Aplos.' });
+  return parts;
+}
+
+function threadRow(q: StoreReader, accountId: string, remoteId: string): number {
+  const row = q.get<{ id: number }>(
+    'SELECT id FROM threads WHERE account_id = ? AND remote_id = ?',
+    accountId,
+    remoteId,
+  );
+  if (!row)
+    throw new ContractError({ type: 'notFound', message: 'That conversation is not in Aplos.' });
+  return row.id;
+}
+
+function readOne(q: StoreReader, conversationId: string) {
+  const { accountId, remoteId } = target(q, conversationId);
+  return q.get<Row>(`${SELECT} WHERE t.account_id = ? AND t.remote_id = ?`, accountId, remoteId);
+}
+
+export function recordGet(args: Input<'Record/get'>, ctx: MethodContext): Output<'Record/get'> {
+  const row = ctx.services.store.read(q => readOne(q, args.conversationId));
+  if (!row) throw new ContractError({ type: 'notFound', message: NOT_FOUND });
+  return { record: panelRecord(row) };
+}
+
+/** Home's sections: the `home` order, then any other section a record sits in, by name (as `compileBlocks` orders them). */
+export function homeOrder(q: StoreReader, listed: readonly string[]): string[] {
+  const order = [...new Set(listed)];
+  const known = new Set(order);
+  const used = q.all<{ section: string }>(
+    'SELECT DISTINCT section FROM thread_record ORDER BY section',
+  );
+  for (const { section } of used) if (!known.has(section)) order.push(section);
+  return order;
+}
+
+interface Cursor {
+  section: string;
+  date: number;
+  threadId: number;
+}
+
+/** `section|date|threadId`: a section name (`SectionName`) never holds a `|`. */
+const cursorText = (c: Cursor) => `${c.section}|${c.date}|${c.threadId}`;
+
+function cursorOf(text: string | undefined): Cursor | undefined {
+  if (text === undefined) return undefined;
+  const [section, date, threadId] = text.split('|');
+  if (!section || !Number.isSafeInteger(Number(date)) || !Number.isSafeInteger(Number(threadId)))
+    throw new ContractError({ type: 'invalid', message: 'That page of Home is not valid.' });
+  return { section, date: Number(date), threadId: Number(threadId) };
+}
+
+/** One section's records newest first, after the cursor when it points into this section. */
+function sectionPage(q: StoreReader, section: string, after: Cursor | undefined, limit: number) {
+  const order = 'ORDER BY t.last_date DESC, r.thread_id DESC LIMIT ?';
+  if (!after) return q.all<Row>(`${SELECT} WHERE r.section = ? ${order}`, section, limit);
+  return q.all<Row>(
+    `${SELECT} WHERE r.section = ? AND (t.last_date < ? OR (t.last_date = ? AND r.thread_id < ?)) ${order}`,
+    section,
+    after.date,
+    after.date,
+    after.threadId,
+    limit,
+  );
+}
+
+function feedPage(
+  q: StoreReader,
+  order: readonly string[],
+  after: Cursor | undefined,
+  limit: number,
+) {
+  const start = after ? Math.max(order.indexOf(after.section), 0) : 0;
+  const rows: Row[] = [];
+  for (let i = start; i < order.length && rows.length <= limit; i++) {
+    const within = after && order[i] === after.section ? after : undefined;
+    rows.push(...sectionPage(q, order[i]!, within, limit + 1 - rows.length));
+  }
+  return rows;
+}
+
+/** The sections as the resolver tries them: the loaded `home` file's order, then the other section files by name. */
+async function loadedOrder(ctx: MethodContext): Promise<readonly string[]> {
+  const service = await ctx.services.blocks?.open();
+  if (!service) return DEFAULT_HOME_ORDER;
+  return compileBlocks(loadedBlocks(service.loader.current())).sections.map(s => s.name);
+}
+
+export async function recordHome(
+  args: Input<'Record/home'>,
+  ctx: MethodContext,
+): Promise<Output<'Record/home'>> {
+  const limit = args.limit ?? PAGE;
+  const listed = await loadedOrder(ctx);
+  return ctx.services.store.read(q => {
+    const order = homeOrder(q, listed);
+    const rows = feedPage(q, order, cursorOf(args.after), limit);
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
+    const out: Output<'Record/home'> = { order, records: page.map(panelRecord) };
+    if (rows.length > limit && last)
+      out.next = cursorText({
+        section: last.section,
+        date: last.last_date,
+        threadId: last.thread_id,
+      });
+    return out;
+  });
+}
+
+function receiptOf(store: StorePort, opId: string, seq: number, undoable: boolean): Receipt {
+  return { opId, appliedState: { dbEpoch: store.dbEpoch, seq }, undoable };
+}
+
+function currentJob(q: StoreReader, accountId: string, remoteId: string) {
+  return q.get<{ job: RecordWrite['job'] }>(
+    'SELECT r.job FROM thread_record r JOIN threads t ON t.id = r.thread_id WHERE t.account_id = ? AND t.remote_id = ?',
+    accountId,
+    remoteId,
+  )?.job;
+}
+
+export function recordCorrect(
+  args: Input<'Record/correct'>,
+  ctx: MethodContext,
+): Output<'Record/correct'> {
+  const store = ctx.services.store;
+  const { accountId, remoteId, job } = store.read(q => {
+    const parts = target(q, args.conversationId);
+    return { ...parts, job: args.job ?? currentJob(q, parts.accountId, parts.remoteId) ?? 'other' };
+  });
+  const result = correct(store, args.opId, {
+    accountId,
+    remoteThreadId: remoteId,
+    job,
+    section: args.section,
+    treatment: args.treatment,
+  });
+  const undo = result.undo && {
+    conversationId: args.conversationId,
+    historyId: result.undo.historyId,
+    newest: store.read(q => newestHistory(q, threadRow(q, accountId, remoteId))),
+  };
+  // A sender offer names an address: only for a caller that may read mail.
+  const offers = ctx.caller?.scopes.includes('read')
+    ? result.offers
+    : result.offers.filter(o => o.scope !== 'sender');
+  return {
+    receipt: receiptOf(store, args.opId, result.seq, undo !== null),
+    undo,
+    offers: offers.map(o => ({
+      scope: o.scope,
+      kind: o.file.kind as 'section' | 'treatment',
+      name: o.file.name,
+      block: JSON.stringify(o.file.block),
+    })),
+  };
+}
+
+export function recordUndo(args: Input<'Record/undo'>, ctx: MethodContext): Output<'Record/undo'> {
+  const store = ctx.services.store;
+  const { accountId, remoteId } = store.read(q => target(q, args.undo.conversationId));
+  const write = {
+    kind: 'recordRestore',
+    accountId,
+    remoteThreadId: remoteId,
+    historyId: args.undo.historyId,
+    newest: args.undo.newest,
+  } as const;
+  try {
+    const { seq } = store.commit({ opId: args.opId, origin: 'local', writes: [write] });
+    return { receipt: receiptOf(store, args.opId, seq, false) };
+  } catch (error) {
+    if (!(error instanceof StoreError && error.code === 'conflict')) throw error;
+    throw new ContractError({
+      type: 'conflict',
+      message: 'This conversation changed after that correction, so it was not undone.',
+    });
+  }
+}
