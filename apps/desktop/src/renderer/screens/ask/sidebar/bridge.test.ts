@@ -225,3 +225,29 @@ test('two confirm frames open one card at a time, each with its own yes', async 
     ['soccer'],
   );
 });
+
+test('Stop with a card queued behind the open one answers both no: nothing from the stopped run is written', async () => {
+  const held = (name: string) => ({
+    kind: 'confirm',
+    confirm: { kind: 'section', name, change: 'create', block: {} },
+  });
+  const { client, calls } = fakeClient(() => [held('soccer'), held('chess')]);
+  const agent = createSidebarAgent({
+    runner: bridgeRunner(client),
+    writer: bridgeWriter(client),
+    core: fakeCore(),
+    power,
+  });
+  const asked = agent.ask('Sort the club mail');
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(agent.get().turns[0]!.grants.length, 1, 'the run is still going, one card open');
+  agent.stop();
+  await asked;
+  await new Promise(r => setTimeout(r, 0));
+  const grants = agent.get().turns[0]!.grants;
+  assert.ok(
+    grants.every(g => g.state !== 'pending'),
+    'no card from the stopped run waits for Apply',
+  );
+  assert.ok(!calls.some(c => c.method === 'write'));
+});

@@ -86,6 +86,7 @@ export function createSidebarAgent(deps: SidebarDeps): SidebarAgent {
     set(addGrant(state, turn, { id, request, state: 'pending' }));
     const answer = new Promise<boolean>(resolve => {
       answers.set(id, resolve);
+      if (signal.aborted) resolve(false);
       signal.addEventListener('abort', () => resolve(false), { once: true });
     });
     return { id, answer };
