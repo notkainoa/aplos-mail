@@ -22,6 +22,7 @@ import { blocksPart, conversationFacts, decideBlocks, type DecideBlocks } from '
 import { aiSettings, backgroundGate } from './gate';
 import { enqueue, type JobRow } from './jobs';
 import { meteredChat } from './runtime';
+import type { SlowDeps, SlowSource } from './redo';
 
 /**
  * The decider on new mail (RETHINK.md Part 1 item 10): a sync commit's ingest sentinel queues one `decide` job per
@@ -276,6 +277,39 @@ function depsOf(services: EngineServices, run: Run) {
     now: () => services.clock.now(),
   };
   return { deps, state };
+}
+
+/** A redo's conversation as the queue would ask it, from the email its record was decided from. */
+function slowItem(q: StoreReader, accountId: string, remoteThreadId: string) {
+  const stored = storedRecord(q, accountId, remoteThreadId);
+  if (!stored) return undefined;
+  const decision = decisionInput(readerRun(q), stored.thread_id, accountId, true);
+  if (decision?.messageRemoteId !== stored.decided_from) return undefined;
+  const emails = emailsOf(q, accountId, stored.thread_id);
+  const at = emails.findIndex(e => e.remoteId === stored.decided_from);
+  if (at < 0) return undefined;
+  return {
+    accountId,
+    remoteThreadId,
+    newest: emails[at],
+    input: decision.input,
+    earlier: emails.slice(0, at),
+    seenUpTo: stored.seen_upto,
+  };
+}
+
+/** The block redo's slow speed (Part 3 item 33), over the queue's gated, metered calls; none while the facts stand. */
+export function slowDeps(services: EngineServices): SlowDeps | undefined {
+  const config = deciderConfig(services);
+  if (!config) return undefined;
+  const { deps } = depsOf(services, { config, accounts: new Set() });
+  const source: SlowSource = {
+    item: (accountId, remoteThreadId) => {
+      if (!backgroundGate(services, 'summaries', accountId).ok) return undefined;
+      return services.store.read(q => slowItem(q, accountId, remoteThreadId));
+    },
+  };
+  return { config, decider: deps, source };
 }
 
 function tomorrow(now: number) {

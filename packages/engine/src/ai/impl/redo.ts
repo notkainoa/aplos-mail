@@ -19,6 +19,7 @@ import type {
 } from '../decider';
 import type { StorePort } from '../../store/port';
 import type { DecidedBy, RecordWrite, Treatment } from '../record';
+import { fixedShape } from './place-fixed';
 import { readRecords, type StoredRecord } from './redo-read';
 
 /*
@@ -83,18 +84,11 @@ export interface BlocksChanged {
   resume(): Promise<RedoReport>;
 }
 
-/** A line or brief needs its short version; without one the email is shown in full (Part 1 item 6). */
-function shapeOf(w: RecordWrite, change: RematchChange): Treatment {
-  const shape = change.treatment?.shape ?? 'full';
-  if ((shape === 'line' || shape === 'brief') && !w.short) return 'full';
-  return shape;
-}
-
 function moveOf(s: StoredRecord, change: RematchChange): RecordWrite {
   return {
     ...s.write,
     section: change.section?.name ?? s.write.section,
-    treatment: shapeOf(s.write, change),
+    treatment: fixedShape(s.write, change.treatment),
   };
 }
 
