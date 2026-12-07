@@ -1,5 +1,5 @@
 import { build, defineConfig, type InlineConfig, type Plugin } from 'vite';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,7 @@ const packages = fileURLToPath(new URL('../../packages/', import.meta.url));
 const alias = [{ find: /^@aplos\/(engine|contract)\//, replacement: `${packages}$1/src/` }];
 const screens = fileURLToPath(new URL('./src/renderer/screens/', import.meta.url));
 const panelsOut = fileURLToPath(new URL('./dist/panels/', import.meta.url));
+export const PANEL_MANIFEST_FILE = 'manifest.json';
 
 /**
  * What Help & about says about this build: the short git commit ("dev" when git is unavailable) and the channel suffix
@@ -121,7 +122,10 @@ export function productionHtml(html: string): string {
     );
   return setCsp(html, rendererCsp('production'));
 }
-/** Our default code panels: every `src/renderer/screens/<name>/panel/index.html`, built to `dist/panels/<name>/`. */
+/**
+ * Our default code panels: every `src/renderer/screens/<name>/panel/index.html`, built to `dist/panels/<name>/` with the
+ * `manifest.json` beside it, which main's panel store reads.
+ */
 export function panelNames(root: string = screens): string[] {
   return readdirSync(root, { withFileTypes: true })
     .filter(
@@ -152,6 +156,10 @@ function panelConfig(name: string): InlineConfig {
       {
         name: 'aplos-panel-html',
         transformIndexHtml: { order: 'post', handler: classicPanelHtml },
+        generateBundle() {
+          const source = readFileSync(join(screens, name, 'panel', PANEL_MANIFEST_FILE), 'utf8');
+          this.emitFile({ type: 'asset', fileName: PANEL_MANIFEST_FILE, source });
+        },
       },
     ],
     build: {

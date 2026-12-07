@@ -4,10 +4,11 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { classicPanelHtml, panelNames } from '../../../../vite.config';
+import { PanelManifest } from '@aplos/contract/panels/manifest';
+import { classicPanelHtml, PANEL_MANIFEST_FILE, panelNames } from '../../../../vite.config';
 
 test('every screen with a panel page is a default panel, and the reader is one', () => {
   assert.ok(panelNames().includes('reader'));
@@ -34,4 +35,12 @@ test('the built page loads its script as a classic deferred one, with no cross-o
     '<script defer src="./assets/index-a.js"></script>\n' +
       '<link rel="stylesheet" href="./assets/style-b.css">',
   );
+});
+
+test('every default panel ships a valid manifest named for its folder', () => {
+  const screens = join(import.meta.dirname, '..', '..', 'screens');
+  for (const name of panelNames()) {
+    const raw = readFileSync(join(screens, name, 'panel', PANEL_MANIFEST_FILE), 'utf8');
+    assert.equal(PanelManifest.parse(JSON.parse(raw)).name, name);
+  }
 });
