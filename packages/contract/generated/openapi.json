@@ -2959,6 +2959,47 @@
         }
       }
     },
+    "/call/Record/learn": {
+      "post": {
+        "operationId": "Record_learn",
+        "summary": "Tell Aplos what you did with one conversation (RETHINK.md Part 1 item 8): `seeFull` when you pressed \"See full email\", `clearedUnread` when you cleared it without reading it. Every press is counted per kind (or per sender for mail from a person). After about three, the answer carries one offer, asked once, to always show that mail in full or to shorten it; offers change only how mail is shown, never where it goes. Nothing is written to your blocks.",
+        "tags": ["ai"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "triage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Record_learn_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record_learn_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/call/Record/undo": {
       "post": {
         "operationId": "Record_undo",
@@ -13353,6 +13394,64 @@
           }
         },
         "required": ["order", "records"]
+      },
+      "Record_learn_input": {
+        "type": "object",
+        "properties": {
+          "opId": {
+            "$ref": "#/components/schemas/OpId"
+          },
+          "conversationId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "signal": {
+            "type": "string",
+            "enum": ["seeFull", "clearedUnread"]
+          }
+        },
+        "required": ["opId", "conversationId", "signal"]
+      },
+      "Record_learn_output": {
+        "type": "object",
+        "properties": {
+          "receipt": {
+            "$ref": "#/components/schemas/Receipt"
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": ["sender", "kind"]
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["section", "treatment"]
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "allOf": [
+                    {
+                      "pattern": "^[^\\r\\n]*$"
+                    },
+                    {
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+                    }
+                  ]
+                },
+                "block": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": ["scope", "kind", "name", "block"]
+            }
+          }
+        },
+        "required": ["receipt", "offers"]
       },
       "Record_undo_input": {
         "type": "object",

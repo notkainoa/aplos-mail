@@ -100,6 +100,20 @@ test('grant: a conversation outside it is refused like a missing one, and never 
   assert.deepEqual(core.opened, ['c1']);
 });
 
+test('show: one before hello waits for init, and one outside the grant never crosses', async () => {
+  const { send, posted, wall } = setup();
+  await wall.show('c1');
+  assert.equal(posted.length, 0);
+  await send({ v: 1, type: 'hello', panel: 'triage' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(posted.at(-1), { v: 1, type: 'show', conversationId: 'c1' });
+  await wall.show('c3');
+  await wall.show('nope');
+  assert.equal(posted.length, 2);
+  await wall.show('c2');
+  assert.deepEqual(posted.at(-1), { v: 1, type: 'show', conversationId: 'c2' });
+});
+
 test('grant: record-only gets no text; full text gets it inside the grant only', async () => {
   const recordOnly = await greeted();
   await recordOnly.send({ v: 1, type: 'readText', req: 'r1', conversationId: 'c1' });
