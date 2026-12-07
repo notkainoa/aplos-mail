@@ -128,13 +128,13 @@ export function accessLine(asked: PanelGrant): string {
 }
 
 /** The card for a settings change the agent asks for after reading your mail: `Add section Soccer`. */
-export function writeCopy(write: BlockWrite): CardCopy {
+export function writeCopy(write: BlockWrite, summary?: string): CardCopy {
   const verb = write.kind === 'home' ? 'change' : FAILED[write.change];
   const title = `${verb.charAt(0).toUpperCase()}${verb.slice(1)} ${subject(write)}`;
   return {
     kicker: 'Change settings',
     title,
-    consequence: 'Asked after reading your mail. You can undo it.',
+    consequence: `${summary ? `${sentence(summary)} ` : ''}Asked after reading your mail. You can undo it.`,
     confirmLabel: 'Apply',
     appliedText: `Applied · ${title}`,
     declinedText: `Not changed · ${title}`,

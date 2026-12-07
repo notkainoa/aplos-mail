@@ -98,7 +98,7 @@ function wroteOf(raw: string): {
     const kind = typeof args.kind === 'string' ? args.kind : 'section';
     const name = kind === 'home' ? 'home' : typeof args.name === 'string' ? args.name : '';
     const title =
-      typeof args.block?.title === 'string' ? args.block.title.slice(0, 100) : undefined;
+      typeof args.block?.title === 'string' ? oneLine(args.block.title, 100) : undefined;
     return {
       kind,
       name,
@@ -111,10 +111,18 @@ function wroteOf(raw: string): {
 }
 
 /** A held write as its card needs it: the block it names and the whole file `Agent/write` writes on your yes. */
-function confirmOf(raw: string) {
+function confirmOf(raw: string, summary: string | undefined) {
   const { block } = JSON.parse(raw) as { block?: unknown };
-  return { ...wroteOf(raw), ...(block === undefined ? {} : { block }) };
+  const said = summary === undefined ? '' : oneLine(summary, 300);
+  return {
+    ...wroteOf(raw),
+    ...(said ? { summary: said } : {}),
+    ...(block === undefined ? {} : { block }),
+  };
 }
+
+/** A frame's line fields take one line: a title the schema allows with a line break still fits. */
+const oneLine = (text: string, max: number) => text.replace(/\s+/g, ' ').trim().slice(0, max);
 
 function frameOf(services: EngineServices, event: AgentEvent, lastWrite: string) {
   if (event.type === 'step')
@@ -129,7 +137,8 @@ function frameOf(services: EngineServices, event: AgentEvent, lastWrite: string)
       problem: { reasonCode: 'ai.failed', message: event.reason.slice(0, 1_000) },
     };
   if (event.type === 'request') return { kind: 'request', request: event.request };
-  if (event.type === 'confirm') return { kind: 'confirm', confirm: confirmOf(event.args) };
+  if (event.type === 'confirm')
+    return { kind: 'confirm', confirm: confirmOf(event.args, event.summary) };
   const undoId = event.undo === undefined ? {} : { undoId: keepUndo(services, event.undo) };
   return { kind: 'wrote', wrote: { line: event.line, ...undoId, ...wroteOf(lastWrite) } };
 }

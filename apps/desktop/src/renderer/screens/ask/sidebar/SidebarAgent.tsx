@@ -87,7 +87,7 @@ function stepLog(
 export function cardCopy(card: GrantCard): CardCopy {
   const { request } = card;
   if (request.kind === 'action') return actionCopy(request);
-  if (request.kind === 'write') return writeCopy(request.write);
+  if (request.kind === 'write') return writeCopy(request.write, request.summary);
   return panelCopy(request.manifest.title, request.asked);
 }
 

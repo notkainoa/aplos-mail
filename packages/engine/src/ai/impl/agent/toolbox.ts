@@ -1,5 +1,7 @@
 import type { AiToolSpec } from '../../host';
+import { previewBlock } from '../../../blocks/check/preview';
 import { checkBlock } from '../../../blocks/loader';
+import type { BlockFile } from '../../../blocks/types';
 import {
   BLOCK_TOOL,
   parseCall,
@@ -162,8 +164,20 @@ function confirmWrite(deps: ToolboxDeps, args: string): string {
     const checked = checkBlock(call.ref.kind, `${JSON.stringify(call.block, null, 2)}\n`);
     if (!checked.ok) return `Refused. Not saved: ${checked.reason}`;
   }
-  deps.emit({ type: 'confirm', args });
+  const summary = call.block
+    ? summaryOf({ ...call.ref, block: call.block } as unknown as BlockFile)
+    : undefined;
+  deps.emit({ type: 'confirm', args, ...(summary ? { summary } : {}) });
   return CONFIRM_REPLY;
+}
+
+/** What the block does in plain words (`Mail from shop.example: archive it`), so the card shows what you approve. */
+function summaryOf(file: BlockFile): string | undefined {
+  try {
+    return previewBlock(file).summary;
+  } catch {
+    return undefined;
+  }
 }
 
 /** What one run has done so far that changes how its tools answer. */

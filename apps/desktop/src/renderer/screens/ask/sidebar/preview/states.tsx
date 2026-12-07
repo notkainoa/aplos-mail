@@ -214,7 +214,11 @@ function confirm(): SidebarState {
   );
   return addGrant(state, 'turn-1', {
     id: 'g-1',
-    request: { kind: 'write', write: SOCCER },
+    request: {
+      kind: 'write',
+      write: SOCCER,
+      summary: 'Mail from coach@league.example or team@league.example',
+    },
     state: 'pending',
   });
 }

@@ -10434,6 +10434,11 @@
                       }
                     ]
                   },
+                  "summary": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
                   "block": {}
                 },
                 "required": ["kind", "name", "change"]

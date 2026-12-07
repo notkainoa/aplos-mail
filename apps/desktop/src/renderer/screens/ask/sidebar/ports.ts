@@ -72,7 +72,7 @@ export type RequestOutcome = { ok: true } | { ok: false; reason: 'declined' | 's
 export interface AgentTools {
   writeBlock: (write: BlockWrite) => Promise<WriteResult>;
   /** A settings write held for your yes because the run read an email; written only if you say yes. */
-  confirmWrite: (write: BlockWrite) => Promise<WriteResult>;
+  confirmWrite: (write: BlockWrite, summary?: string) => Promise<WriteResult>;
   requestAction: (request: IrreversibleRequest) => Promise<RequestOutcome>;
 }
 
@@ -97,5 +97,6 @@ export interface AgentRunner {
 /** What a grant card asks: an action you cannot undo, the access a new panel wants, or a settings change made after reading your mail. */
 export type GrantRequestCard =
   | ({ kind: 'action' } & IrreversibleRequest)
-  | { kind: 'write'; write: BlockWrite }
+  /** `summary` says what the block does (`Mail from shop.example: archive it`). */
+  | { kind: 'write'; write: BlockWrite; summary?: string }
   | { kind: 'panel'; manifest: PanelManifest; asked: PanelGrant };

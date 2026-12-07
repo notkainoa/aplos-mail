@@ -223,6 +223,11 @@ test('Agent/run after reading an email holds the write as a confirm frame; Agent
     ['section', 'soccer', 'Soccer', 'create'],
   );
   assert.ok(!files.has('sections/soccer.json'), 'the card saves nothing');
+  assert.match(
+    String((confirm as { summary?: string }).summary),
+    /soccer/i,
+    'the card says what it does',
+  );
   const out = await w.call('Agent/write', {
     action: 'create',
     kind: 'section',
@@ -232,5 +237,37 @@ test('Agent/run after reading an email holds the write as a confirm frame; Agent
   assert.equal(out.ok, true);
   assert.ok(out.undoId, 'your yes keeps its Undo');
   assert.ok(files.has('sections/soccer.json'));
+  await w.engine.close();
+});
+
+test('a title with a line break still fits the one-line frame fields', async () => {
+  const w = await world(
+    scriptedTransport([
+      {
+        content: '',
+        toolCalls: [{ id: 'a', name: 'search_mail', arguments: '{"query":"invoice"}' }],
+      },
+      {
+        content: '',
+        toolCalls: [
+          {
+            id: 'b',
+            name: 'write_block',
+            arguments: JSON.stringify({
+              ...SOCCER,
+              block: { title: 'Soccer\nand chess', match: { topic: 'soccer' } },
+            }),
+          },
+        ],
+      },
+    ]),
+  );
+  await seedMail(w);
+  const files = await blockRig();
+  useBlockTool(w.engine.services, files.deps);
+  const { runId } = await w.call('Agent/run', { question: 'Sort my invoices', power: 'aplos' });
+  const frames = await untilDone(w, runId);
+  const confirm = frames.find(f => f.kind === 'confirm')?.confirm as { title?: string };
+  assert.equal(confirm.title, 'Soccer and chess');
   await w.engine.close();
 });

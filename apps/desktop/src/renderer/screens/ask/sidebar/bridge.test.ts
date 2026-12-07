@@ -190,3 +190,32 @@ test('a confirm frame shows a settings card; your yes sends the block through Ag
   });
   assert.equal(agent.get().turns[0]!.writes[0]?.undoId, 'undo-9');
 });
+
+test('two confirm frames open one card at a time, each with its own yes', async () => {
+  const held = (name: string) => ({
+    kind: 'confirm',
+    confirm: { kind: 'section', name, change: 'create', summary: `Mail about ${name}`, block: {} },
+  });
+  const { client, calls } = fakeClient(() => [held('soccer'), held('chess'), { kind: 'done' }]);
+  const agent = createSidebarAgent({
+    runner: bridgeRunner(client),
+    writer: bridgeWriter(client),
+    core: fakeCore(),
+    power,
+  });
+  await agent.ask('Sort the club mail');
+  const grants = () => agent.get().turns[0]!.grants;
+  assert.equal(grants().length, 1, 'the second card waits for the first');
+  const first = grants()[0]!.request;
+  assert.equal(first.kind === 'write' && first.summary, 'Mail about soccer');
+  agent.decide(grants()[0]!.id, true);
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(grants().length, 2);
+  assert.equal(grants()[1]!.state, 'pending');
+  agent.decide(grants()[1]!.id, false);
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(
+    calls.filter(c => c.method === 'write').map(c => (c.args as { name: string }).name),
+    ['soccer'],
+  );
+});

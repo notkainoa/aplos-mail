@@ -249,6 +249,8 @@ export const Frame = z.discriminatedUnion('frame', [
         name: line(100),
         title: z.optional(line(100)),
         change: openEnum(['create', 'update', 'delete']),
+        /** What the block does in plain words, so you see what you approve. */
+        summary: z.optional(line(300)),
         block: z.optional(z.unknown()),
       }),
     ),
