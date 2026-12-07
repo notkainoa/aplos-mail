@@ -1,10 +1,12 @@
 import type { Input, Output } from '@aplos/contract';
 import { ContractError } from '@aplos/contract/contract-error';
-import type { BlockFile } from '../../blocks/types';
+import { loadedBlocks } from '../../blocks/live/compiled';
+import { fold } from '../../blocks/resolve/match';
+import type { BlockFile, Match } from '../../blocks/types';
 import type { MethodContext } from '../../methods/types';
 import type { StorePort, StoreReader } from '../../store/port';
 import { blockName, type BlockOffer, type OfferScope } from './correct';
-import { backgroundGate } from './gate';
+import { backgroundGate, keyed } from './gate';
 import { mayNameSender, receiptOf, target, wireOffers } from './record-api';
 
 /*
@@ -26,6 +28,8 @@ export interface Learning {
   aiOn: boolean;
   /** The caller may see addresses: a sender's tally may end in an offer. */
   senderAllowed: boolean;
+  /** Kinds a treatment of yours already shows longer than a line: a line block would lose to it, so none is offered. */
+  longer?: ReadonlySet<string>;
 }
 
 export interface LearnResult {
@@ -45,6 +49,8 @@ const OFFERED: Readonly<Record<LearnSignal, 'full' | 'line'>> = {
 };
 /** Jobs that are a person's: never offered shorter (Part 1 item 7). */
 const PERSON_JOBS = new Set(['ask', 'newPerson']);
+/** The jobs a shortening block matches, so an ask of the same kind keeps its shape. */
+const MACHINE_JOBS: Match['job'] = ['update', 'read', 'record', 'other'];
 
 interface Tally {
   presses: number;
@@ -75,8 +81,8 @@ function seenOf(q: StoreReader, l: Learning) {
 
 /** What the tally is kept per: the kind of machine mail; for "see full", a person's address. Shortening is per kind only. */
 function scopeOf(seen: Seen, signal: LearnSignal): [OfferScope, string] | undefined {
-  if (seen.kind) return ['kind', seen.kind];
-  const sender = seen.sender?.toLowerCase();
+  if (seen.kind) return ['kind', fold(seen.kind)];
+  const sender = seen.sender && fold(seen.sender);
   if (signal === 'seeFull' && sender) return ['sender', sender];
   return undefined;
 }
@@ -105,13 +111,18 @@ function tallyOf(q: StoreReader, key: string): Tally {
 
 function offerFile(signal: LearnSignal, scope: OfferScope, value: string): BlockFile {
   const shape = OFFERED[signal];
-  const match = scope === 'sender' ? { sender: value } : { kind: value };
+  const match: Match =
+    scope === 'sender'
+      ? { sender: value }
+      : signal === 'clearedUnread'
+        ? { kind: value, job: MACHINE_JOBS }
+        : { kind: value };
   return { kind: 'treatment', name: blockName(`${shape}-${value}`), block: { match, shape } };
 }
 
-function mayOffer(l: Learning, scope: OfferScope) {
+function mayOffer(l: Learning, [scope, value]: [OfferScope, string]) {
   if (scope === 'sender' && !l.senderAllowed) return false;
-  return l.signal === 'seeFull' || l.aiOn;
+  return l.signal === 'seeFull' || (l.aiOn && !l.longer?.has(value));
 }
 
 /** The tally after this press, and the offer it earns (once per tally). */
@@ -123,7 +134,7 @@ function next(q: StoreReader, l: Learning, seen: Seen) {
   if (scope && counts(seen, l.signal) && !tally.threads.includes(seen.thread_id))
     tally.threads = [...tally.threads, seen.thread_id].slice(-REMEMBERED);
   const offers: BlockOffer[] = [];
-  if (scope && !tally.asked && tally.threads.length >= ASK_AFTER && mayOffer(l, scope[0])) {
+  if (scope && !tally.asked && tally.threads.length >= ASK_AFTER && mayOffer(l, scope)) {
     tally.asked = true;
     offers.push({ scope: scope[0], file: offerFile(l.signal, ...scope) });
   }
@@ -142,18 +153,38 @@ export function learn(store: StorePort, opId: string, l: Learning): LearnResult 
   return { seq, offers: replayed ? [] : step.offers };
 }
 
-export function recordLearn(
+const kindsOf = (kind: Match['kind']) =>
+  kind === undefined ? [] : (Array.isArray(kind) ? kind : [kind as string]).map(fold);
+
+async function longerKinds(ctx: MethodContext): Promise<ReadonlySet<string>> {
+  const service = await ctx.services.blocks?.open();
+  if (!service) return new Set();
+  const longer = loadedBlocks(service.loader.current()).treatments.filter(
+    t => t.origin === 'yours' && (t.block.shape === 'full' || t.block.shape === 'brief'),
+  );
+  return new Set(longer.flatMap(t => kindsOf(t.block.match.kind)));
+}
+
+/** Background AI that can write short versions for this account: on, consented, allowed, with a key. */
+function aiOn(ctx: MethodContext, accountId: string) {
+  const gate = backgroundGate(ctx.services, 'summaries', accountId);
+  return gate.ok && keyed(ctx.services, gate.model);
+}
+
+export async function recordLearn(
   args: Input<'Record/learn'>,
   ctx: MethodContext,
-): Output<'Record/learn'> {
+): Promise<Output<'Record/learn'>> {
   const store = ctx.services.store;
   const { accountId, remoteId } = store.read(q => target(q, args.conversationId));
+  const longer = await longerKinds(ctx);
   const result = learn(store, args.opId, {
     accountId,
     remoteThreadId: remoteId,
     signal: args.signal,
-    aiOn: backgroundGate(ctx.services, 'summaries', accountId).ok,
+    aiOn: aiOn(ctx, accountId),
     senderAllowed: mayNameSender(ctx),
+    longer,
   });
   return {
     receipt: receiptOf(store, args.opId, result.seq, false),

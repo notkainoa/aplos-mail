@@ -64,12 +64,12 @@ function seed(store: StorePort, mail: readonly Mail[], opId = `seed:${mail[0]!.t
   store.commit({ opId: `${opId}:records`, origin: 'system', writes });
 }
 
-function withStore(fn: (store: StorePort, file: ReturnType<typeof tempDb>) => void) {
+async function withStore(fn: (store: StorePort) => void | Promise<void>) {
   const file = tempDb();
   const store = openDemo(file);
   store.commit({ opId: 'setup', origin: 'sync', writes: [accountWrite, ...folderWrites] });
   try {
-    fn(store, file);
+    await fn(store);
   } finally {
     store.close();
     file.cleanup();
@@ -101,8 +101,8 @@ const FULL_SHIPPING = {
   block: { match: { kind: 'shipping' }, shape: 'full' },
 };
 
-test('every "see full" press is counted, and one or two change nothing', () => {
-  withStore(store => {
+test('every "see full" press is counted, and one or two change nothing', async () => {
+  await withStore(async store => {
     seed(store, [{ thread: 't1' }, { thread: 't2' }]);
     assert.deepEqual(press(store, 't1'), []);
     assert.deepEqual(press(store, 't1'), [], 'the same email twice is still one');
@@ -114,8 +114,8 @@ test('every "see full" press is counted, and one or two change nothing', () => {
   });
 });
 
-test('the third conversation of a kind asks once to always show it in full', () => {
-  withStore(store => {
+test('the third conversation of a kind asks once to always show it in full', async () => {
+  await withStore(async store => {
     seed(store, [{ thread: 't1' }, { thread: 't2' }, { thread: 't3' }, { thread: 't4' }]);
     assert.equal(ASK_AFTER, 3);
     press(store, 't1');
@@ -126,8 +126,8 @@ test('the third conversation of a kind asks once to always show it in full', () 
   });
 });
 
-test('mail from a person is counted per sender, and offered in full by its address', () => {
-  withStore(store => {
+test('mail from a person is counted per sender, and offered in full by its address', async () => {
+  await withStore(async store => {
     const mara = (thread: string) => ({
       thread,
       kind: '',
@@ -148,8 +148,8 @@ test('mail from a person is counted per sender, and offered in full by its addre
   });
 });
 
-test('clearing a kind unread three times offers to shorten it to a line, never to hide it', () => {
-  withStore(store => {
+test('clearing a kind unread three times offers to shorten it to a line, never to hide it', async () => {
+  await withStore(async store => {
     const news = (thread: string) => ({ thread, kind: 'newsletter', treatment: 'full' as const });
     seed(store, [news('n1'), news('n2'), news('n3')]);
     press(store, 'n1', 'clearedUnread');
@@ -159,14 +159,17 @@ test('clearing a kind unread three times offers to shorten it to a line, never t
         scope: 'kind',
         kind: 'treatment',
         name: 'line-newsletter',
-        block: { match: { kind: 'newsletter' }, shape: 'line' },
+        block: {
+          match: { kind: 'newsletter', job: ['update', 'read', 'record', 'other'] },
+          shape: 'line',
+        },
       },
     ]);
   });
 });
 
-test("a person's mail cleared unread is never offered shorter (wrongly hidden stays 0)", () => {
-  withStore(store => {
+test("a person's mail cleared unread is never offered shorter (wrongly hidden stays 0)", async () => {
+  await withStore(async store => {
     const people = ['p1', 'p2', 'p3', 'p4'].map(thread => ({
       thread,
       kind: '',
@@ -187,15 +190,15 @@ test("a person's mail cleared unread is never offered shorter (wrongly hidden st
   });
 });
 
-test('with AI off nothing is offered shorter', () => {
-  withStore(store => {
+test('with AI off nothing is offered shorter', async () => {
+  await withStore(async store => {
     const news = (thread: string) => ({ thread, kind: 'newsletter', treatment: 'full' as const });
     seed(store, [news('n1'), news('n2'), news('n3')]);
     for (const n of ['n1', 'n2', 'n3'])
       assert.deepEqual(press(store, n, 'clearedUnread', false), []);
     assert.equal(tally(store, 'learn:clearedUnread:kind:newsletter')?.presses, 3, 'still counted');
     // Through the contract: a fresh store has background AI off.
-    const out = recordLearn(
+    const out = await recordLearn(
       { opId: 'learn-off', conversationId: id('n1'), signal: 'clearedUnread' },
       ctxOf(store),
     );
@@ -204,8 +207,8 @@ test('with AI off nothing is offered shorter', () => {
   });
 });
 
-test('corrections win: a conversation you set yourself never counts toward an offer', () => {
-  withStore(store => {
+test('corrections win: a conversation you set yourself never counts toward an offer', async () => {
+  await withStore(async store => {
     seed(store, [{ thread: 't1' }, { thread: 't2' }, { thread: 't3' }]);
     recordCorrect(
       { opId: 'fix-t3', conversationId: id('t3'), section: 'updates', treatment: 'line' },
@@ -218,16 +221,15 @@ test('corrections win: a conversation you set yourself never counts toward an of
   });
 });
 
-test('a replayed opId counts nothing; an unknown one is notFound; a caller without read gets no sender offer', () => {
-  withStore(store => {
+test('a replayed opId counts nothing; an unknown one is notFound; a caller without read gets no sender offer', async () => {
+  await withStore(async store => {
     seed(store, [{ thread: 't1' }]);
     const args = { opId: 'learn-once', conversationId: id('t1'), signal: 'seeFull' as const };
-    recordLearn(args, ctxOf(store));
-    recordLearn(args, ctxOf(store));
+    await recordLearn(args, ctxOf(store));
+    await recordLearn(args, ctxOf(store));
     assert.equal(tally(store, 'learn:seeFull:kind:shipping')?.presses, 1);
-    assert.throws(
-      () =>
-        recordLearn({ ...args, opId: 'learn-bare', conversationId: id('t-none') }, ctxOf(store)),
+    await assert.rejects(
+      recordLearn({ ...args, opId: 'learn-bare', conversationId: id('t-none') }, ctxOf(store)),
       (e: unknown) => (e as { type?: string }).type === 'notFound',
     );
     const mara = (thread: string) => ({
@@ -237,15 +239,53 @@ test('a replayed opId counts nothing; an unknown one is notFound; a caller witho
       sender: 'mara@school.example',
     });
     seed(store, [mara('p1'), mara('p2'), mara('p3')]);
-    const offers = ['p1', 'p2', 'p3'].flatMap(
-      (t, i) =>
-        recordLearn(
-          { opId: `triage-${i}`, conversationId: id(t), signal: 'seeFull' },
-          ctxOf(store, ['triage']),
-        ).offers,
-    );
+    const offers = [];
+    for (const [i, t] of ['p1', 'p2', 'p3'].entries()) {
+      const out = await recordLearn(
+        { opId: `triage-${i}`, conversationId: id(t), signal: 'seeFull' },
+        ctxOf(store, ['triage']),
+      );
+      offers.push(...out.offers);
+    }
     assert.deepEqual(offers, []);
     assert.equal(tally(store, 'learn:seeFull:sender:mara@school.example')?.asked, false);
+  });
+});
+
+test('kinds that differ only in case or width share one tally', async () => {
+  await withStore(async store => {
+    seed(store, [
+      { thread: 'k1', kind: 'Newsletter' },
+      { thread: 'k2', kind: 'newsletter ' },
+      { thread: 'k3', kind: 'ＮＥＷＳＬＥＴＴＥＲ' },
+    ]);
+    press(store, 'k1');
+    press(store, 'k2');
+    assert.deepEqual(press(store, 'k3'), [
+      {
+        ...FULL_SHIPPING,
+        name: 'full-newsletter',
+        block: { match: { kind: 'newsletter' }, shape: 'full' },
+      },
+    ]);
+  });
+});
+
+test('no line is offered for a kind a block of yours already shows longer', async () => {
+  await withStore(async store => {
+    const news = (thread: string) => ({ thread, kind: 'newsletter', treatment: 'full' as const });
+    seed(store, [news('n1'), news('n2'), news('n3')]);
+    const clear = (thread: string) =>
+      learn(store, `clear-${thread}`, {
+        accountId: ACCOUNT,
+        remoteThreadId: thread,
+        signal: 'clearedUnread',
+        aiOn: true,
+        senderAllowed: true,
+        longer: new Set(['newsletter']),
+      }).offers;
+    for (const n of ['n1', 'n2', 'n3']) assert.deepEqual(clear(n), []);
+    assert.equal(tally(store, 'learn:clearedUnread:kind:newsletter')?.asked, false);
   });
 });
 
