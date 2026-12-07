@@ -32,7 +32,8 @@ export interface RecordStore {
 }
 
 /** The largest page `Record/home` serves. */
-export const RECORD_PAGE = 1_000;
+/** Records per `Record/home` read: small enough that a page with long facts stays under the window port's 256 KB. */
+export const RECORD_PAGE = 200;
 
 /** How long a run of `Record` changes may go quiet before the records are read again. */
 export const RECORD_QUIET_MS = 50;
