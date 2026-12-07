@@ -331,6 +331,18 @@ test('B8: notify me writes one row, a redo does not write it again, and Undo cle
   assert.deepEqual(notificationsOf(r, 'm-ship'), [], 'an undone notification stays cleared');
 });
 
+test('B8: notify me gives no banner on an account you muted', async t => {
+  const r = await rig(t, {
+    shop: { match: { sender: 'shop.example' }, actions: [{ do: 'notify' }] },
+  });
+  await sync(r, [
+    { ...accountWrite, notifications: false },
+    ...folderWrites,
+    shop('m-ship', 'T-ship', 1),
+  ]);
+  assert.deepEqual(notificationsOf(r, 'm-ship'), []);
+});
+
 test('B8: notify me gives an email over a day old no banner, as new mail gets none', async t => {
   const r = await rig(t, {
     shop: { match: { sender: 'shop.example' }, actions: [{ do: 'notify' }] },

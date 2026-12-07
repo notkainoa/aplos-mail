@@ -207,11 +207,12 @@ type RuleNotify = Extract<NotificationWrite, { op: 'rule' | 'unrule' }>;
 
 const MESSAGE_ROW = 'SELECT id FROM messages WHERE account_id = ? AND remote_id = ?';
 
-/** A row the email already has, from ingest or an earlier rule, stays as it is: the banner is offered once. */
+/** A row the email already has, from ingest or an earlier rule, stays as it is: the banner is offered once. A muted account gets none. */
 function ruleNotify(tx: CommitExtensionTx, w: RuleNotify) {
   const result = tx.run(
     `INSERT OR IGNORE INTO notifications(message_id, state, created_at)
-     SELECT id, 'pending', ? FROM messages WHERE account_id = ? AND remote_id = ?`,
+     SELECT m.id, 'pending', ? FROM messages m JOIN accounts a ON a.id = m.account_id
+     WHERE a.notifications = 1 AND m.account_id = ? AND m.remote_id = ?`,
     tx.now(),
     w.accountId,
     w.remoteMessageId,
