@@ -162,14 +162,17 @@ function skippedReason(deps: BlockToolDeps, path: string): string | undefined {
   return skip?.reason;
 }
 
-/** A save the loader skips is put back, so a bad block is refused like one that fails its schema. */
+/**
+ * A save the loader skips is put back, so a bad block is refused like one that fails its schema. It goes through the
+ * same check as Undo, so a change made meanwhile (a reset in Settings) is kept rather than undone.
+ */
 async function putBack(
   deps: BlockToolDeps,
   change: ChangeLine,
   reason: string,
 ): Promise<BlockToolResult> {
   if (change.undo === undefined) return refuse(`Saved, but ${reason}`);
-  await deps.loader.undo(change.undo);
+  await undoBlockWrite(change.undo, deps);
   return refuse(`Not saved: ${reason}`);
 }
 
