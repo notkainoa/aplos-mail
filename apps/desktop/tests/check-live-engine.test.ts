@@ -29,7 +29,11 @@ import {
   createLiveCheckPort,
   type LiveCheckUndo,
 } from '../src/renderer/screens/check';
+import { createAppRegistry } from '../src/renderer/commands';
+import { context } from '../src/renderer/commands/testing';
 import { closeSheet, openBlockPreview } from '../src/renderer/shell';
+import { shellRegistryFor } from '../src/renderer/shell/ShellRegistry';
+import { getScreen, setScreen } from '../src/renderer/shell/store-route';
 import { getSheet } from '../src/renderer/shell/store-sheet';
 
 const SOCCER_BLOCK = '{ "title": "Soccer", "match": { "sender": "coach@club.example" } }\n';
@@ -258,6 +262,13 @@ test('App routes Check my work and shell opens Block preview sheet', async t => 
 
   const screen = renderScreen(world.client, { label: 'Check my work' });
   assert.ok(screen !== undefined && screen !== null);
+
+  setScreen('home');
+  const shell = shellRegistryFor(createAppRegistry());
+  const run = shell.registry.run('nav.check', context(['global']));
+  assert.equal(run.status, 'ran');
+  assert.deepEqual(getScreen(), { label: 'Check my work' });
+  setScreen('home');
 
   openBlockPreview({
     ref: { kind: 'section', name: 'Soccer' },
