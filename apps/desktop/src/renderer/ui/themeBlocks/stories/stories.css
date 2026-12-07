@@ -1,0 +1,50 @@
+/* The theme blocks story page's own frame. Not part of the kit. */
+html,
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font: var(--type-base);
+  letter-spacing: var(--track-base);
+  -webkit-font-smoothing: antialiased;
+}
+.tb {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-8);
+  padding: var(--space-8);
+}
+.tb__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.tb__title {
+  margin: 0;
+  font: var(--type-heading);
+  letter-spacing: var(--track-heading);
+}
+.tb__note,
+.tb__settings {
+  margin: 0;
+  color: var(--dim);
+  font: var(--type-small);
+  letter-spacing: var(--track-small);
+}
+.tb__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+}
+.tb__frame {
+  height: calc(var(--space-10) * 4);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.tb__panel {
+  height: calc(var(--space-10) * 6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
