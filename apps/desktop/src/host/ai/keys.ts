@@ -149,7 +149,7 @@ export function createKeys(deps: KeysDeps): AiKeys {
   const sealWith = (seal: KeySeal, stored: Stored): string => {
     const sealed: Record<string, string> = { ...stored.kept };
     for (const [id, key] of Object.entries(stored.keys))
-      sealed[id] = seal.encrypt(key).toString('base64');
+      sealed[id] = seal.encrypt(`${id}\n${key}`).toString('base64');
     return JSON.stringify({ sealed });
   };
   /** Opens each sealed entry; one that will not open (another data key, damage) is kept, not dropped. */
@@ -158,7 +158,10 @@ export function createKeys(deps: KeysDeps): AiKeys {
     for (const [id, value] of Object.entries(entries)) {
       if (typeof value !== 'string' || !value) continue;
       try {
-        stored.keys[id] = seal.decrypt(Buffer.from(value, 'base64'));
+        const text = seal.decrypt(Buffer.from(value, 'base64'));
+        // The provider is sealed with its key, so an entry moved to another provider's name will not open.
+        if (!text.startsWith(`${id}\n`)) throw new Error('Sealed for another provider.');
+        stored.keys[id] = text.slice(id.length + 1);
       } catch {
         stored.kept[id] = value;
       }

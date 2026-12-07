@@ -137,3 +137,21 @@ test("an older version's leftover temp file, which held keys in the clear, is re
   assert.deepEqual(readdirSync(dir).sort(), ['ai-keys.json', 'engine-key.bin']);
   assert.ok(everyFile(dir).every(bytes => !bytes.includes(OLD) && !bytes.includes(SAVED)));
 });
+
+test("a sealed key moved under another provider's name does not open", async t => {
+  const { dir, vaultPath } = profile(t);
+  const seal = createCipher(await loadDataKey(dir, fakeKeychain()));
+  const keys = host(vaultPath, seal);
+  await keys.setKey('groq', SAVED);
+  await keys.setKey('openai', OLD);
+  const { sealed } = JSON.parse(readFileSync(vaultPath, 'utf8')) as {
+    sealed: Record<string, string>;
+  };
+  writeFileSync(
+    vaultPath,
+    JSON.stringify({ sealed: { groq: sealed.openai, openai: sealed.groq } }),
+  );
+  const swapped = host(vaultPath, seal);
+  assert.equal(swapped.keySource('groq'), 'none');
+  assert.equal(swapped.keySource('openai'), 'none');
+});

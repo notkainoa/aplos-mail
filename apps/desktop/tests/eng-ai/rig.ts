@@ -59,6 +59,9 @@ export const testSeal = (): KeySeal => createCipher(randomBytes(32));
 export const openVault = (raw: Buffer | string, seal: KeySeal): Record<string, string> => {
   const { sealed } = JSON.parse(String(raw)) as { sealed: Record<string, string> };
   return Object.fromEntries(
-    Object.entries(sealed).map(([id, value]) => [id, seal.decrypt(Buffer.from(value, 'base64'))]),
+    Object.entries(sealed).map(([id, value]) => [
+      id,
+      seal.decrypt(Buffer.from(value, 'base64')).slice(id.length + 1),
+    ]),
   );
 };
