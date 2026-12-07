@@ -75,7 +75,11 @@ export interface AgentTools {
 }
 
 /** What the agent streams back while it works. */
-export type AgentEvent = { type: 'step'; text: string } | { type: 'text'; text: string };
+export type AgentEvent =
+  | { type: 'step'; text: string }
+  | { type: 'text'; text: string }
+  /** A write the engine already made for a runner that writes there (the bridge): shown at once with its Undo. */
+  | { type: 'wrote'; write: BlockWrite; undoId: string };
 
 export interface AgentRunInput {
   question: string;

@@ -5,6 +5,7 @@ import { openStore } from '../../src/store';
 import { AiCallError, type AiChatRequest, type AiTransport } from '../../src/ai/host';
 import { accountWrite, folderWrites, msg, tempDb } from '../store/helpers';
 import { manualClock, silentDeadlines } from '../runtime.helpers';
+import type { BlockFolders } from '../../src/blocks/module';
 
 /** A scripted provider: `chat` answers every call with `answer`, or throws `fail` when set. */
 export function stubTransport(opts: {
@@ -35,7 +36,7 @@ export function stubTransport(opts: {
 }
 
 /** Engine + window over a temp store with every lane's writers; seeds an account, folders and mail. */
-export async function world(transport?: AiTransport) {
+export async function world(transport?: AiTransport, blockFiles?: BlockFolders) {
   const file = tempDb();
   const clock = manualClock();
   const store = openStore(file.open(), { now: () => clock.now(), extensions: laneExtensions() });
@@ -52,7 +53,7 @@ export async function world(transport?: AiTransport) {
     },
     // The queue's own deadline never fires on its own here: tests drive it with explicit `runJobs` calls,
     // so an ingest-queued summary job cannot race a scripted answer.
-    ports: { deadlines: silentDeadlines() },
+    ports: { deadlines: silentDeadlines(), ...(blockFiles ? { blockFiles } : {}) },
   });
   engine.services.ai.useTransport(transport ?? stubTransport({}));
   const window = engine.connect();

@@ -588,6 +588,22 @@ export function ai(fx: Fixture) {
       );
       return clean({ receipt, draftId, eventId });
     },
+    'Agent/run': () => {
+      need('ask');
+      const runId = `agent-${fx.id('n')}`;
+      const progress = (frame: Record<string, unknown>) =>
+        fx.emit({ frame: 'progress', runId, source: 'agent', ...frame } as never);
+      progress({
+        kind: 'step',
+        step: { id: 'search', text: 'Searching your mail', state: 'done' },
+      });
+      progress({ kind: 'text', delta: 'Nothing needs you today.' });
+      progress({ kind: 'done' });
+      return { runId };
+    },
+    'Agent/stop': () => ({ stopped: false }),
+    'Agent/write': () => ({ ok: false, reason: "Settings changes aren't available yet." }),
+    'Agent/undo': () => ({ ok: false, reason: 'There is nothing to undo.' }),
     'Ask/suggestions': () => ({
       list: [
         'What needs my reply today?',

@@ -353,6 +353,13 @@ export const samples: Samples = {
     allow: ['notFound', 'notConfigured'],
   },
   'Ask/suggestions': { args: () => ({}) },
+  'Agent/run': { args: () => ({ question: 'What needs me today?', power: 'aplos' }), allow: ai },
+  'Agent/stop': { args: () => ({ runId: 'agent-none' }) },
+  'Agent/write': {
+    args: () => ({ action: 'create', kind: 'section', name: 'soccer', block: { title: 'Soccer' } }),
+    allow: ai,
+  },
+  'Agent/undo': { args: () => ({ undoId: 'undo-none' }), allow: ai },
   'Conversation/get': {
     args: async c => ({ ids: [(await c.conversation()).conversationId] }),
     allow: ai,
