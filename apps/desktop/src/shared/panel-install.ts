@@ -34,8 +34,8 @@ export interface PanelInstallBridge {
   list(): Promise<PanelInstalls>;
   grant(name: string, grant: unknown): Promise<PanelInstalls>;
   revoke(name: string): Promise<PanelInstalls>;
-  /** Undo for Revoke: main puts back what it kept, never what the page sends. */
-  restore(name: string): Promise<PanelInstalls>;
+  /** Undo for Revoke: main puts back what it kept, only when `grant` is the one it last revoked. */
+  restore(name: string, grant: unknown): Promise<PanelInstalls>;
   subscribe(listener: (installs: PanelInstalls) => void): () => void;
 }
 
@@ -87,7 +87,8 @@ export function exposePanelInstalls({ contextBridge, ipcRenderer }: PreloadElect
     list: () => answer(ipcRenderer.invoke(PANELS_LIST_CHANNEL)),
     grant: (name, grant) => answer(ipcRenderer.invoke(PANEL_GRANT_CHANNEL, String(name), grant)),
     revoke: name => answer(ipcRenderer.invoke(PANEL_REVOKE_CHANNEL, String(name))),
-    restore: name => answer(ipcRenderer.invoke(PANEL_RESTORE_CHANNEL, String(name))),
+    restore: (name, grant) =>
+      answer(ipcRenderer.invoke(PANEL_RESTORE_CHANNEL, String(name), grant)),
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);

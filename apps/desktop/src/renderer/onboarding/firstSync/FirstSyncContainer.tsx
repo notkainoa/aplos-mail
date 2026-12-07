@@ -51,7 +51,7 @@ const PROVIDER_NAMES: Readonly<Record<string, string>> = {
 export interface FirstSyncContainerProps extends FirstSyncSlotProps {
   /** The onboarding window's registry; the screen attaches its first-sync and drill handlers to it. */
   readonly registry?: Registry;
-  /** The kinds review's panel host and block writer; without them the screen shows progress as before. */
+  /** The kinds review's reads and block writer; without them the screen shows progress as before. */
   readonly kinds?: KindsPorts;
 }
 
@@ -92,7 +92,7 @@ export function FirstSyncContainer({
   // Esc, Return, a button or the clean finish: the window's step machine decides whether to ask for the mail window
   // (once at a time, and again after a failed handoff), so a failed handoff never leaves these keys dead.
   const open = () => onOpen();
-  const review = useKindsReview(kinds, now, open);
+  const review = useKindsReview(kinds, now, open, view.canOpen);
   const reviewing = review.state !== null;
 
   // Aplos opens by itself only on a clean finish, after "Your mail is ready" has shown, and not while the drill is open.

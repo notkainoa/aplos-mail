@@ -1,6 +1,6 @@
 import * as z from 'zod/mini';
 import { area } from '../registry/define';
-import { Empty, line } from '../schemas/common';
+import { Empty, line, text } from '../schemas/common';
 import {
   BlockComparison,
   BlockRef,
@@ -47,6 +47,15 @@ export const blocks = area('blocks', {
     scope: 'admin',
     audit: true,
     input: z.object({ ref: BlockRef }),
+    output: BlockWrite,
+  },
+  'Blocks/save': {
+    summary:
+      "Saves one whole block file as yours: a new one, or your copy of ours, keeping what it replaced in history for Undo. The first run's kinds review writes its answers here.",
+    kind: 'command',
+    scope: 'admin',
+    audit: true,
+    input: z.object({ ref: BlockRef, text: text(64 * 1024) }),
     output: BlockWrite,
   },
   'Blocks/restore': {

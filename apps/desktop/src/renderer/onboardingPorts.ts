@@ -4,8 +4,10 @@
  * data surface has the methods now, so the onboarding window (`main.tsx`) and the inline Add account host
  * (`shell/AddAccountHost`) pass these instead.
  */
-import { api } from './data';
+import { api, kindsCalls } from './data';
 import type { ConnectPorts } from './onboarding/connect';
+import { recordKindsPorts } from './onboarding/kinds/records';
+import type { KindsPorts } from './onboarding/kinds/useKindsReview';
 import type { WindowPorts } from './onboarding/OnboardingApp';
 
 /** Discover, connect and cancel a new-account flow through `api.account`. */
@@ -23,3 +25,9 @@ export const dataConnectPorts: ConnectPorts = {
 export const dataWindowPorts: Partial<WindowPorts> = {
   finish: input => api.window.finishOnboarding(input ?? {}),
 };
+
+/** The kinds review during the first sync: Home's records and `Blocks/save` once a data layer is connected. */
+export function dataKindsPorts(): KindsPorts | undefined {
+  const calls = kindsCalls();
+  return calls ? recordKindsPorts(calls) : undefined;
+}

@@ -201,6 +201,13 @@ export const samples: Samples = {
     args: () => ({ ref: { kind: 'section', name: 'needsYou' } }),
     allow: ['unavailable'],
   },
+  'Blocks/save': {
+    args: () => ({
+      ref: { kind: 'treatment', name: 'shipping' },
+      text: '{ "match": { "kind": "shipping" }, "shape": "line" }\n',
+    }),
+    allow: ['unavailable'],
+  },
   'Blocks/restore': {
     args: () => ({ ref: { kind: 'section', name: 'needsYou' }, versionId: 'none' }),
     allow: ['unavailable'],

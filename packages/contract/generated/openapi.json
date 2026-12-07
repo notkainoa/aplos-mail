@@ -399,6 +399,48 @@
         }
       }
     },
+    "/call/Blocks/save": {
+      "post": {
+        "operationId": "Blocks_save",
+        "summary": "Saves one whole block file as yours: a new one, or your copy of ours, keeping what it replaced in history for Undo. The first run's kinds review writes its answers here.",
+        "tags": ["blocks"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "admin",
+        "x-aplos-audit": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Blocks_save_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockWrite"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/call/Blocks/restore": {
       "post": {
         "operationId": "Blocks_restore",
@@ -6303,6 +6345,23 @@
           }
         ]
       },
+      "ActiveTheme": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "light": {
+            "$ref": "#/components/schemas/ThemeColours"
+          },
+          "night": {
+            "$ref": "#/components/schemas/ThemeColours"
+          }
+        },
+        "required": ["name", "light", "night"]
+      },
       "Address": {
         "type": "object",
         "properties": {
@@ -7862,6 +7921,19 @@
         },
         "required": ["ref", "versionId"]
       },
+      "Blocks_save_input": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/BlockRef"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 65536
+          }
+        },
+        "required": ["ref", "text"]
+      },
       "BlocksSnapshot": {
         "type": "object",
         "properties": {
@@ -7876,6 +7948,9 @@
             "items": {
               "$ref": "#/components/schemas/BrokenBlock"
             }
+          },
+          "theme": {
+            "$ref": "#/components/schemas/ActiveTheme"
           }
         },
         "required": ["blocks", "broken"]
@@ -15019,6 +15094,33 @@
           }
         },
         "required": ["accounts"]
+      },
+      "ThemeColours": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string",
+          "maxLength": 64,
+          "allOf": [
+            {
+              "pattern": "^[^\\r\\n]*$"
+            },
+            {
+              "pattern": "^--[a-z0-9-]+$"
+            }
+          ]
+        },
+        "additionalProperties": {
+          "type": "string",
+          "maxLength": 9,
+          "allOf": [
+            {
+              "pattern": "^[^\\r\\n]*$"
+            },
+            {
+              "pattern": "^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+            }
+          ]
+        }
       },
       "Thread_act_input": {
         "type": "object",

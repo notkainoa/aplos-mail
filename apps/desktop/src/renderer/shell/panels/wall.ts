@@ -58,6 +58,8 @@ export interface WallOptions {
   readonly core: PanelCore;
   readonly post: (message: ToPanel) => void;
   readonly onDrop?: (reason: DropReason) => void;
+  /** The panel said hello and has its `init`: commands reach it from now on. */
+  readonly onGreeted?: () => void;
 }
 
 export interface PanelWall {
@@ -155,6 +157,7 @@ export function createPanelWall(options: WallOptions): PanelWall {
       theme: core.theme(),
       density: core.density(),
     });
+    options.onGreeted?.();
     if (shown !== undefined) void showNow(shown);
     return undefined;
   }

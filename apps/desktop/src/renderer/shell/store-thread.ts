@@ -56,7 +56,7 @@ function pendingFor(id: ThreadId | null, options: unknown): PendingReply | null 
 
 function onThreadScreen(): boolean {
   const screen = getScreen();
-  return typeof screen !== 'string' && screen.label === OPEN_THREAD_SCREEN.label;
+  return typeof screen !== 'string' && !screen.panel && screen.label === OPEN_THREAD_SCREEN.label;
 }
 
 function sameIds(a: readonly string[] | null, b: readonly string[] | null): boolean {
