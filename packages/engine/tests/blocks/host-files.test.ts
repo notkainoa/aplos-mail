@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, watch } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -60,4 +60,20 @@ test('watch reports a file someone else changed', async t => {
     await new Promise(r => setTimeout(r, 25));
   assert.ok(seen.includes('themes/night.json'));
   assert.equal(await readFile(join(root, 'themes', 'night.json'), 'utf8'), '{}');
+});
+
+test('a change the watcher never reported is caught up, in a folder made after the watch started', async t => {
+  const root = await temp(t);
+  const quiet: typeof watch = ((folder: string) => watch(folder, () => undefined)) as typeof watch;
+  const files = nodeBlockFiles(root, { watchFolder: quiet });
+  await files.write('rules/old.json', '{}');
+  const seen: string[] = [];
+  const stop = files.watch(path => seen.push(path));
+  t.after(stop);
+  await mkdir(join(root, 'themes'), { recursive: true });
+  await writeFile(join(root, 'themes', 'night.json'), '{}');
+  await files.write('rules/old.json', '{ "match": {} }');
+  const end = Date.now() + 5_000;
+  while (seen.length < 2 && Date.now() < end) await new Promise(r => setTimeout(r, 25));
+  assert.deepEqual(seen.sort(), ['rules/old.json', 'themes/night.json']);
 });
