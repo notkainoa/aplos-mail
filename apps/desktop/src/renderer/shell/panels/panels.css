@@ -1,4 +1,9 @@
 /* A panel's frame fills its pane. `isolation` keeps anything inside the host below the core's overlays. */
+.aplos-screen:has(> .panel-host) {
+  display: flex;
+  flex-direction: column;
+}
+
 .panel-host {
   position: relative;
   isolation: isolate;
