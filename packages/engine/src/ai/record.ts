@@ -250,9 +250,10 @@ function put(tx: CommitExtensionTx, t: Target, stored: StoredRow | undefined, ne
     return;
   if (stored && !same) keepHistory(tx, t.threadId);
   tx.run(
-    `INSERT INTO thread_record(thread_id, account_id, ${COLS.join(', ')})
-    VALUES(?, ?, ${COLS.map(() => '?').join(', ')})
-    ON CONFLICT(thread_id) DO UPDATE SET ${COLS.map(col => `${col} = excluded.${col}`).join(', ')}`,
+    `INSERT INTO thread_record(thread_id, account_id, last_date, ${COLS.join(', ')})
+    VALUES(?1, ?2, (SELECT last_date FROM threads WHERE id = ?1), ${COLS.map(() => '?').join(', ')})
+    ON CONFLICT(thread_id) DO UPDATE SET last_date = excluded.last_date,
+    ${COLS.map(col => `${col} = excluded.${col}`).join(', ')}`,
     t.threadId,
     t.accountId,
     ...COLS.map(col => next[col]),
@@ -489,7 +490,27 @@ function unrecordedThreads(tx: CommitExtensionTx) {
  * is decided again from its newest inbound email.
  */
 function recordThreads(threads: readonly ChangedThread[], tx: CommitExtensionTx) {
-  for (const t of threads) fill(tx, t.accountId, t.remoteThreadId);
+  for (const t of threads) {
+    fill(tx, t.accountId, t.remoteThreadId);
+    followDate(tx, t.accountId, t.remoteThreadId);
+  }
+}
+
+/** Home's sort key (`thread_record.last_date`, 0009) follows the thread's newest email, even when the decision holds. */
+function followDate(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
+  const row = tx.get<{ thread_id: number; last_date: number }>(
+    `SELECT r.thread_id, t.last_date FROM thread_record r JOIN threads t ON t.id = r.thread_id
+    WHERE t.account_id = ? AND t.remote_id = ? AND r.last_date != t.last_date`,
+    accountId,
+    remoteThreadId,
+  );
+  if (!row) return;
+  tx.run(
+    'UPDATE thread_record SET last_date = ? WHERE thread_id = ?',
+    row.last_date,
+    row.thread_id,
+  );
+  touched(tx, accountId, remoteThreadId, 'u');
 }
 
 /** Each sync commit gives a batch of conversations stored before the record existed their first one. */

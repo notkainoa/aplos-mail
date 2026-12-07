@@ -13,7 +13,7 @@ import {
 import type { KeyInput } from '../../../commands/types';
 import { homeKeymap, routeKey, type HomeCommand } from './homeKeys';
 import { HOME_PANEL_MANIFEST } from './homePanelManifest';
-import { HOME_SECTIONS, laneFrom } from './homeSections';
+import { laneFrom } from './homeSections';
 import * as store from './homeStore';
 import type { HomeStore, TakenRow } from './homeStore';
 
@@ -115,7 +115,13 @@ export function createHomePanel(
     port.post({ v, type: 'readSection', req, section, limit: PAGE, ...(after ? { after } : {}) });
   }
 
-  function onInit(keys: PanelKeys, theme: PanelTheme, nextDensity: string): void {
+  function onInit(
+    keys: PanelKeys,
+    theme: PanelTheme,
+    nextDensity: string,
+    sections: readonly string[] | undefined,
+  ): void {
+    if (sections) store.setOrder(data, sections);
     keymap = homeKeymap(keys);
     density = asDensity(nextDensity);
     view.applyTheme(theme);
@@ -124,7 +130,13 @@ export function createHomePanel(
       graceOver = true;
       render(false);
     }, LOADING_GRACE_MS);
-    for (const section of HOME_SECTIONS) readSection(section.name);
+    for (const section of data.order) readSection(section);
+    render(false);
+  }
+
+  function onSections(sections: readonly string[]): void {
+    const fresh = store.setOrder(data, sections);
+    if (phase !== 'starting') for (const section of fresh) readSection(section);
     render(false);
   }
 
@@ -171,12 +183,14 @@ export function createHomePanel(
   }
 
   function onChanged(changes: readonly RecordChange[]): void {
+    let shown = false;
     for (const change of changes) {
       if (change.change === 'added' && doneIds.delete(change.record.conversationId)) {
         handled = Math.max(0, handled - 1);
       }
-      store.applyChange(data, change);
+      shown = store.applyChange(data, change) || shown;
     }
+    if (!shown) return;
     if (why && !store.findRecord(data, why.conversationId)) why = null;
     render(false);
   }
@@ -187,7 +201,9 @@ export function createHomePanel(
     const message = parsed.data;
     switch (message.type) {
       case 'init':
-        return onInit(message.keys, message.theme, message.density);
+        return onInit(message.keys, message.theme, message.density, message.sections);
+      case 'sections':
+        return onSections(message.sections);
       case 'section':
         return onSection(message.req, message.records, message.next);
       case 'readRefused':
@@ -264,7 +280,7 @@ export function createHomePanel(
 
   function stepLane(delta: -1 | 1): void {
     const row = store.focusedRow(data);
-    const to = row ? laneFrom(row.section, delta) : null;
+    const to = row ? laneFrom(data.order, row.section, delta) : null;
     if (!row || !to) return;
     const rows = store.homeRows(data);
     const index = store.focusIndex(data);

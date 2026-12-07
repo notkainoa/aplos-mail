@@ -47,6 +47,9 @@ export interface PanelCore {
   theme(): PanelTheme;
   density(): Density;
   onChange(listener: (changes: RecordChange[]) => void): () => void;
+  /** The home order, once the core knows it. */
+  sections?(): readonly string[] | undefined;
+  onSections?(listener: (sections: readonly string[]) => void): () => void;
 }
 
 /** Why a message did not cross; never the message itself. */
@@ -115,22 +118,23 @@ function conversationOf(action: PanelAction): string | undefined {
   return 'conversationId' in action ? action.conversationId : undefined;
 }
 
-/** Changes the core asks you about first; a refused one is asked again on Retry. */
-const IRREVERSIBLE_RETRY = { send: true, forward: true, deleteForever: true } as const;
-
 export function createPanelWall(options: WallOptions): PanelWall {
   const { manifest, grant, core, post } = options;
   const drop = (reason: DropReason) => options.onDrop?.(reason);
   const answers = new Map<string, Promise<PanelAnswer>>();
   let greeted = false;
   let closed = false;
-  let unsubscribe: (() => void) | undefined;
+  const unsubscribes: (() => void)[] = [];
 
   function send(message: ToPanel) {
     if (closed) return;
     const parsed = CoreToPanel.safeParse(message);
     if (parsed.success) post(parsed.data);
     else drop('outgoing');
+  }
+
+  function grantedOrder(order: readonly string[]): string[] {
+    return order.filter(section => sectionGranted(grant, section));
   }
 
   async function visible(conversationId: string): Promise<PanelRecord | undefined> {
@@ -142,10 +146,17 @@ export function createPanelWall(options: WallOptions): PanelWall {
     if (panel !== manifest.name) return drop('wrongPanel');
     if (greeted) return undefined;
     greeted = true;
-    unsubscribe = core.onChange(changes => {
-      const seen = visibleChanges(grant, changes);
-      if (seen.length > 0) send({ v, type: 'changed', changes: seen });
+    unsubscribes.push(
+      core.onChange(changes => {
+        const seen = visibleChanges(grant, changes);
+        if (seen.length > 0) send({ v, type: 'changed', changes: seen });
+      }),
+    );
+    const onSections = core.onSections?.(order => {
+      send({ v, type: 'sections', sections: grantedOrder(order) });
     });
+    if (onSections) unsubscribes.push(onSections);
+    const order = core.sections?.();
     send({
       v,
       type: 'init',
@@ -153,6 +164,7 @@ export function createPanelWall(options: WallOptions): PanelWall {
       keys: core.keys(),
       theme: core.theme(),
       density: core.density(),
+      ...(order ? { sections: grantedOrder(order) } : {}),
     });
     options.onGreeted?.();
     return undefined;
@@ -204,8 +216,8 @@ export function createPanelWall(options: WallOptions): PanelWall {
     }
     const result = await answer;
     if (result.ok) return send({ v, type: 'confirmed', id });
-    // You said no (or it never reached the engine), so Retry with the same id asks you again.
-    if (action.op in IRREVERSIBLE_RETRY && answers.get(id) === answer) answers.delete(id);
+    // Retry sends the same id, so a refused one may ask the engine again; a confirmed one never applies twice.
+    answers.delete(id);
     return send({ v, type: 'refused', id, reason: result.reason });
   }
 
@@ -258,7 +270,7 @@ export function createPanelWall(options: WallOptions): PanelWall {
     },
     close() {
       closed = true;
-      unsubscribe?.();
+      for (const stop of unsubscribes.splice(0)) stop();
     },
   };
 }
