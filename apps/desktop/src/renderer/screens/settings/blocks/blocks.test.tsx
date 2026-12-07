@@ -336,6 +336,14 @@ describe('Settings → Blocks', () => {
       assert.deepEqual(picked.splice(0), [null, 'harbor'], 'Paper is written as no pick');
     });
 
+    test('the Themes group takes the focus a pressed Use this theme drops (DESIGN 11.2)', async () => {
+      const shown = await page(SNAPSHOT, null);
+      assert.match(
+        shown,
+        /class="settings-anchor"[^>]*data-setting-anchor="themes"[^>]*tabindex="-1"/,
+      );
+    });
+
     test('a deleted picked theme is Paper', async () => {
       const gone = { ...SNAPSHOT, blocks: SNAPSHOT.blocks.filter(b => b.name !== 'harbor') };
       assert.equal(themeInUse(gone, 'harbor'), 'paper');
