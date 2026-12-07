@@ -7,8 +7,9 @@ import { subjectShape } from '../decider/kind';
 import type { KindDecision } from '../decider/types';
 
 /**
- * The kind's last sure decision for the queue (RETHINK.md Part 1 item 4): the newest sure record, made by a model or
- * by your correction, on another conversation from the same sender with the same subject shape. Mail from people has
+ * The kind's last sure decision for the queue (RETHINK.md Part 1 item 4): on another conversation from the same sender
+ * with the same subject shape, your newest correction, else the newest sure record a model made. A correction is the
+ * owner's word for the whole kind, so the model records that followed it never stand in for it. Mail from people has
  * no kind.
  */
 
@@ -66,7 +67,7 @@ export function lastOfKind(
     JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from
     WHERE r.thread_id != ? AND r.sure = 1 AND lower(trim(m.from_addr)) = ?
       AND (r.decided_by = 'you' OR (r.decided_by IN ('decisions', 'thinking') AND r.model IS NOT NULL))
-    ORDER BY r.decided_at DESC, r.thread_id DESC LIMIT ${LOOK_BACK}`,
+    ORDER BY r.decided_by = 'you' DESC, r.decided_at DESC, r.thread_id DESC LIMIT ${LOOK_BACK}`,
     threadId,
     sender,
   );

@@ -21,6 +21,7 @@ import { plain, rateLimitWait } from './execute';
 import { blocksPart, conversationFacts, decideBlocks, type DecideBlocks } from './decide-blocks';
 import { aiSettings, backgroundGate, keyed } from './gate';
 import { lastOfKind } from './kind-memory';
+import { fromKind } from '../decider/kind';
 import { enqueue, type JobRow } from './jobs';
 import { meteredChat } from './runtime';
 import type { SlowDeps, SlowSource } from './redo';
@@ -345,8 +346,9 @@ function undecided(
   return { state: 'failed', lastError, nextAt: now + RETRY_MS[Math.min(row.attempts, 3)] };
 }
 
-/** Decided by a model, or by the kind's last sure decision (a correction's included): anything but the plain facts. */
-const decided = (w: RecordWrite | undefined) => w !== undefined && w.decidedBy !== 'facts';
+/** Decided by a model, or by the kind's last sure decision (a copy of your correction is a plain-facts write). */
+const decided = (w: RecordWrite | undefined) =>
+  w !== undefined && (w.decidedBy !== 'facts' || fromKind(w));
 
 function commitRecords(services: EngineServices, writes: RecordWrite[]) {
   if (!writes.length) return;

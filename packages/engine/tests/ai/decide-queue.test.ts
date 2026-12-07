@@ -554,9 +554,46 @@ test('a correction to a kind applies to the whole kind: the next one follows it'
   const next = recordOf(w, 'T-b');
   assert.deepEqual(
     { job: next?.job, section: next?.section, treatment: next?.treatment, by: next?.decided_by },
-    { job: 'read', section: 'newsletters', treatment: 'full', by: 'you' },
+    { job: 'read', section: 'newsletters', treatment: 'full', by: 'facts' },
   );
   assert.equal(next?.model, null);
+  assert.equal(next?.why, 'You moved one of this kind here.');
+
+  // A copy of the correction is not a correction: a newer email in that conversation is decided again.
+  arrive(w, 'd3', deals('d3', 30, 'T-b', 'Save 40% this week'));
+  await runJobs(w.services, w.clock.now());
+  const again = w.services.store.read(q =>
+    q.get<{ decided_from: string }>(
+      "SELECT r.decided_from FROM thread_record r JOIN threads t ON t.id = r.thread_id WHERE t.remote_id = 'T-b'",
+    ),
+  );
+  assert.equal(again?.decided_from, 'd3');
+  assert.equal(recordOf(w, 'T-b')?.section, 'newsletters');
+});
+
+test("a correction stays the kind's word after a model writes a short version under it", async () => {
+  const fake = fakeTransport({ answer: DEALS });
+  const w = await firstOfKind(fake);
+  w.clock.advance(60_000);
+  w.services.store.commit({
+    opId: 'fix',
+    origin: 'local',
+    writes: [
+      { ...correction, remoteThreadId: 'T-a', decidedFrom: 'd1', job: 'update', treatment: 'line' },
+    ],
+  });
+  w.clock.advance(60_000);
+  arrive(w, 'd2', deals('d2', 9, 'T-b', 'Save 30% this week'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 2);
+  assert.equal(recordOf(w, 'T-b')?.decided_by, 'decisions');
+  assert.equal(recordOf(w, 'T-b')?.section, 'newsletters');
+  w.clock.advance(60_000);
+  arrive(w, 'd3', deals('d3', 12, 'T-c', 'Save 40% this week'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 3);
+  assert.equal(recordOf(w, 'T-c')?.section, 'newsletters');
+  assert.equal(recordOf(w, 'T-c')?.job, 'update');
 });
 
 test('a kind shown as a short version asks once for its own short, with the job given', async () => {
