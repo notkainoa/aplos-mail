@@ -50,6 +50,10 @@ async function setScheme(page: Page, scheme: 'Light' | 'Dark') {
   );
 }
 
+/** A picture of the state for the PR, kept with the run's results. */
+const shot = (page: Page, name: string) =>
+  page.screenshot({ path: test.info().outputPath(`${name}.png`) });
+
 const row = (page: Page, id: string): Locator =>
   page.locator('.ui-setting-row').filter({ has: page.locator(`[id="${id}"]`) });
 
@@ -93,6 +97,7 @@ test('the theme Settings picks is on screen: start, switch, light and night, del
     await expectToken(page, '--paper', HARBOR.light['--paper']);
     await expectToken(page, '--accent', HARBOR.light['--accent']);
     await expectToken(page, '--selection', HARBOR.light['--selection']);
+    await shot(page, 'harbor-light');
 
     // Switch to Zinc, then follow night and back.
     await useTheme(page, 'zinc');
@@ -100,6 +105,7 @@ test('the theme Settings picks is on screen: start, switch, light and night, del
     await setScheme(page, 'Dark');
     await expectToken(page, '--paper', ZINC.night['--paper']);
     await expectToken(page, '--accent', ZINC.night['--accent']);
+    await shot(page, 'zinc-night');
     await setScheme(page, 'Light');
     await expectToken(page, '--paper', ZINC.light['--paper']);
 
@@ -108,6 +114,7 @@ test('the theme Settings picks is on screen: start, switch, light and night, del
     await expectToken(page, '--paper', PAPER.light);
     await setScheme(page, 'Dark');
     await expectToken(page, '--paper', PAPER.night);
+    await shot(page, 'deleted-paper-night');
     await setScheme(page, 'Light');
     await openBlocks(page);
 
@@ -119,6 +126,8 @@ test('the theme Settings picks is on screen: start, switch, light and night, del
     const broken = row(page, 'set-blocks-skipped-theme-harbor');
     await expect(broken).toContainText('Using Paper');
     await expect(broken.locator('.ui-setting-row__description-text')).toContainText('contrast');
+    await broken.scrollIntoViewIfNeeded();
+    await shot(page, 'broken-paper-light');
 
     // Mend it, and the next start opens on Harbor before anything else is touched.
     await writeTheme(first, 'harbor', HARBOR);
@@ -135,6 +144,7 @@ test('the theme Settings picks is on screen: start, switch, light and night, del
     await expect(restarted.locator('html')).toHaveAttribute('data-theme', 'light');
     await expectToken(restarted, '--paper', HARBOR.light['--paper']);
     await expectToken(restarted, '--accent', HARBOR.light['--accent']);
+    await shot(restarted, 'restart-harbor-light');
     await second.assertNoVisibleWindows();
   } finally {
     await second?.cleanup();

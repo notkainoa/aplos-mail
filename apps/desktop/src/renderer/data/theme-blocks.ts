@@ -5,14 +5,13 @@
  * through its wall, light and night included.
  */
 import type { PanelTheme } from '@aplos/contract/panels/protocol';
-import { blocksSource } from '../data';
+import { blocksSource } from './index';
 import {
   connectThemePort,
   createDocumentThemeDriver,
   type ThemeDriver,
 } from '../ui/themeBlocks/driver';
 import { themeBlockPort, type ThemeSnapshot } from '../ui/themeBlocks/port';
-import { themePanels } from './panels/open';
 
 /** Where theme snapshots come from: the data layer's blocks source. */
 export interface ThemeSource {
@@ -24,7 +23,7 @@ export interface ThemeSource {
 export function connectThemeBlocks(
   driver: ThemeDriver,
   source: ThemeSource,
-  push: (theme: PanelTheme) => void = themePanels,
+  push: (theme: PanelTheme) => void,
 ): () => void {
   const unpush = driver.subscribe(push);
   const unport = connectThemePort(driver, themeBlockPort(source));
@@ -36,13 +35,17 @@ export function connectThemeBlocks(
 
 let running: ThemeDriver | null = null;
 
-/** Starts the driver on the document root over the connected data layer (idempotent); null when no layer is connected. */
+/**
+ * Starts the driver on the document root over the connected data layer (idempotent), handing each theme to `push`
+ * (the open panels); null when no layer is connected.
+ */
 export function startThemeBlocks(
+  push: (theme: PanelTheme) => void,
   source: ThemeSource | undefined = blocksSource(),
 ): ThemeDriver | null {
   if (running) return running;
   if (!source) return null;
   running = createDocumentThemeDriver();
-  connectThemeBlocks(running, source);
+  connectThemeBlocks(running, source, push);
   return running;
 }

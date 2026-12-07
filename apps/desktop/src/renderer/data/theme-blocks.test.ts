@@ -4,9 +4,9 @@ import type { PanelTheme } from '@aplos/contract/panels/protocol';
 import { createThemeDriver, type ThemeDriverRoot } from '../ui/themeBlocks/driver';
 import { HARBOR, LOW_INK_REASON } from '../ui/themeBlocks/fixtures';
 import type { ThemeBlockView, ThemeSnapshot } from '../ui/themeBlocks/port';
-import { panelGone, panelGreeted, themePanels } from './panels/open';
-import { connectThemeBlocks, type ThemeSource } from './themeBlocks';
-import type { PanelWall } from './panels/wall';
+import { panelGone, panelGreeted, themePanels } from '../shell/panels/open';
+import { connectThemeBlocks, type ThemeSource } from './theme-blocks';
+import type { PanelWall } from '../shell/panels/wall';
 
 // Made-up theme blocks only: Harbor from the stories, Zinc here.
 const ZINC: ThemeBlockView = {
