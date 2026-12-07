@@ -4,10 +4,18 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { BlocksPage, type BlocksPageActions } from './BlocksPage';
+import { BlocksPage, type BlocksPageActions, type ThemePick } from './BlocksPage';
 import { createBlocksController, type BlocksController } from './controller';
 import { createFakeBlocksSource, type FakeBlocksSource } from './fake';
-import { applyPending, canReset, diffLines, filePath, sameRef } from './model';
+import {
+  applyPending,
+  canReset,
+  diffLines,
+  filePath,
+  sameRef,
+  themeChoice,
+  themeInUse,
+} from './model';
 import { COMPARISONS, DEFAULTS, HISTORY, SNAPSHOT, WITH_BROKEN } from './preview/fixtures';
 import type { BlockRef, BlocksSnapshot, BlockVersion } from './source';
 
@@ -285,5 +293,61 @@ describe('Settings → Blocks', () => {
       { op: 'reset', ref: { kind: 'section', name: 'needs-you' } },
     ]);
     assert.equal(shown.broken.length, 3);
+  });
+  describe('Themes: the pick in appearance.theme', () => {
+    const picked: (string | null)[] = [];
+    const pick = (chosen: string | null): ThemePick => ({
+      chosen,
+      use: name => picked.push(themeChoice(name)),
+    });
+    const themeRow = (page: string, name: string, broken = false): string => {
+      const id = `set-blocks-${broken ? 'skipped-' : ''}theme-${name}`;
+      const start = page.indexOf(`id="${id}"`);
+      assert.ok(start > 0, `${id} is drawn`);
+      const ids = [...page.matchAll(/id="(set-blocks-[^"]*)"/g)];
+      const next = ids.find(m => (m.index ?? 0) > start && !(m[1] ?? '').startsWith(id));
+      return page.slice(start, next?.index);
+    };
+    const page = (snapshot: BlocksSnapshot, chosen: string | null) => {
+      const { controller } = setup(snapshot);
+      return controller
+        .load()
+        .then(() =>
+          renderToStaticMarkup(
+            <BlocksPage state={controller.getState()} actions={NOOP} theme={pick(chosen)} />,
+          ),
+        );
+    };
+
+    test('no pick: Paper is in use and every other theme offers Use this theme', async () => {
+      const shown = await page(SNAPSHOT, null);
+      assert.match(themeRow(shown, 'paper'), /In use/);
+      assert.doesNotMatch(themeRow(shown, 'paper'), /Use this theme/);
+      assert.match(themeRow(shown, 'harbor'), /Use this theme/);
+    });
+
+    test('picking and switching: the picked theme is in use and Paper offers to come back', async () => {
+      const shown = await page(SNAPSHOT, 'harbor');
+      assert.match(themeRow(shown, 'harbor'), /In use/);
+      assert.match(themeRow(shown, 'paper'), /Use this theme/);
+      assert.equal(themeInUse(SNAPSHOT, 'harbor'), 'harbor');
+      pick('harbor').use('paper');
+      pick(null).use('harbor');
+      assert.deepEqual(picked.splice(0), [null, 'harbor'], 'Paper is written as no pick');
+    });
+
+    test('a deleted picked theme is Paper', async () => {
+      const gone = { ...SNAPSHOT, blocks: SNAPSHOT.blocks.filter(b => b.name !== 'harbor') };
+      assert.equal(themeInUse(gone, 'harbor'), 'paper');
+      assert.match(themeRow(await page(gone, 'harbor'), 'paper'), /In use/);
+    });
+
+    test('a broken picked theme is Paper, and its skipped row shows the reason and Using Paper', async () => {
+      const shown = await page(WITH_BROKEN, 'neon');
+      assert.match(themeRow(shown, 'paper'), /In use/);
+      const neon = themeRow(shown, 'neon', true);
+      assert.match(neon, /too faint to read at night/);
+      assert.match(neon, /Using Paper/);
+    });
   });
 });

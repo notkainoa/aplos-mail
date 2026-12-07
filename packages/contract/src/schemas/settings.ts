@@ -153,8 +153,16 @@ export const AiSettings = z.object({
   dailyCap: z.object({ enabled: bool(), tokens: Count }),
 });
 
+/** How Aplos looks beyond light and night (RETHINK Part 3 item 18). */
+export const AppearanceSettings = z.object({
+  /** The theme block the core and panels draw with, by file name (`harbor`); null is Paper. A name that does not load (missing or skipped) is Paper too. Default null. */
+  theme: z.nullable(line(200)),
+});
+
 export const Settings = z.object({
   ui: UiSettings,
+  /** Absent from an engine older than the field: Paper. */
+  appearance: z.optional(AppearanceSettings),
   mail: MailSettings,
   notifications: NotificationSettings,
   host: HostSettings,
@@ -166,6 +174,7 @@ export type Settings = z.infer<typeof Settings>;
 
 export const SettingsPatch = z.object({
   ui: z.optional(z.partial(UiSettings)),
+  appearance: z.optional(z.partial(AppearanceSettings)),
   mail: z.optional(z.partial(MailSettings)),
   notifications: z.optional(z.partial(NotificationSettings)),
   host: z.optional(z.partial(HostSettings)),

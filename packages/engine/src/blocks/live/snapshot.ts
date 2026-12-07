@@ -52,12 +52,12 @@ function fallbackOf(set: BlockSet, skipped: SkippedBlock): Broken['fallback'] {
   return ours ? 'ours' : 'none';
 }
 
-/** Your own theme when one loads (the first by name if you keep several); none means Paper, ours. */
-export function activeThemeOf(set: BlockSet): Theme | undefined {
-  const yours = set.blocks
-    .filter(block => block.file.kind === 'theme' && block.source === 'user')
-    .sort((a, b) => (a.file.name < b.file.name ? -1 : a.file.name > b.file.name ? 1 : 0));
-  const file = yours[0]?.file;
+/** The theme Settings picked (`appearance.theme`) when it loads; none, a missing one or a skipped one is Paper, ours. */
+export function activeThemeOf(set: BlockSet, chosen: string | null | undefined): Theme | undefined {
+  if (!chosen) return undefined;
+  const file = set.blocks.find(
+    block => block.file.kind === 'theme' && block.file.name === chosen,
+  )?.file;
   if (file?.kind !== 'theme') return undefined;
   return { name: file.name, light: { ...file.block.light }, night: { ...file.block.night } };
 }
@@ -66,6 +66,7 @@ export async function snapshotOf(
   loader: BlockLoader,
   set: BlockSet,
   commands?: CommandRegistry,
+  chosenTheme?: string | null,
 ): Promise<BlocksSnapshot> {
   const versions = async (ref: BlockRef) => (await loader.history(ref)).length;
   const blocks: Entry[] = [];
@@ -85,6 +86,6 @@ export async function snapshotOf(
       versions: kept,
     });
   }
-  const theme = activeThemeOf(set);
+  const theme = activeThemeOf(set, chosenTheme);
   return theme ? { blocks, broken, theme } : { blocks, broken };
 }
