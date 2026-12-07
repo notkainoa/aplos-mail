@@ -382,6 +382,26 @@ test('Record/changed names the conversations a commit touched, and the accounts 
     conversationIds: [],
     accountIds: [ACCOUNT],
   });
+
+  frames.length = 0;
+  store.commit({
+    opId: 'gone',
+    origin: 'sync',
+    writes: [{ kind: 'messageDelete', accountId: ACCOUNT, remoteId: 'm1' }],
+  });
+  rig.clock.advance(STATE_COALESCE_MS);
+  const gone = frames.find(f => f.frame === 'Record/changed');
+  assert.deepEqual(gone?.frame === 'Record/changed' && gone.conversationIds, [id('t1')]);
+
+  frames.length = 0;
+  store.commit({
+    opId: 'remove',
+    origin: 'local',
+    writes: [{ kind: 'accountRemove', accountId: ACCOUNT }],
+  });
+  rig.clock.advance(STATE_COALESCE_MS);
+  const removed = frames.find(f => f.frame === 'Record/changed');
+  assert.deepEqual(removed?.frame === 'Record/changed' && removed.accountIds, [ACCOUNT]);
 });
 
 test('past RECORD_CHANGED_MAX conversations, Record/changed names their accounts instead', async t => {

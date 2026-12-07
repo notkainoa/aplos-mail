@@ -266,6 +266,20 @@ export function observeCommits(
   return observed;
 }
 
+/**
+ * A `Record` row names its conversation (`*`: its account). A record also goes when its thread or account is deleted,
+ * by cascade with no `Record` row, so a deleted Thread names its conversation, and a removed Account or a folded Thread
+ * (`*`) its account.
+ */
+function noteRecords(
+  { type, id, op }: { type: string; id: string; op: string },
+  records: { conversationIds: string[]; accountIds: string[] },
+) {
+  const cascades = op !== 'u' && (type === 'Thread' || type === 'Account');
+  if (type !== 'Record' && !cascades) return;
+  (op === '*' || type === 'Account' ? records.accountIds : records.conversationIds).push(id);
+}
+
 function touchedSince(store: StorePort, from: number) {
   const types: Record<string, number> = {};
   const records = { conversationIds: [] as string[], accountIds: [] as string[] };
@@ -273,11 +287,11 @@ function touchedSince(store: StorePort, from: number) {
   for (;;) {
     const page = store.changesSince(since);
     if (page.status !== 'ok') return undefined;
-    for (const { type, seq, id, op } of page.changes) {
-      const put = (t: string) => (types[t] = Math.max(seq, types[t] ?? 0));
-      put(type);
-      if (COUNTS_TYPES.includes(` ${type} `)) put('Counts');
-      if (type === 'Record') (op === '*' ? records.accountIds : records.conversationIds).push(id);
+    for (const change of page.changes) {
+      const put = (t: string) => (types[t] = Math.max(change.seq, types[t] ?? 0));
+      put(change.type);
+      if (COUNTS_TYPES.includes(` ${change.type} `)) put('Counts');
+      noteRecords(change, records);
     }
     if (!page.hasMore || page.toSeq <= since) return { types, records };
     since = page.toSeq;
