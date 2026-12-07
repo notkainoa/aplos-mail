@@ -9,6 +9,7 @@ export const PANELS_CHANNEL = 'aplos:panels';
 export const PANELS_LIST_CHANNEL = 'aplos:panels-list';
 export const PANEL_GRANT_CHANNEL = 'aplos:panel-grant';
 export const PANEL_REVOKE_CHANNEL = 'aplos:panel-revoke';
+export const PANEL_RESTORE_CHANNEL = 'aplos:panel-restore';
 /** The page's `window.aplosPanels`. */
 export const PANEL_INSTALLS_KEY = 'aplosPanels';
 
@@ -33,6 +34,8 @@ export interface PanelInstallBridge {
   list(): Promise<PanelInstalls>;
   grant(name: string, grant: unknown): Promise<PanelInstalls>;
   revoke(name: string): Promise<PanelInstalls>;
+  /** Undo for Revoke: main puts back what it kept, never what the page sends. */
+  restore(name: string): Promise<PanelInstalls>;
   subscribe(listener: (installs: PanelInstalls) => void): () => void;
 }
 
@@ -68,7 +71,7 @@ export interface PreloadElectron {
   };
 }
 
-/** Preload's half: `window.aplosPanels`, four calls over four channels and nothing else. */
+/** Preload's half: `window.aplosPanels`, five calls over five channels and nothing else. */
 export function exposePanelInstalls({ contextBridge, ipcRenderer }: PreloadElectron): void {
   const listeners = new Set<(installs: PanelInstalls) => void>();
   ipcRenderer.on(PANELS_CHANNEL, (_event, message) => {
@@ -84,6 +87,7 @@ export function exposePanelInstalls({ contextBridge, ipcRenderer }: PreloadElect
     list: () => answer(ipcRenderer.invoke(PANELS_LIST_CHANNEL)),
     grant: (name, grant) => answer(ipcRenderer.invoke(PANEL_GRANT_CHANNEL, String(name), grant)),
     revoke: name => answer(ipcRenderer.invoke(PANEL_REVOKE_CHANNEL, String(name))),
+    restore: name => answer(ipcRenderer.invoke(PANEL_RESTORE_CHANNEL, String(name))),
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);

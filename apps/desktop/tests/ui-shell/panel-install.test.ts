@@ -127,6 +127,41 @@ test('only granted panels add commands to the keys check, as <panel>.<id>', asyn
   assert.equal(live.commands.has('triage.markSeen'), false);
 });
 
+test('Undo after Revoke puts back the grant and the old ask, so a request you did not answer is still asked', async () => {
+  const { root, put } = folder();
+  const store = openPanelStore({ user: root });
+  await assert.rejects(store.restore('triage'), /no grant/);
+  await store.grant('triage', SOCCER);
+  put('triage/manifest.json', JSON.stringify({ ...MANIFEST, depth: 'fullText' }));
+  await store.revoke('triage');
+  assert.equal(await store.allowed('triage'), false);
+  await store.restore('triage');
+  const [panel] = await store.list();
+  assert.deepEqual(panel?.grant, SOCCER);
+  assert.equal(panel?.asksMore, true, 'Undo does not answer the request for the full text');
+  await assert.rejects(store.restore('triage'), /no grant/, 'one Undo per Revoke');
+  await store.revoke('triage');
+  put('triage/manifest.json', JSON.stringify({ ...MANIFEST, mail: ['shipping'] }));
+  await assert.rejects(
+    store.restore('triage'),
+    /no grant/,
+    'never a grant wider than the manifest asks now',
+  );
+  assert.equal(await store.allowed('triage'), false);
+});
+
+test('a grant that no longer fits its manifest adds no commands to the keys check', async () => {
+  const { root, put } = folder();
+  await openPanelStore({ user: root }).grant('triage', SOCCER);
+  assert.equal((await grantedPanelCommands(root)).length, 1);
+  put('triage/manifest.json', JSON.stringify({ ...MANIFEST, mail: ['shipping'] }));
+  assert.deepEqual(await grantedPanelCommands(root), [], 'its sections changed');
+  put('triage/manifest.json', JSON.stringify({ ...MANIFEST, mail: 'all', depth: 'fullText' }));
+  assert.equal((await grantedPanelCommands(root)).length, 1, 'a wider ask still fits the grant');
+  put('triage/manifest.json', JSON.stringify({ ...MANIFEST, irreversible: undefined }));
+  assert.deepEqual(await grantedPanelCommands(root), [], 'a manifest main would refuse');
+});
+
 function fakeIpcMain() {
   const handlers = new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>();
   return {
@@ -159,7 +194,7 @@ test("main answers only the app's own page, and tells every window when a grant 
   }
 });
 
-test('preload exposes four calls, and drops a message of the wrong shape', async () => {
+test('preload exposes five calls, and drops a message of the wrong shape', async () => {
   const exposed = new Map<string, unknown>();
   const listeners = new Map<string, (event: unknown, message: unknown) => void>();
   const invoked: unknown[][] = [];
@@ -175,7 +210,7 @@ test('preload exposes four calls, and drops a message of the wrong shape', async
   });
   assert.deepEqual([...exposed.keys()], ['aplosPanels']);
   const bridge = exposed.get('aplosPanels') as PanelInstallBridge;
-  assert.deepEqual(Object.keys(bridge).sort(), ['grant', 'list', 'revoke', 'subscribe']);
+  assert.deepEqual(Object.keys(bridge).sort(), ['grant', 'list', 'restore', 'revoke', 'subscribe']);
   assert.deepEqual(await bridge.list(), { panels: [] });
   await assert.rejects(bridge.grant('triage', SOCCER), /could not read/);
   assert.deepEqual(invoked.at(-1), [PANEL_GRANT_CHANNEL, 'triage', SOCCER]);

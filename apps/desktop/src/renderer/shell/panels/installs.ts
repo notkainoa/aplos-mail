@@ -168,6 +168,13 @@ export async function revokePanel(name: string): Promise<void> {
   show(await panelBridge.revoke(name));
 }
 
+/** Undo for Revoke: main puts back the grant it kept, and what the manifest had asked for. */
+export async function restorePanel(name: string): Promise<void> {
+  const panelBridge = bridge();
+  if (!panelBridge) throw new Error('Panels need the desktop app.');
+  show(await panelBridge.restore(name));
+}
+
 /** What you granted, in plain words, for Settings → Blocks. */
 export function grantLine(grant: PanelGrant): string {
   const mail =
@@ -204,14 +211,14 @@ export function grantedRows(): readonly PanelGrantRow[] {
   return rowsOf.rows;
 }
 
-/** Settings → Blocks' port: Revoke resolves with the Undo that grants the same again. */
+/** Settings → Blocks' port: Revoke resolves with the Undo that puts the same grant back. */
 export const settingsPanels = {
   list: grantedRows,
   subscribe: subscribePanels,
   async revoke(name: string): Promise<(() => Promise<void>) | undefined> {
-    const grant = panels.find(panel => panel.manifest.name === name)?.grant;
+    const granted = !!panels.find(panel => panel.manifest.name === name)?.grant;
     await revokePanel(name);
-    return grant ? () => grantPanel(name, grant) : undefined;
+    return granted ? () => restorePanel(name) : undefined;
   },
 };
 

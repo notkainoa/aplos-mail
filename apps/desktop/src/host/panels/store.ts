@@ -42,6 +42,11 @@ export interface PanelStore {
   grant(name: string, grant: unknown): Promise<void>;
   /** Forgets the grant: the panel stops loading until you add it again. */
   revoke(name: string): Promise<void>;
+  /**
+   * Undo for the last Revoke of `name`: puts back the grant and what the manifest asked for then, so a request you had
+   * not answered is still asked. Refused when nothing was revoked or the grant no longer fits the manifest.
+   */
+  restore(name: string): Promise<void>;
   /** Calls `changed` (debounced) when anything under your panels folder changes; returns a stop. */
   watch(changed: () => void): () => void;
 }
@@ -121,6 +126,7 @@ export interface PanelStoreOptions {
 export function openPanelStore(options: PanelStoreOptions): PanelStore {
   const { user, defaults } = options;
   let queue: Promise<unknown> = Promise.resolve();
+  const revoked = new Map<string, Kept>();
   const serial = <T>(task: () => Promise<T>): Promise<T> => {
     const run = queue.then(task, task);
     queue = run.catch(() => undefined);
@@ -151,12 +157,28 @@ export function openPanelStore(options: PanelStoreOptions): PanelStore {
           throw new Error('That is more than the panel asks for.');
         const kept = await readGrants(user);
         kept.set(name, { grant: parsed.data, asked: askOf(manifest) });
+        revoked.delete(name);
         await writeGrants(user, kept);
       }),
     revoke: name =>
       serial(async () => {
         const kept = await readGrants(user);
-        if (kept.delete(name)) await writeGrants(user, kept);
+        const before = kept.get(name);
+        if (!before) return;
+        kept.delete(name);
+        await writeGrants(user, kept);
+        revoked.set(name, before);
+      }),
+    restore: name =>
+      serial(async () => {
+        const before = revoked.get(name);
+        const manifest = (await readManifests(user)).get(name);
+        if (!before || !manifest || !within(before.grant, askOf(manifest)))
+          throw new Error('There is no grant to put back.');
+        const kept = await readGrants(user);
+        kept.set(name, before);
+        await writeGrants(user, kept);
+        revoked.delete(name);
       }),
     watch: changed => watchFolder(user, changed, options.delayMs ?? 150),
   };

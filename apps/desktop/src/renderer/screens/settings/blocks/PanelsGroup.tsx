@@ -21,7 +21,7 @@ export interface PanelsHost {
   /** Your granted panels; the same array until they change. */
   list(): readonly PanelGrantRow[];
   subscribe(listener: () => void): () => void;
-  /** Resolves with the Undo that grants it again. */
+  /** Resolves with the Undo that puts the same grant back. */
   revoke(name: string): Promise<(() => Promise<void>) | undefined>;
 }
 

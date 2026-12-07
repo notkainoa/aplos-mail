@@ -1,7 +1,8 @@
 /**
  * The commands your panels declare, for the keys check (RETHINK.md Part 3 item 19): each joins the core's as
  * `<panel>.<id>`, so a keys file that binds one loads, and one bound to a missing command is still skipped. Only a panel
- * you granted counts (main checks every grant against its manifest before keeping it). Runs in the engine's utility
+ * you granted counts, and only while that grant still fits what its manifest asks, as main checks it before loading
+ * the panel. Runs in the engine's utility
  * process beside the block files, so it reads the folder with plain checks and no contract schemas.
  */
 import { join } from 'node:path';
@@ -21,6 +22,28 @@ const COMMAND_ID = /^[a-z][a-zA-Z0-9]*$/;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
+
+const strings = (value: unknown): readonly string[] | undefined =>
+  Array.isArray(value) && value.every(item => typeof item === 'string') ? value : undefined;
+
+const subset = (some: readonly string[], all: readonly string[]) =>
+  some.every(item => all.includes(item));
+
+/** The grant asks for no more than the manifest does now: the store's `within`, with plain checks. */
+export function grantFits(grant: unknown, manifest: Record<string, unknown>): boolean {
+  if (!isRecord(grant)) return false;
+  const asked = strings(manifest.mail);
+  const wanted = strings(grant.mail);
+  const mail =
+    manifest.mail === 'all'
+      ? grant.mail === 'all' || !!wanted
+      : !!asked && !!wanted && subset(wanted, asked);
+  const depth =
+    grant.depth === 'record' || (grant.depth === 'fullText' && manifest.depth === 'fullText');
+  const actions = strings(grant.irreversible);
+  const allowed = strings(manifest.irreversible);
+  return mail && depth && !!actions && !!allowed && subset(actions, allowed);
+}
 
 function entryOf(panel: string, raw: unknown): CommandEntry | undefined {
   if (!isRecord(raw)) return undefined;
@@ -45,6 +68,7 @@ export async function grantedPanelCommands(root: string): Promise<CommandEntry[]
     const manifest = await readJson(join(root, name, MANIFEST_FILE), MAX_MANIFEST);
     if (!isRecord(manifest) || manifest.name !== name || !Array.isArray(manifest.commands))
       continue;
+    if (!grantFits((grants[name] as Record<string, unknown>).grant, manifest)) continue;
     for (const command of manifest.commands.slice(0, 100)) {
       const entry = entryOf(name, command);
       if (entry) entries.push(entry);
