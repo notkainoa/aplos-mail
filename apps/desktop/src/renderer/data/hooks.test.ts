@@ -16,6 +16,7 @@ import {
   getNow,
   HARNESS_NOW_MS,
   setClock,
+  subscribeRecords,
   undoStack,
   useCounts,
   useHold,
@@ -26,6 +27,8 @@ import {
   useUndoTop,
   useView,
 } from './index';
+import type { EngineSession } from '@aplos/contract/client';
+import type { Frame } from './contract-shapes';
 import { createManualScheduler, createManualTimers } from './scheduler';
 
 const nextTask = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -104,6 +107,49 @@ test('the surface throws until a data layer is connected, then serves hooks and 
     connection.close();
   }
   assert.throws(() => getNow(), DataLayerNotConnectedError, 'closing uninstalls the runtime');
+});
+
+test('subscribeRecords hears each state frame that names Record, and stops when unsubscribed', async () => {
+  const engine = createFixtureEngine({ scenario: 'demo', clock: defaultNow });
+  const inner = engine.connect();
+  const pushes = new Set<(frame: Frame) => void>();
+  const session: EngineSession = {
+    call: (method, args, options) => inner.call(method, args, options),
+    subscribe(listener) {
+      pushes.add(listener);
+      const stop = inner.subscribe(listener);
+      return () => {
+        pushes.delete(listener);
+        stop();
+      };
+    },
+    close: () => inner.close(),
+  };
+  const scheduler = createManualScheduler();
+  const connection = connectDataLayer({
+    session,
+    scheduler,
+    timers: createManualTimers(defaultNow),
+  });
+  const push = (types: Record<string, number>) => {
+    for (const listener of pushes) listener({ frame: 'state', dbEpoch: 'e-test', seq: 1, types });
+  };
+  try {
+    let heard = 0;
+    const stop = subscribeRecords(() => {
+      heard += 1;
+      throw new Error('a listener’s throw stays with it');
+    });
+    push({ Record: 1 });
+    push({ Thread: 2 });
+    push({ Record: 3, Thread: 1 });
+    assert.equal(heard, 2);
+    stop();
+    push({ Record: 1 });
+    assert.equal(heard, 2);
+  } finally {
+    connection.close();
+  }
 });
 
 test('accountsLoaded flips once Account/get has answered, and stays true', async () => {
