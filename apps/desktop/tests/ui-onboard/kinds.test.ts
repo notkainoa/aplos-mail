@@ -199,7 +199,7 @@ describe('kinds review: each choice is a settings block', () => {
     const shipping = kinds()[0]!;
     assert.deepEqual(treatmentWrite(shipping.match, 'brief', shipping.facts), {
       kind: 'treatment',
-      name: 'kind-shipping',
+      name: 'shipping',
       block: {
         match: { kind: 'shipping' },
         shape: 'brief',
@@ -208,11 +208,11 @@ describe('kinds review: each choice is a settings block', () => {
     });
   });
 
-  test('mail with no kind is matched by its job', () => {
+  test('mail with no kind is matched by its job, under our default file for that job', () => {
     const newsletters = kinds()[5]!;
     assert.deepEqual(treatmentWrite(newsletters.match, 'full', []), {
       kind: 'treatment',
-      name: 'job-read',
+      name: 'newsletters',
       block: { match: { job: 'read' }, shape: 'full' },
     });
   });
@@ -230,9 +230,11 @@ describe('kinds review: each choice is a settings block', () => {
     });
   });
 
-  test('block names fit the block tool', () => {
-    assert.equal(blockName('kind', 'Sign-in codes!'), 'kind-sign-in-codes');
-    assert.match(blockName('kind', 'x'.repeat(100)), /^[a-z0-9][a-z0-9_-]{0,63}$/);
+  test("block names fit the block tool, in our defaults' style", () => {
+    assert.equal(blockName('sign-in codes'), 'signInCodes');
+    assert.equal(blockName('Sign-in codes!'), 'signInCodes');
+    assert.equal(blockName('!!'), 'mail');
+    assert.match(blockName('x'.repeat(100)), /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/);
   });
 
   test('the fake writer keeps each write and can refuse', async () => {
