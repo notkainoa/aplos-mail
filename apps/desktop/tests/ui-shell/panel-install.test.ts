@@ -130,20 +130,29 @@ test('only granted panels add commands to the keys check, as <panel>.<id>', asyn
 test('Undo after Revoke puts back the grant and the old ask, so a request you did not answer is still asked', async () => {
   const { root, put } = folder();
   const store = openPanelStore({ user: root });
-  await assert.rejects(store.restore('triage'), /no grant/);
+  await assert.rejects(store.restore('triage', SOCCER), /no grant/);
   await store.grant('triage', SOCCER);
   put('triage/manifest.json', JSON.stringify({ ...MANIFEST, depth: 'fullText' }));
   await store.revoke('triage');
   assert.equal(await store.allowed('triage'), false);
-  await store.restore('triage');
+  await store.restore('triage', SOCCER);
   const [panel] = await store.list();
   assert.deepEqual(panel?.grant, SOCCER);
   assert.equal(panel?.asksMore, true, 'Undo does not answer the request for the full text');
-  await assert.rejects(store.restore('triage'), /no grant/, 'one Undo per Revoke');
+  await assert.rejects(store.restore('triage', SOCCER), /no grant/, 'one Undo per Revoke');
+  await store.revoke('triage');
+  await store.grant('triage', { ...SOCCER, mail: ['soccer', 'shipping'] });
+  await store.revoke('triage');
+  await assert.rejects(
+    store.restore('triage', SOCCER),
+    /no grant/,
+    'an older Undo never puts back a newer grant',
+  );
+  await store.restore('triage', { ...SOCCER, mail: ['soccer', 'shipping'] });
   await store.revoke('triage');
   put('triage/manifest.json', JSON.stringify({ ...MANIFEST, mail: ['shipping'] }));
   await assert.rejects(
-    store.restore('triage'),
+    store.restore('triage', { ...SOCCER, mail: ['soccer', 'shipping'] }),
     /no grant/,
     'never a grant wider than the manifest asks now',
   );
