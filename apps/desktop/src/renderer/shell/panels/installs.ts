@@ -63,9 +63,9 @@ export function syncPanelCommands(
 ): Set<string> {
   const now = new Set<string>();
   for (const panel of panels.filter(mayLoad)) {
-    now.add(panel.manifest.name);
     try {
       registry.setPanelCommands(panel.manifest.name, panelCommandSpecs(panel.manifest));
+      now.add(panel.manifest.name);
     } catch {
       // A command that takes a core id or key is refused whole; the panel still loads.
       registry.setPanelCommands(panel.manifest.name, []);

@@ -26,6 +26,17 @@ export function attachPanelCommands(
   return () => detach.forEach(stop => stop());
 }
 
+/** Registers each loadable panel's commands and runs them; a panel whose commands were refused (an id the core has) gets none. */
+export function connectPanelCommands(
+  registry: Pick<Registry, 'attach' | 'get' | 'setPanelCommands'>,
+  panels: readonly InstalledPanel[],
+  before: ReadonlySet<string>,
+): { readonly synced: Set<string>; readonly detach: () => void } {
+  const synced = syncPanelCommands(registry, panels, before);
+  const registered = panels.filter(panel => synced.has(panel.manifest.name));
+  return { synced, detach: attachPanelCommands(registry, registered) };
+}
+
 export function PanelInstalls(): null {
   const panels = usePanels();
   const { registry } = useShellRegistry();
@@ -33,8 +44,9 @@ export function PanelInstalls(): null {
   const synced = useRef<ReadonlySet<string>>(new Set());
   const asked = useRef(new Set<string>());
   useEffect(() => {
-    synced.current = syncPanelCommands(registry, panels, synced.current);
-    return attachPanelCommands(registry, panels);
+    const connected = connectPanelCommands(registry, panels, synced.current);
+    synced.current = connected.synced;
+    return connected.detach;
   }, [registry, panels]);
   useEffect(() => {
     if (sheet) return;
