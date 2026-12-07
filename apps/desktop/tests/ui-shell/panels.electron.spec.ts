@@ -103,3 +103,23 @@ test('a panel showing in the pane closes when its folder goes away', async () =>
     await aplos.cleanup();
   }
 });
+
+test('the minimised sidebar lists an installed panel and opens it', async () => {
+  const aplos = await launchAplos({ env: { APLOS_ONBOARDING_WINDOW: '0' } });
+  try {
+    const page = await aplos.app.firstWindow();
+    await expect(page.locator('#root > *')).toBeAttached();
+    await installPanel(aplos);
+    await addPanel(page);
+    await page.getByRole('button', { name: 'Settings' }).first().click();
+    await page.getByRole('switch', { name: 'Minimized sidebar' }).click();
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page
+      .getByRole('menu', { name: 'Places' })
+      .getByRole('menuitemradio', { name: TITLE })
+      .click();
+    await expectPanelOpen(page);
+  } finally {
+    await aplos.cleanup();
+  }
+});

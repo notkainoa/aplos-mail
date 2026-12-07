@@ -18,7 +18,7 @@ export const HARBOR_STATE: ThemeBlockState = { theme: HARBOR, skipped: [] };
 export const LOW_INK_REASON =
   'Light: --keycap-ink on --keycap over --paper has 3.74:1 contrast (needs at least 4.5:1 for text — Keycap letter).';
 
-/** What the port sends when you save `LOW_INK`: the loader skips it, so Paper would come back without the gate. */
+/** What the port sends when you pick `LOW_INK`: the loader skips it, so Paper runs. */
 export const LOW_INK_STATE: ThemeBlockState = {
   skipped: [{ name: LOW_INK.name, reason: LOW_INK_REASON }],
 };

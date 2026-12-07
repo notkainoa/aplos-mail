@@ -24,7 +24,39 @@ function storyRecords() {
   const count = Number(params.get('n') ?? 0);
   if (count > 0) return largeHome(count);
   if (params.has('empty')) return [];
+  // No AI: no record carries a short version, so rows and the letter show their subjects.
+  if (params.has('noAi')) return sampleHome().map(record => ({ ...record, short: undefined }));
   return sampleHome();
+}
+
+/** `?arrive=ms`: two new conversations come in that long after Home asked for its first section. */
+function scheduleArrivals(): void {
+  const after = Number(params.get('arrive') ?? 0);
+  if (after <= 0) return;
+  const base = sampleHome()[0];
+  setTimeout(() => {
+    for (const [id, name] of [
+      ['n1', 'Ines Duarte'],
+      ['n2', 'Theo Marsh'],
+    ]) {
+      const record = {
+        ...base,
+        conversationId: id,
+        headers: {
+          ...base.headers,
+          from: { name, address: `${id}@people.example` },
+          date: Date.UTC(2027, 0, 1),
+        },
+      };
+      host.records.set(id, record);
+      host.send({ v: 1, type: 'changed', changes: [{ change: 'added', record }] });
+    }
+  }, after);
+}
+
+function storyDensity(): 'roomy' | 'comfortable' | 'compact' {
+  const density = params.get('density');
+  return density === 'roomy' || density === 'compact' ? density : 'comfortable';
 }
 
 function refuseDone(action: PanelAction): string | null {
@@ -70,14 +102,21 @@ const host = createFakeHomeHost(
   {
     records: storyRecords(),
     theme: readTheme(),
+    density: storyDensity(),
     refuse: params.has('refuse') ? refuseDone : undefined,
     refuseRead: params.has('refuseRead') ? refuseUpdates : undefined,
   },
   deliver,
 );
 
+let arrivals = false;
+
 channel.port1.onmessage = event => {
   const message = event.data;
+  if (message?.type === 'readSection' && !arrivals) {
+    arrivals = true;
+    scheduleArrivals();
+  }
   if (message?.type === 'propose' && message.action.op === 'done')
     subjects.set(
       message.id,

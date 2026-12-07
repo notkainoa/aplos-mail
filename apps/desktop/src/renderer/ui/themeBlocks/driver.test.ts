@@ -87,15 +87,15 @@ test('Paper light and night: no overrides, the tokens come from tokens.css', () 
   assert.equal(driver.active(), undefined);
 });
 
-test('a theme that fails the contrast check is skipped: the last good theme stays and Settings gets the reason', () => {
+test('a picked theme that fails the contrast check is skipped: Paper runs and Settings gets the reason', () => {
   const { root, driver, sent } = setup();
   const skips: (string | undefined)[] = [];
   driver.subscribeSkipped(skip => skips.push(skip?.reason));
   driver.offer(HARBOR_STATE);
   driver.offer(LOW_INK_STATE);
-  assert.equal(root.props.get('--accent'), HARBOR.light['--accent']);
-  assert.equal(sent.length, 1);
-  assert.equal(driver.active(), HARBOR);
+  assert.equal(root.props.has('--accent'), false);
+  assert.equal(sent.at(-1)?.colors['--paper'], PAPER.light);
+  assert.equal(driver.active(), undefined);
   assert.deepEqual(driver.skipped(), { name: 'low-ink', reason: LOW_INK_REASON });
   driver.offer(HARBOR_STATE);
   assert.equal(driver.skipped(), undefined);
