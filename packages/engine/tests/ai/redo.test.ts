@@ -467,3 +467,21 @@ test('a conversation needing its topic and its short version is asked once, and 
       JSON.parse(row?.topics_json ?? '[]').some((t: { topic: string }) => t.topic === TOPIC),
     );
   }));
+
+test("a sender line keeps its short version when a higher topic treatment's topic does not match", () =>
+  withStore(async store => {
+    seed(store, { t1: 1 });
+    const { deps, transport } = aiDeps(store, undefined, { topics: [] });
+    const both = compile(
+      [],
+      [
+        loaded('soccerFull', { match: { topic: TOPIC }, shape: 'full' }, 'yours'),
+        loaded('shopLine', { match: { sender: 'shop.example' }, shape: 'line' }, 'yours'),
+      ],
+    );
+    await blocksRedo(deps).onBlocksChanged(both);
+    assert.equal(transport.calls.length, 1);
+    assert.equal(sectionOf(store, 't1')?.treatment, 'line');
+    assert.equal(transport.calls.length, 1);
+    assert.equal(sectionOf(store, 't1')?.treatment, 'line');
+  }));

@@ -5,7 +5,6 @@ import {
   type CompiledBlocks,
   type ConversationFacts,
   type RematchChange,
-  type SlowItem,
   type TreatmentChoice,
 } from '../../blocks/resolve';
 import { decideMany } from '../decider';
@@ -123,22 +122,28 @@ function topicSections(compiled: CompiledBlocks, topics: readonly string[]): Top
   return [...out.values()];
 }
 
+const shortens = (c: TreatmentChoice | null | undefined) =>
+  c?.shape === 'line' || c?.shape === 'brief';
+
 function queuedOf(
   compiled: CompiledBlocks,
   s: StoredRecord,
   topics: readonly string[],
   now: number,
+  shortFor?: TreatmentChoice | null,
 ) {
   // Ask for the shape the blocks give if the topics asked about match; if they don't, the record keeps what it held.
   const asked = topics.map(topic => ({ topic, sure: true }));
   const record = { ...s.conversation.record, topics: [...(s.write.topics ?? []), ...asked] };
   const options = { ai: true, now };
   const hoped = treatmentFor(compiled, { ...s.conversation, record }, options);
+  // The fixed fields' line or brief still needs its short version should the topics not match.
+  const ask = shortens(shortFor) && !shortens(hoped) ? (shortFor ?? null) : hoped;
   return {
     accountId: s.write.accountId,
     remoteThreadId: s.write.remoteThreadId,
     topics: topicSections(compiled, topics),
-    treatment: askedFor(hoped),
+    treatment: askedFor(ask),
     decidedBy: s.write.decidedBy,
     checked: s.write.topics,
     facts: s.conversation.facts,
@@ -160,6 +165,7 @@ function slowQueue(
   compiled: CompiledBlocks,
   byId: ReadonlyMap<string, StoredRecord>,
   wanted: readonly { id: string; topics: readonly string[] }[],
+  shortFor: ReadonlyMap<string, TreatmentChoice | null>,
   now: number,
 ) {
   const since = now - SLOW_DAYS * DAY_MS;
@@ -167,7 +173,7 @@ function slowQueue(
   for (const { id, topics } of wanted) {
     const s = byId.get(id);
     if (!s || s.write.decidedBy === 'you' || s.conversation.facts.date < since) continue;
-    queue.push(queuedOf(compiled, s, topics, now));
+    queue.push(queuedOf(compiled, s, topics, now, shortFor.get(id)));
   }
   return queue;
 }
@@ -179,19 +185,22 @@ function fastPass(deps: RedoDeps, compiled: CompiledBlocks, ai: boolean): Fast {
   const items = stored.map(s => ({ id: s.id, conversation: s.conversation }));
   const { changes, slow } = rematchFixed(compiled, items, { ai, now });
   const writes: RecordWrite[] = [];
-  const shortless: SlowItem[] = [];
-  const asked = new Set(slow.map(item => item.id));
+  const shortFor = new Map<string, TreatmentChoice | null>();
   for (const change of changes) {
     const s = byId.get(change.id);
     if (!s) continue;
     const next = moveOf(s, change);
-    // A conversation already asked about its topics gets its short version from the same answer.
-    if (ai && !asked.has(s.id) && next.treatment !== (change.treatment?.shape ?? 'full'))
-      shortless.push({ id: s.id, topics: [], facts: false });
+    if (ai && next.treatment !== (change.treatment?.shape ?? 'full'))
+      shortFor.set(s.id, change.treatment);
     if (!unchanged(next, s.write)) writes.push(next);
   }
   commitAll(deps.store, writes);
-  const queue = ai ? slowQueue(compiled, byId, [...slow, ...shortless], now) : [];
+  // One ask per conversation: one already asked about its topics gets its short version from the same answer.
+  const asked = new Set(slow.map(item => item.id));
+  const shortless = [...shortFor.keys()]
+    .filter(id => !asked.has(id))
+    .map(id => ({ id, topics: [] }));
+  const queue = ai ? slowQueue(compiled, byId, [...slow, ...shortless], shortFor, now) : [];
   return { moved: writes.length, queue };
 }
 
