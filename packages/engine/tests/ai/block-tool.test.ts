@@ -254,3 +254,26 @@ test('a theme or keys file the loader would skip is refused with its reason and 
   );
   assert.equal(r.read(r.mine, 'keys/Mine.json'), undefined);
 });
+
+test('putting back a skipped edit keeps a change made meanwhile, such as a reset', async t => {
+  const r = await rig(t);
+  const plain = { light: {}, night: {} };
+  done(await r.run({ action: 'create', kind: 'theme', name: 'Calm', block: plain }));
+  const { loader } = r.deps;
+  const meanwhile = `${JSON.stringify({ light: { '--ink': '#111111' }, night: {} })}\n`;
+  const deps: BlockToolDeps = {
+    ...r.deps,
+    loader: {
+      ...loader,
+      refresh: async () => {
+        writeFileSync(join(r.mine, 'themes', 'Calm.json'), meanwhile);
+        return loader.refresh();
+      },
+    },
+  };
+  const unreadable = { light: { '--ink': '#ffffff', '--paper': '#ffffff' }, night: {} };
+  const args = { action: 'edit', kind: 'theme', name: 'Calm', block: unreadable };
+  const theme = await runBlockTool(JSON.stringify(args), deps);
+  assert.match(toolReply(theme), /^Refused\. Not saved: Theme Calm would be skipped/);
+  assert.equal(r.read(r.mine, 'themes/Calm.json'), meanwhile);
+});
