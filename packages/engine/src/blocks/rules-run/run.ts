@@ -76,9 +76,25 @@ function hash(text: string): string {
 }
 
 /** One action on one email of a conversation: the same opId every time it is placed. */
-export function ruleOpId(conversationId: string, decidedFrom: string, action: RuleAction): string {
-  const key = `rule:${conversationId}:${decidedFrom}:${actionKey(action)}`;
+export function ruleOpId(
+  conversationId: string,
+  remoteMessageId: string,
+  action: RuleAction,
+): string {
+  const key = `rule:${conversationId}:${remoteMessageId}:${actionKey(action)}`;
   return key.length <= OP_ID_MAX ? key : `rule:${hash(key)}`;
+}
+
+const NEWEST = `SELECT m.remote_id FROM messages m JOIN threads t ON t.id = m.thread_id
+  WHERE t.account_id = ? AND t.remote_id = ? ORDER BY m.internal_date DESC, m.id DESC LIMIT 1`;
+
+/** The conversation's newest email; a correction keeps the record's `decidedFrom` on an older one. */
+function newestOf(services: EngineServices, rec: StoredRecord): string {
+  const { accountId, remoteThreadId, decidedFrom } = rec.write;
+  const row = services.store.read(q =>
+    q.get<{ remote_id: string }>(NEWEST, accountId, remoteThreadId),
+  );
+  return row?.remote_id ?? decidedFrom;
 }
 
 function labelIdOf(q: StoreReader, accountId: string, name: string): string | undefined {
@@ -141,19 +157,20 @@ function perform(
   now: number,
   report: RuleReport,
 ) {
-  const { accountId, remoteThreadId, decidedFrom } = rec.write;
+  const { accountId, remoteThreadId } = rec.write;
+  const newest = newestOf(services, rec);
   const conversationId = `${accountId}:${remoteThreadId}`;
   const base = { conversationId, rules: run.rules, action: run.action };
   const refused = refusal(run.action);
   if (refused) return void report.refused.push({ ...base, reason: refused });
-  const opId = ruleOpId(conversationId, decidedFrom, run.action);
+  const opId = ruleOpId(conversationId, newest, run.action);
   try {
     const plan = planned(services, accountId, run.action, now);
     if ('refused' in plan) return void report.refused.push({ ...base, reason: plan.refused });
     if ('notify' in plan) {
       if (now - rec.conversation.facts.date > MAX_AGE_MS)
         return void report.refused.push({ ...base, reason: OLD_FOR_BANNER });
-      const notify = { accountId, remoteMessageId: decidedFrom };
+      const notify = { accountId, remoteMessageId: newest };
       const fresh = notifyOnce(services, opId, notify);
       return void report.done.push({ ...base, opId, fresh, notify });
     }

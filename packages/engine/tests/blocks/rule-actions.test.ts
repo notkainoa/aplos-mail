@@ -310,6 +310,29 @@ test('B8: a redo never repeats an action, even one you undid', async t => {
   assert.deepEqual(where(r, 'T-ship').folders, ['Label_1']);
 });
 
+test('B8: a new email in a conversation you corrected still runs the rules', async t => {
+  const r = await rig(t, { shop: SHOP_RULE });
+  const report = await sync(r, [...setup, shop('m-ship', 'T-ship', 1)]);
+  await r
+    .app()
+    .call('Operation/undo', { opId: opOf(report, 'T-ship', 'archive'), undoOpId: 'u-archive' });
+  await r.app().call('Record/correct', {
+    opId: 'fix-ship',
+    conversationId: id('T-ship'),
+    section: 'updates',
+    treatment: 'full',
+  });
+  await settled(r);
+  assert.deepEqual(
+    where(r, 'T-ship').folders,
+    ['INBOX', 'Label_1'],
+    'your correction undoes nothing',
+  );
+
+  await sync(r, [shop('m-ship2', 'T-ship', 5)]);
+  assert.deepEqual(where(r, 'T-ship').folders, ['Label_1']);
+});
+
 test('B8: notify me writes one row, a redo does not write it again, and Undo clears it', async t => {
   const r = await rig(t, {
     shop: { match: { sender: 'shop.example' }, actions: [{ do: 'notify' }] },
