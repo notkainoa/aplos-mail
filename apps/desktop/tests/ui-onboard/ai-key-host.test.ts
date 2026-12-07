@@ -4,12 +4,14 @@
 // ever made. A synthetic `.example` account and a made-up key. Run:
 //   cd apps/desktop && npx tsx --test tests/ui-onboard/ai-key-host.test.ts
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import type { EngineMethodName, Input, Output } from '@aplos/contract';
 import { createAiHost } from '../../src/host/ai/index';
+import { createCipher } from '../../src/main/keyring';
 import {
   initialFlow,
   reduceFlow,
@@ -92,7 +94,12 @@ async function firstRun(t: TestContext) {
     log,
     ports: {
       deadlines: silentDeadlines(),
-      aiTransport: createAiHost({ fetch: offline, env: {}, vaultPath }),
+      aiTransport: createAiHost({
+        fetch: offline,
+        env: {},
+        vaultPath,
+        seal: createCipher(randomBytes(32)),
+      }),
     },
   });
   store.commit({
