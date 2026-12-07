@@ -17,7 +17,7 @@ export function PanelScreen({ name }: { readonly name: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const shown = useMemo(() => panel, [key]);
   const grant = useMemo(() => shown && (shown.grant ?? grantFor(shown.manifest)), [shown]);
-  const core = usePanelCore();
+  const core = usePanelCore(key);
   useEffect(() => {
     if (!panel) navigate('home');
   }, [panel]);

@@ -20,6 +20,10 @@ export const FAILED = "That didn't go through. Nothing changed.";
 const MAX_PAGES = 20;
 /** The records whose changes are pushed, newest read last. */
 const MAX_SEEN = 200;
+/** `Record/home`'s largest page; a panel may ask for more and gets at most this many a page. */
+const HOME_LIMIT = 1_000;
+/** Cursors and operation ids remembered for one panel frame. */
+const MAX_KEPT = 1_000;
 
 const TREATMENTS = ['line', 'brief', 'full', 'hidden'] as const;
 type Treatment = (typeof TREATMENTS)[number];
@@ -74,19 +78,48 @@ function treatmentOf(value: string): Treatment | undefined {
   return TREATMENTS.find(known => known === value);
 }
 
+function keep<V>(map: Map<string, V>, key: string, value: V, max: number): void {
+  map.delete(key);
+  map.set(key, value);
+  for (const old of map.keys()) {
+    if (map.size <= max) break;
+    map.delete(old);
+  }
+}
+
 function seenRecords() {
   const seen = new Map<string, PanelRecord>();
   function remember(records: readonly PanelRecord[]) {
-    for (const record of records) {
-      seen.delete(record.conversationId);
-      seen.set(record.conversationId, record);
-    }
-    for (const id of seen.keys()) {
-      if (seen.size <= MAX_SEEN) break;
-      seen.delete(id);
-    }
+    for (const record of records) keep(seen, record.conversationId, record, MAX_SEEN);
   }
   return { seen, remember };
+}
+
+/** Home's cursors name records outside the grant, so a panel only ever holds a token for one. */
+function pageTokens() {
+  const cursors = new Map<string, string>();
+  let minted = 0;
+  return {
+    token(cursor: string): string {
+      minted += 1;
+      const token = `page-${minted}`;
+      keep(cursors, token, cursor, MAX_KEPT);
+      return token;
+    },
+    cursor: (token: string) => cursors.get(token),
+  };
+}
+
+/** A panel numbers its own proposals and starts again when it reloads, so each gets a fresh engine id (a retry keeps it). */
+function engineOpIds() {
+  const ids = new Map<string, string>();
+  return (id: string): string => {
+    const known = ids.get(id);
+    if (known) return known;
+    const fresh = `panel-${crypto.randomUUID()}`;
+    keep(ids, id, fresh, MAX_KEPT);
+    return fresh;
+  };
 }
 
 async function changeOf(
@@ -104,20 +137,28 @@ async function changeOf(
 
 export function createAppPanelCore(ports: AppPanelPorts): PanelCore {
   const { seen, remember } = seenRecords();
+  const pages = pageTokens();
+  const opIdOf = engineOpIds();
   let reading: Promise<unknown> = Promise.resolve();
 
-  async function readSection(section: string, after: string | undefined, limit: number) {
-    let cursor = after;
+  function pageOf(records: PanelRecord[], cursor: string | undefined) {
+    return cursor === undefined ? { records } : { records, next: pages.token(cursor) };
+  }
+
+  async function readSection(section: string, after: string | undefined, asked: number) {
+    let cursor = after === undefined ? undefined : pages.cursor(after);
+    if (after !== undefined && cursor === undefined) return { records: [] };
+    const limit = Math.min(asked, HOME_LIMIT);
     for (let page = 0; page < MAX_PAGES; page++) {
       const home = await ports.home(cursor === undefined ? { limit } : { after: cursor, limit });
       const records = home.records.filter(record => record.section === section);
       cursor = home.next;
       if (records.length > 0 || cursor === undefined) {
         remember(records);
-        return cursor === undefined ? { records } : { records, next: cursor };
+        return pageOf(records, cursor);
       }
     }
-    return cursor === undefined ? { records: [] } : { records: [], next: cursor };
+    return pageOf([], cursor);
   }
 
   async function record(conversationId: string) {
@@ -131,7 +172,7 @@ export function createAppPanelCore(ports: AppPanelPorts): PanelCore {
     const treatment = action.treatment ?? treatmentOf(current.treatment);
     if (!treatment) return { ok: false, reason: FAILED } as const;
     await ports.correct({
-      opId: id,
+      opId: opIdOf(id),
       conversationId: action.conversationId,
       section: action.section ?? current.section,
       treatment,
@@ -144,7 +185,7 @@ export function createAppPanelCore(ports: AppPanelPorts): PanelCore {
       if (action.op === 'correct') return await correct(id, action);
       const thread = threadActionOf(action);
       if (!thread || !('conversationId' in action)) return { ok: false, reason: NOT_YET };
-      await ports.act(id, action.conversationId, thread);
+      await ports.act(opIdOf(id), action.conversationId, thread);
       return { ok: true };
     } catch (error) {
       return { ok: false, reason: reasonOf(error) };
@@ -201,6 +242,7 @@ export function dataPanelPorts(): AppPanelPorts {
   };
 }
 
-export function usePanelCore(): PanelCore {
-  return useMemo(() => createAppPanelCore(dataPanelPorts()), []);
+/** One core per frame: `frame` changes when the frame is replaced, and the new panel starts its ids again. */
+export function usePanelCore(frame: string): PanelCore {
+  return useMemo(() => createAppPanelCore(dataPanelPorts()), [frame]);
 }
