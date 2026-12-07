@@ -1,7 +1,7 @@
-// Home's own copy of what it may see: the records of its four sections, the cursor, the selection and each row's error.
+// Home's own copy of what it may see: the records of its sections in home order, the cursor, the selection and each row's error.
 // Every change here is local and immediate; the panel proposes it to the core afterwards (RETHINK.md Part 1 item 8).
 import type { PanelRecord, RecordChange } from '@aplos/contract/panels/protocol';
-import { HOME_SECTIONS, sectionIndex } from './homeSections';
+import { DEFAULT_ORDER } from './homeSections';
 
 export interface HomeRow {
   readonly record: PanelRecord;
@@ -15,6 +15,8 @@ export interface TakenRow {
 }
 
 export interface HomeStore {
+  /** Home order: the core's, or the four defaults until it sends one. */
+  order: readonly string[];
   readonly sections: Map<string, PanelRecord[]>;
   readonly loaded: Set<string>;
   readonly readErrors: Map<string, string>;
@@ -31,7 +33,8 @@ export interface HomeStore {
 
 export function createHomeStore(): HomeStore {
   return {
-    sections: new Map(HOME_SECTIONS.map(section => [section.name, []])),
+    order: DEFAULT_ORDER,
+    sections: new Map(DEFAULT_ORDER.map(name => [name, []])),
     loaded: new Set(),
     readErrors: new Map(),
     selected: new Set(),
@@ -44,8 +47,25 @@ export function createHomeStore(): HomeStore {
   };
 }
 
-function shows(record: PanelRecord): boolean {
-  return record.treatment !== 'hidden' && sectionIndex(record.section) >= 0;
+function shows(store: HomeStore, record: PanelRecord): boolean {
+  return record.treatment !== 'hidden' && store.sections.has(record.section);
+}
+
+/** The core's home order. Returns the sections that are new, to be read; a section that left takes its rows along. */
+export function setOrder(store: HomeStore, order: readonly string[]): string[] {
+  const fresh = order.filter(name => !store.sections.has(name));
+  for (const name of [...store.sections.keys()]) {
+    if (order.includes(name)) continue;
+    store.sections.delete(name);
+    store.loaded.delete(name);
+    store.readErrors.delete(name);
+  }
+  for (const name of fresh) store.sections.set(name, []);
+  store.order = [...order];
+  changed(store);
+  if (!findRecord(store, store.focusId ?? '')) store.focusId = null;
+  if (store.focusId === null) focusAt(store, 0);
+  return fresh;
 }
 
 function changed(store: HomeStore): void {
@@ -56,7 +76,7 @@ function changed(store: HomeStore): void {
 export function homeRows(store: HomeStore): HomeRow[] {
   if (store.cachedRows?.version === store.version) return store.cachedRows.rows;
   const rows: HomeRow[] = [];
-  for (const { name } of HOME_SECTIONS) {
+  for (const name of store.order) {
     for (const record of store.sections.get(name) ?? []) {
       if (!store.taken.has(record.conversationId)) rows.push({ record, section: name });
     }
@@ -66,7 +86,7 @@ export function homeRows(store: HomeStore): HomeRow[] {
 }
 
 export function isLoaded(store: HomeStore): boolean {
-  return HOME_SECTIONS.every(section => store.loaded.has(section.name));
+  return store.order.every(name => store.loaded.has(name));
 }
 
 export function focusIndex(store: HomeStore): number {
@@ -97,7 +117,7 @@ export function receivePage(
   if (!list) return;
   if (first) list.length = 0;
   for (const record of records) {
-    if (shows(record) && record.section === section) list.push(record);
+    if (shows(store, record) && record.section === section) list.push(record);
   }
   changed(store);
   if (store.focusId === null) focusAt(store, 0);
@@ -131,9 +151,9 @@ export function setFocus(store: HomeStore, conversationId: string): void {
 
 /** Tab / ⇧Tab: the first row of the next or previous section that has rows. */
 export function jumpSection(store: HomeStore, delta: 1 | -1): void {
-  const current = sectionIndex(focusedRow(store)?.section ?? HOME_SECTIONS[0].name);
-  for (let i = current + delta; i >= 0 && i < HOME_SECTIONS.length; i += delta) {
-    const list = store.sections.get(HOME_SECTIONS[i].name) ?? [];
+  const current = Math.max(0, store.order.indexOf(focusedRow(store)?.section ?? ''));
+  for (let i = current + delta; i >= 0 && i < store.order.length; i += delta) {
+    const list = store.sections.get(store.order[i]) ?? [];
     const first = list.find(record => !store.taken.has(record.conversationId));
     if (first) {
       store.focusId = first.conversationId;
@@ -217,20 +237,21 @@ export function restoreRecord(store: HomeStore, record: PanelRecord, index: numb
   const place = locate(store, record.conversationId);
   if (place) store.sections.get(place.section)!.splice(place.index, 1);
   const list = store.sections.get(record.section);
-  if (list && shows(record)) list.splice(Math.min(Math.max(index, 0), list.length), 0, record);
+  if (list && shows(store, record))
+    list.splice(Math.min(Math.max(index, 0), list.length), 0, record);
   changed(store);
 }
 
 /** Replaces a record where it stands (read state), or moves it to the top of another section (a lane step). */
 export function replaceRecord(store: HomeStore, record: PanelRecord): void {
   const place = locate(store, record.conversationId);
-  if (place && place.section === record.section && shows(record)) {
+  if (place && place.section === record.section && shows(store, record)) {
     store.sections.get(place.section)![place.index] = record;
     changed(store);
     return;
   }
   if (place) store.sections.get(place.section)!.splice(place.index, 1);
-  if (shows(record)) store.sections.get(record.section)!.unshift(record);
+  if (shows(store, record)) store.sections.get(record.section)!.unshift(record);
   changed(store);
 }
 
@@ -262,7 +283,8 @@ export function applyChange(store: HomeStore, change: RecordChange): boolean {
   store.taken.delete(change.record.conversationId);
   const place = locate(store, change.record.conversationId);
   if (place) store.sections.get(place.section)!.splice(place.index, 1);
-  if (shows(change.record)) insertByDate(store.sections.get(change.record.section)!, change.record);
+  if (shows(store, change.record))
+    insertByDate(store.sections.get(change.record.section)!, change.record);
   else if (store.focusId === change.record.conversationId) store.focusId = null;
   changed(store);
   if (store.focusId === null) focusAt(store, 0);

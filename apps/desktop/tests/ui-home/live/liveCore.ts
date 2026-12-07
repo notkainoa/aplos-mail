@@ -29,5 +29,7 @@ export function createLiveCore(feed: HomeFeed, deps: LiveCoreDeps): PanelCore {
     theme: () => deps.theme,
     density: () => 'comfortable',
     onChange: listener => feed.onChange(listener),
+    sections: () => feed.sections(),
+    onSections: listener => feed.onSections(listener),
   };
 }

@@ -42,6 +42,9 @@ export interface HomeFeed {
   /** A `Record` change arrived: read the feed again; changes that land while it reads are read once more after. */
   changed(): void;
   onChange(listener: (changes: RecordChange[]) => void): () => void;
+  /** The `home` order from the last read, or undefined before the first. */
+  sections(): readonly string[] | undefined;
+  onSections(listener: (sections: readonly string[]) => void): () => void;
 }
 
 interface Snapshot {
@@ -135,12 +138,28 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
   let reading = false;
   let again = false;
   let waiting: ReturnType<typeof setTimeout> | undefined;
-  const snapshot = () => (current ??= readFeed(calls));
+  let order: readonly string[] | undefined;
+  const orderListeners = new Set<(sections: readonly string[]) => void>();
+
+  /** Told only once `current` holds the read, so a section read the new order prompts sees its records. */
+  function noteOrder(next: readonly string[]): void {
+    const before = order;
+    order = next;
+    if (!before || before.join('|') !== next.join('|'))
+      for (const listener of orderListeners) listener(next);
+  }
+
+  const snapshot = () =>
+    (current ??= readFeed(calls).then(read => {
+      noteOrder(read.order);
+      return read;
+    }));
 
   async function reread(): Promise<RecordChange[]> {
     const before = await snapshot();
     const after = await readFeed(calls);
     current = Promise.resolve(after);
+    noteOrder(after.order);
     return diffFeed(before, after);
   }
 
@@ -188,6 +207,11 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
     onChange(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    sections: () => order,
+    onSections(listener) {
+      orderListeners.add(listener);
+      return () => orderListeners.delete(listener);
     },
   };
   return feed;

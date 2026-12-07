@@ -39,6 +39,23 @@ test('the order is the home block’s, then sections only a record names, by nam
   ]);
 });
 
+test('a new home order is told once, when a read finds it', async () => {
+  const { api, feed } = start();
+  const told: (readonly string[])[] = [];
+  feed.onSections(order => void told.push(order));
+  assert.equal(feed.sections(), undefined);
+  await feed.order();
+  api.write({ ...api.records.get('c0')!, short: 'Same order.' });
+  await settle();
+  api.order = ['updates', 'needsYou', 'newPeople', 'waitingOn'];
+  api.write({ ...api.records.get('c0')!, short: 'New order.' });
+  await settle();
+  assert.deepEqual(told, [
+    ['needsYou', 'updates', 'newPeople', 'waitingOn'],
+    ['updates', 'needsYou', 'newPeople', 'waitingOn'],
+  ]);
+});
+
 test('a section is served in pages, each cursor the last conversation', async () => {
   const { api, feed } = start(largeHome(10_000));
   const needs = [...api.records.values()].filter(r => r.section === 'needsYou').length;

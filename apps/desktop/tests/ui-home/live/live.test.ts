@@ -95,6 +95,32 @@ test('10,000 conversations arrive in pages', async () => {
   assert.equal(port.pages.length, 10, 'the feed is read in pages of 1,000');
 });
 
+test('Home follows the home block’s order, and a section the owner added shows under its name', async () => {
+  const { port, panel, ids } = start();
+  await settle();
+  port.order = ['updates', 'needsYou', 'newPeople', 'waitingOn'];
+  const bill = {
+    name: 'Bill Example',
+    subject: 'Invoice',
+    job: 'record',
+    section: 'bigClients',
+    treatment: 'line',
+  } as const;
+  port.write(homeRecord(bill, 50));
+  await settle();
+  assert.deepEqual(panel.store.order, [
+    'updates',
+    'needsYou',
+    'newPeople',
+    'waitingOn',
+    'bigClients',
+  ]);
+  const rows = homeRows(panel.store);
+  assert.equal(rows[0]!.section, 'updates');
+  assert.equal(rows.at(-1)!.record.conversationId, 'c50');
+  assert.ok(ids().includes('c50'));
+});
+
 test('a record the engine changes moves on Home', async () => {
   const { port, panel, ids } = start();
   await settle();

@@ -123,6 +123,15 @@ const coreToPanel = [
     theme,
     density: 'comfortable',
   },
+  {
+    v,
+    type: 'init',
+    grant: { mail: 'all', depth: 'record', irreversible: [] },
+    keys,
+    theme,
+    density: 'comfortable',
+    sections: ['needsYou', 'updates', 'newPeople', 'waitingOn', 'receipts'],
+  },
   { v, type: 'section', req: 'r1', section: 'updates', records: [record], next: 'c2' },
   { v, type: 'conversation', req: 'r2', record },
   { v, type: 'keys', req: 'r3', keys },
@@ -150,6 +159,7 @@ const coreToPanel = [
     ],
   },
   { v, type: 'command', command: 'nextSection' },
+  { v, type: 'sections', sections: ['updates', 'needsYou'] },
 ];
 
 type Union = {
@@ -180,6 +190,12 @@ test('every protocol message kind round-trips through JSON', () => {
   assert.deepEqual(new Set(kindsOf(PanelAction, 'op')), sent(actions, 'op'));
   const changes = coreToPanel.flatMap(m => ('changes' in m ? m.changes : []));
   assert.deepEqual(new Set(kindsOf(RecordChange, 'change')), sent(changes, 'change'));
+});
+
+test('the home order names sections, and nothing else', () => {
+  assert.ok(!CoreToPanel.safeParse({ v, type: 'sections' }).success);
+  assert.ok(!CoreToPanel.safeParse({ v, type: 'sections', sections: [''] }).success);
+  assert.ok(!CoreToPanel.safeParse({ v, type: 'sections', sections: 'needsYou' }).success);
 });
 
 test('a message with another version is refused', () => {
