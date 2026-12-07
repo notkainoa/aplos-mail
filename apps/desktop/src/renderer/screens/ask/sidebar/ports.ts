@@ -71,6 +71,8 @@ export type RequestOutcome = { ok: true } | { ok: false; reason: 'declined' | 's
 /** The tools the agent gets. It has no other way to change anything. */
 export interface AgentTools {
   writeBlock: (write: BlockWrite) => Promise<WriteResult>;
+  /** A settings write held for your yes because the run read an email; written only if you say yes. */
+  confirmWrite: (write: BlockWrite) => Promise<WriteResult>;
   requestAction: (request: IrreversibleRequest) => Promise<RequestOutcome>;
 }
 
@@ -92,7 +94,8 @@ export interface AgentRunner {
   run: (input: AgentRunInput, tools: AgentTools) => AsyncIterable<AgentEvent>;
 }
 
-/** What a grant card asks: an action you cannot undo, or the access a new panel wants. */
+/** What a grant card asks: an action you cannot undo, the access a new panel wants, or a settings change made after reading your mail. */
 export type GrantRequestCard =
   | ({ kind: 'action' } & IrreversibleRequest)
+  | { kind: 'write'; write: BlockWrite }
   | { kind: 'panel'; manifest: PanelManifest; asked: PanelGrant };

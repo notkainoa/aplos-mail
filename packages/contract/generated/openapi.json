@@ -3086,7 +3086,7 @@
     "/call/Agent/run": {
       "post": {
         "operationId": "Agent_run",
-        "summary": "Ask the sidebar agent (RETHINK Part 4 items 1 and 2) on Aplos's own agent with your key, or your own Claude Code or Codex. Returns a run id at once and streams `progress` frames with `source: 'agent'`: `step`, `text`, `wrote` (a settings block it changed, with its Undo id) and `request` (a send, forward or delete forever it asks for, which nothing performs). A missing key or CLI ends the run with one `error` frame whose `problem.message` says why.",
+        "summary": "Ask the sidebar agent (RETHINK Part 4 items 1 and 2) on Aplos's own agent with your key, or your own Claude Code or Codex. Returns a run id at once and streams `progress` frames with `source: 'agent'`: `step`, `text`, `wrote` (a settings block it changed, with its Undo id), `confirm` (a block write held for your yes because the run read an email; `Agent/write` applies it) and `request` (a send, forward or delete forever it asks for, which nothing performs). A missing key or CLI ends the run with one `error` frame whose `problem.message` says why.",
         "tags": ["ask"],
         "x-aplos-kind": "command",
         "x-aplos-scope": "ai",
@@ -10312,7 +10312,8 @@
                       "error",
                       "usage",
                       "wrote",
-                      "request"
+                      "request",
+                      "confirm"
                     ]
                   },
                   {
@@ -10403,6 +10404,39 @@
                   }
                 },
                 "required": ["line", "kind", "name", "change"]
+              },
+              "confirm": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "change": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["create", "update", "delete"]
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "block": {}
+                },
+                "required": ["kind", "name", "change"]
               },
               "request": {
                 "type": "object",

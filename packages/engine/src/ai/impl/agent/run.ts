@@ -110,6 +110,12 @@ function wroteOf(raw: string): {
   }
 }
 
+/** A held write as its card needs it: the block it names and the whole file `Agent/write` writes on your yes. */
+function confirmOf(raw: string) {
+  const { block } = JSON.parse(raw) as { block?: unknown };
+  return { ...wroteOf(raw), ...(block === undefined ? {} : { block }) };
+}
+
 function frameOf(services: EngineServices, event: AgentEvent, lastWrite: string) {
   if (event.type === 'step')
     return {
@@ -123,6 +129,7 @@ function frameOf(services: EngineServices, event: AgentEvent, lastWrite: string)
       problem: { reasonCode: 'ai.failed', message: event.reason.slice(0, 1_000) },
     };
   if (event.type === 'request') return { kind: 'request', request: event.request };
+  if (event.type === 'confirm') return { kind: 'confirm', confirm: confirmOf(event.args) };
   const undoId = event.undo === undefined ? {} : { undoId: keepUndo(services, event.undo) };
   return { kind: 'wrote', wrote: { line: event.line, ...undoId, ...wroteOf(lastWrite) } };
 }

@@ -154,3 +154,39 @@ test('the writer maps a Retry onto Agent/write, and panels are refused plainly',
   const panel = await writer.write({ kind: 'panel', name: 'p', change: 'create' } as never);
   assert.deepEqual(panel, { ok: false, reason: PANELS_NOT_YET });
 });
+
+test('a confirm frame shows a settings card; your yes sends the block through Agent/write', async () => {
+  const { client, calls } = fakeClient(() => [
+    {
+      kind: 'confirm',
+      confirm: {
+        kind: 'section',
+        name: 'soccer',
+        title: 'Soccer',
+        change: 'create',
+        block: { title: 'Soccer', match: { topic: 'soccer' } },
+      },
+    },
+    { kind: 'done' },
+  ]);
+  const agent = createSidebarAgent({
+    runner: bridgeRunner(client),
+    writer: bridgeWriter(client),
+    core: fakeCore(),
+    power,
+  });
+  await agent.ask('Sort the league mail');
+  const card = agent.get().turns[0]!.grants[0]!;
+  assert.equal(card.request.kind, 'write');
+  assert.equal(card.state, 'pending');
+  assert.ok(!calls.some(c => c.method === 'write'), 'nothing is written before your yes');
+  agent.decide(card.id, true);
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(calls.find(c => c.method === 'write')?.args, {
+    action: 'create',
+    kind: 'section',
+    name: 'soccer',
+    block: { title: 'Soccer', match: { topic: 'soccer' } },
+  });
+  assert.equal(agent.get().turns[0]!.writes[0]?.undoId, 'undo-9');
+});

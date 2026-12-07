@@ -205,6 +205,7 @@ export const Frame = z.discriminatedUnion('frame', [
       'usage',
       'wrote',
       'request',
+      'confirm',
     ]),
     step: z.optional(
       z.object({
@@ -236,6 +237,19 @@ export const Frame = z.discriminatedUnion('frame', [
         name: line(100),
         title: z.optional(line(100)),
         change: openEnum(['create', 'update', 'delete']),
+      }),
+    ),
+    /**
+     * With `kind: 'confirm'` (the sidebar agent): a block write held for your yes because the run had read an email,
+     * whose text could carry someone else's instructions. Nothing is saved; your yes sends `block` to `Agent/write`.
+     */
+    confirm: z.optional(
+      z.object({
+        kind: line(20),
+        name: line(100),
+        title: z.optional(line(100)),
+        change: openEnum(['create', 'update', 'delete']),
+        block: z.optional(z.unknown()),
       }),
     ),
     /** With `kind: 'request'` (the sidebar agent): a send, forward or delete forever it asks for; only your yes performs it. */

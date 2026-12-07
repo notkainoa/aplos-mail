@@ -190,3 +190,47 @@ test("Agent/write and Agent/undo reach the engine's running block loader with no
   rmSync(mine, { recursive: true, force: true });
   rmSync(ours, { recursive: true, force: true });
 });
+
+test('Agent/run after reading an email holds the write as a confirm frame; Agent/write applies it on your yes', async () => {
+  const w = await world(
+    scriptedTransport([
+      {
+        content: '',
+        toolCalls: [{ id: 'a', name: 'search_mail', arguments: '{"query":"invoice"}' }],
+      },
+      {
+        content: '',
+        toolCalls: [{ id: 'b', name: 'write_block', arguments: JSON.stringify(SOCCER) }],
+      },
+      { content: 'Soccer can have its own section once you say yes.', toolCalls: [] },
+    ]),
+  );
+  await seedMail(w);
+  const files = await blockRig();
+  useBlockTool(w.engine.services, files.deps);
+  const { runId } = await w.call('Agent/run', { question: 'Sort my invoices', power: 'aplos' });
+  const frames = await untilDone(w, runId);
+  assert.ok(!frames.some(f => f.kind === 'wrote'), 'nothing is written during the run');
+  const confirm = frames.find(f => f.kind === 'confirm')?.confirm as {
+    kind: string;
+    name: string;
+    title?: string;
+    change: string;
+    block: unknown;
+  };
+  assert.deepEqual(
+    [confirm.kind, confirm.name, confirm.title, confirm.change],
+    ['section', 'soccer', 'Soccer', 'create'],
+  );
+  assert.ok(!files.has('sections/soccer.json'), 'the card saves nothing');
+  const out = await w.call('Agent/write', {
+    action: 'create',
+    kind: 'section',
+    name: confirm.name,
+    block: confirm.block,
+  } as never);
+  assert.equal(out.ok, true);
+  assert.ok(out.undoId, 'your yes keeps its Undo');
+  assert.ok(files.has('sections/soccer.json'));
+  await w.engine.close();
+});

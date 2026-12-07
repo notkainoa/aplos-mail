@@ -138,6 +138,13 @@ export function createSidebarAgent(deps: SidebarDeps): SidebarAgent {
         if (!yes) return { ok: false, reason: 'You said not now.' };
         return applyWrite(turn, write);
       },
+      confirmWrite: async write => {
+        const card = askGrant(turn, { kind: 'write', write }, signal);
+        const yes = await card.answer;
+        set(setGrant(state, card.id, { state: yes ? 'granted' : 'declined' }));
+        if (!yes) return { ok: false, reason: signal.aborted ? 'stopped' : 'You said not now.' };
+        return applyWrite(turn, write);
+      },
       requestAction: async request => {
         const card = askGrant(turn, { kind: 'action', ...request }, signal);
         actions.set(card.id, request);

@@ -11,6 +11,7 @@ export { AGENT_SYSTEM, cliPrompt } from './prompt';
 export {
   AGENT_TOOLS,
   askedAction,
+  CONFIRM_REPLY,
   createToolbox,
   type AgentToolbox,
   type ToolboxDeps,
