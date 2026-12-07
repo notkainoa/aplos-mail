@@ -182,6 +182,17 @@ test('a waiting conversation that is removed never lands', () => {
   assert.ok(!ids().includes('c99'));
 });
 
+test('waiting mail lands at once when you clear the last conversation', () => {
+  const { link, panel, ids } = start(sampleHome().slice(0, 1));
+  panel.hover(true);
+  link.host.send({ v: 1, type: 'changed', changes: [{ change: 'added', record: arrival('c99') }] });
+  link.flush();
+  assert.ok(!ids().includes('c99'), 'waits under the pointer');
+  panel.act('mail.done', 'c0');
+  link.flush();
+  assert.deepEqual(ids(), ['c99'], 'an empty Home never hides waiting mail');
+});
+
 test('the letter buttons run Later and Done on their conversation', () => {
   const { link, panel, ids } = start();
   panel.act('mail.later', 'c1');

@@ -120,6 +120,7 @@ export function createHomePanel(
   let nextId = 0;
 
   function render(reveal: boolean): void {
+    if (data.held.size > 0 && store.homeRows(data).length === 0) store.releaseHeld(data);
     const showLoading = phase !== 'ready' && graceOver;
     const hints = {
       later: commandChords(keymap, 'mail.later'),
