@@ -2,7 +2,7 @@ import { AiCallError, type AiTransport } from '@aplos/engine';
 import { runCliAgent, type AgentHostDeps, type CliAgent, type CliRunInput } from './agent';
 import { anthropicChat } from './anthropic';
 import { openAiChat } from './chat';
-import { createKeys, type AiKeys } from './keys';
+import { createKeys, type AiKeys, type KeySeal } from './keys';
 import type { ProviderRow } from './providers';
 import { callProvider, readJson, requireRow, type AiDeps } from './request';
 import { transcribeAudio } from './transcribe';
@@ -15,8 +15,10 @@ import { transcribeAudio } from './transcribe';
  */
 
 export interface AiHostDeps extends AiDeps {
-  /** The saved-keys JSON file (mode 0600). Without it only env keys resolve and `setKey` answers `unavailable`. */
+  /** The saved-keys file (mode 0600). Without it only env keys resolve and `setKey` answers `unavailable`. */
   vaultPath?: string;
+  /** The account keyring's cipher the vault is sealed with; absent (a locked keychain), `setKey` answers `unavailable`. */
+  seal?: KeySeal;
   /** The owner's home folder, where Claude Code and Codex are looked for besides PATH; absent, the CLIs are not offered. */
   home?: string;
   /** Test seams for the CLI runs (a fake spawn, a temp folder). */

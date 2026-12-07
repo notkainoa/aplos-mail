@@ -81,6 +81,7 @@ test("a theme block's colours go from the real loader to the core's tokens and t
     user: nodeBlockFiles(folder),
     defaults: bundledDefaults(),
     clock: { now: () => Date.UTC(2026, 11, 7) },
+    chosenTheme: () => HARBOR.name,
   });
   t.after(async () => {
     await service.close();

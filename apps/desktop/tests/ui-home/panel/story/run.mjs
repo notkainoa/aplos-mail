@@ -268,6 +268,9 @@ const STATES = [
   { name: 'why', query: '', keys: ['j', 'i'] },
   { name: 'empty-cleared', query: '', keys: ['e', 'e', 'e', 'e', 'e', 'e', 'e'] },
   { name: 'empty', query: '?empty' },
+  { name: 'no-ai', query: '?noAi', keys: ['j'] },
+  { name: 'new-held', query: '?arrive=600', hover: true, wait: 1500 },
+  { name: 'roomy', query: '?density=roomy', keys: ['j', 'j'] },
   { name: 'reduced-motion', query: '', keys: ['j'], options: { reducedMotion: 'reduce' } },
 ];
 
@@ -275,6 +278,10 @@ async function screenshots(browser, base) {
   const saved = [];
   for (const state of STATES) {
     const { page, frame } = await openStory(browser, base, state.query, state.options);
+    if (state.hover) {
+      await ready(frame);
+      await page.mouse.move(400, 300);
+    }
     if (state.wait) await page.waitForTimeout(state.wait);
     else await ready(frame);
     for (const key of state.keys ?? []) await page.keyboard.press(key);

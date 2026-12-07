@@ -7358,6 +7358,24 @@
         },
         "required": ["day", "backgroundTokens", "byModel"]
       },
+      "AppearanceSettings": {
+        "type": "object",
+        "properties": {
+          "theme": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^[^\\r\\n]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["theme"]
+      },
       "Ask_cancel_input": {
         "type": "object",
         "properties": {
@@ -13994,6 +14012,9 @@
           "ui": {
             "$ref": "#/components/schemas/UiSettings"
           },
+          "appearance": {
+            "$ref": "#/components/schemas/AppearanceSettings"
+          },
           "mail": {
             "$ref": "#/components/schemas/MailSettings"
           },
@@ -14149,6 +14170,23 @@
                     "maximum": 6
                   }
                 }
+              }
+            }
+          },
+          "appearance": {
+            "type": "object",
+            "properties": {
+              "theme": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           },

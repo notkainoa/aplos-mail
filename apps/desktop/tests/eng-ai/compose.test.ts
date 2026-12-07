@@ -8,7 +8,7 @@ import { AiCallError, type AiTransport, type AiChatTurn } from '@aplos/engine';
 import { fakeClock } from '../../../../packages/engine/src/clock/fake';
 import { composeEngineHost, type ComposeOptions } from '../../src/host/compose';
 import { createAiHost } from '../../src/host/ai/index';
-import { stubFetch } from './rig';
+import { stubFetch, testSeal } from './rig';
 import { memoryVault } from '../prov-gov/flow-rig';
 
 const T0 = Date.UTC(2026, 9, 27, 16, 0, 0);
@@ -78,6 +78,7 @@ test('createAiHost composed for real: env-first keys, vaultPath under dataDir, l
     fetch: stubFetch(() => new Response('{}')).fetch,
     env: { GROQ_API_KEY: 'gsk_test_key_value_ok' },
     vaultPath: join(dir, 'ai-keys.json'),
+    seal: testSeal(),
     addresses: () => (addressesCalls++, { ollama: 'http://127.0.0.1:11434' }),
   });
   assert.equal(host.keySource('groq'), 'env');

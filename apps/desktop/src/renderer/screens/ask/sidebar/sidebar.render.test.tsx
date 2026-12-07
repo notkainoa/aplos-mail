@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { nextAgent, writeCopy } from './lines';
+import { nextAgent, powerLine, writeCopy } from './lines';
 import { states } from './preview/states';
 import { powerOf } from './power';
 
@@ -67,6 +67,16 @@ test("the dock's agent comes from settings: your pick, or Aplos's on the Ask mod
   assert.deepEqual(pick(), { kind: 'aplos', provider: 'groq', model: 'm' });
   assert.deepEqual(pick('codex'), { kind: 'codex' });
   assert.equal(powerOf(undefined), null);
+});
+
+test('with no AI key the power line says so and points at Settings or the other agents', () => {
+  const aplos = { kind: 'aplos', provider: 'groq', model: 'm' } as const;
+  assert.equal(powerLine(aplos), 'Using Aplos with your groq key · m');
+  assert.equal(
+    powerLine(aplos, true),
+    "Aplos's agent needs an AI key. Add one in Settings → AI, or pick Claude Code or Codex.",
+  );
+  assert.equal(powerLine({ kind: 'codex' }, true), 'Using your Codex');
 });
 
 test('a settings card says what the block really does, above Apply, whatever its title says', () => {

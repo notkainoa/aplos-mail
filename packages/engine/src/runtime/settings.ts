@@ -32,6 +32,7 @@ export function defaultSettings(): Settings {
       palette: { recents: [] },
       calendar: {},
     },
+    appearance: { theme: null },
     mail: {
       undoSendSeconds: 8,
       followUpDays: 3,
@@ -105,20 +106,7 @@ const OPTIONAL_STRINGS: ReadonlySet<string> = new Set(['calendar.defaultCalendar
  */
 function coerce(path: string, fallback: unknown, value: unknown): unknown {
   if (Array.isArray(fallback)) return Array.isArray(value) ? value : fallback;
-  if (isObject(fallback)) {
-    if (Object.keys(fallback).length === 0) return isObject(value) ? value : fallback;
-    const source = isObject(value) ? value : {};
-    const out: Doc = {};
-    for (const key of Object.keys(fallback))
-      out[key] = coerce(`${path}.${key}`, fallback[key], source[key]);
-    for (const key of Object.keys(source)) {
-      const at = `${path}.${key}`;
-      const value = source[key];
-      if (OPTIONAL_NUMBERS.has(at) && typeof value === 'number') out[key] = value;
-      if (OPTIONAL_STRINGS.has(at) && typeof value === 'string' && value !== '') out[key] = value;
-    }
-    return out;
-  }
+  if (isObject(fallback)) return coerceObject(path, fallback, value);
   if (typeof fallback === 'string') {
     if (typeof value !== 'string') return fallback;
     const allowed = ENUMS[path];
@@ -127,7 +115,25 @@ function coerce(path: string, fallback: unknown, value: unknown): unknown {
   if (typeof fallback === 'number')
     return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
   if (typeof fallback === 'boolean') return typeof value === 'boolean' ? value : fallback;
+  // A nullable name (`appearance.theme`): a non-empty string, else null.
+  if (fallback === null) return typeof value === 'string' && value !== '' ? value : null;
   return fallback;
+}
+
+/** An object field: each key the default has, read as its shape, plus the optional fields it may lack. */
+function coerceObject(path: string, fallback: Doc, value: unknown): unknown {
+  if (Object.keys(fallback).length === 0) return isObject(value) ? value : fallback;
+  const source = isObject(value) ? value : {};
+  const out: Doc = {};
+  for (const key of Object.keys(fallback))
+    out[key] = coerce(`${path}.${key}`, fallback[key], source[key]);
+  for (const key of Object.keys(source)) {
+    const at = `${path}.${key}`;
+    const field = source[key];
+    if (OPTIONAL_NUMBERS.has(at) && typeof field === 'number') out[key] = field;
+    if (OPTIONAL_STRINGS.has(at) && typeof field === 'string' && field !== '') out[key] = field;
+  }
+  return out;
 }
 
 /** Each section read as its default's shape (`coerce`): a section the document lacks is the default, a field it lacks is too. */

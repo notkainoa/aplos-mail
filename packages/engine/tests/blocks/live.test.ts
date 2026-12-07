@@ -9,7 +9,10 @@ import { nodeBlockFiles } from '../../../../apps/desktop/src/host/blocks/files';
 import { BUNDLED_DEFAULT_PATHS, bundledDefaults } from '../../src/blocks/live/defaults';
 import { openBlocksService } from '../../src/blocks/live/service';
 import type { CompiledBlocks, LoadedBlocks } from '../../src/blocks/resolve';
+import { laneExtensions } from '../../src/index';
+import { openStore } from '../../src/store';
 import { framesOf, testEngine } from '../runtime.helpers';
+import { T0, tempDb } from '../store/helpers';
 
 const DEFAULTS = join(import.meta.dirname, '..', '..', 'src', 'blocks', 'defaults');
 const SOCCER = '{ "title": "Soccer", "match": { "sender": "coach@club.example" } }\n';
@@ -57,8 +60,15 @@ async function until<T>(get: () => T | undefined | Promise<T | undefined>, ms = 
 }
 
 async function engineOver(t: TestContext, root: string) {
-  const rig = await testEngine({ ports: { blockFiles: { user: nodeBlockFiles(root) } } });
-  atEnd(t, () => rig.cleanup());
+  // The lanes' writers too, so Settings/set can pick a theme.
+  const file = tempDb();
+  const store = openStore(file.open(), { now: () => T0, extensions: laneExtensions() });
+  const rig = await testEngine({ store, ports: { blockFiles: { user: nodeBlockFiles(root) } } });
+  atEnd(t, async () => {
+    await rig.cleanup();
+    store.close();
+    file.cleanup();
+  });
   const session = rig.engine.connect();
   const call = <T>(method: string, args: unknown) =>
     session.call(method as never, args as never) as Promise<T>;
@@ -205,34 +215,79 @@ const THEME = {
   night: { '--accent': '#7fb6dd' },
 };
 
-test("Blocks/read carries your theme block's colours", async t => {
+const ZINC = { light: { '--accent': '#3d5a73' }, night: {} };
+
+/** `appearance.theme` through Settings/set, and the Blocks/changed frame it brings. */
+async function pickTheme(
+  rig: Awaited<ReturnType<typeof engineOver>>,
+  frames: Frame[],
+  theme: string | null,
+) {
+  const before = frames.length;
+  await rig.call('Settings/set', {
+    opId: `pick-${theme}-${before}`,
+    patch: { appearance: { theme } },
+  });
+  const frame = await until(() => frames.slice(before).find(f => f.frame === 'Blocks/changed'));
+  return (frame as Extract<Frame, { frame: 'Blocks/changed' }>).snapshot;
+}
+
+test('a theme of your own runs only once Settings picks it', async t => {
   const root = await userFolder(t);
   await put(root, 'themes/harbor.json', JSON.stringify(THEME));
-  const { read } = await engineOver(t, root);
-  assert.deepEqual((await read()).theme, { name: 'harbor', ...THEME });
+  const rig = await engineOver(t, root);
+  const frames = framesOf(rig.session);
+  assert.equal((await rig.read()).theme, undefined, 'not picked: Paper');
+  assert.deepEqual((await pickTheme(rig, frames, 'harbor')).theme, { name: 'harbor', ...THEME });
+  assert.deepEqual((await rig.read()).theme, { name: 'harbor', ...THEME });
 });
 
-test('a theme that fails the contrast check is not the active theme; its reason is in broken', async t => {
+test('no pick runs your edit of Paper', async t => {
+  const root = await userFolder(t);
+  await put(root, 'themes/paper.json', JSON.stringify(THEME));
+  const rig = await engineOver(t, root);
+  assert.deepEqual((await rig.read()).theme, { name: 'paper', ...THEME });
+});
+
+test('switching the pick moves the theme, and none is Paper again', async t => {
+  const root = await userFolder(t);
+  await put(root, 'themes/harbor.json', JSON.stringify(THEME));
+  await put(root, 'themes/zinc.json', JSON.stringify(ZINC));
+  const rig = await engineOver(t, root);
+  const frames = framesOf(rig.session);
+  await rig.read();
+  assert.equal((await pickTheme(rig, frames, 'harbor')).theme?.name, 'harbor');
+  assert.deepEqual((await pickTheme(rig, frames, 'zinc')).theme, { name: 'zinc', ...ZINC });
+  assert.equal((await pickTheme(rig, frames, null)).theme, undefined);
+});
+
+test('deleting the picked theme falls back to Paper', async t => {
+  const root = await userFolder(t);
+  await put(root, 'themes/harbor.json', JSON.stringify(THEME));
+  const rig = await engineOver(t, root);
+  const frames = framesOf(rig.session);
+  await rig.read();
+  assert.equal((await pickTheme(rig, frames, 'harbor')).theme?.name, 'harbor');
+  await rm(join(root, 'themes/harbor.json'));
+  await until(async () => ((await rig.read()).theme === undefined ? true : undefined));
+  assert.equal(named(await rig.read(), 'harbor'), undefined);
+});
+
+test('a picked theme that fails the contrast check is Paper, with its reason in broken', async t => {
   const root = await userFolder(t);
   await put(
     root,
     'themes/low-ink.json',
     JSON.stringify({ light: { '--keycap-ink': '#7a7a7a' }, night: {} }),
   );
-  const { read } = await engineOver(t, root);
-  const snapshot = await read();
+  const rig = await engineOver(t, root);
+  const frames = framesOf(rig.session);
+  await rig.read();
+  const snapshot = await pickTheme(rig, frames, 'low-ink');
   assert.equal(snapshot.theme, undefined);
   const broken = snapshot.broken.find(b => b.name === 'low-ink');
   assert.equal(broken?.kind, 'theme');
   assert.match(broken?.reason ?? '', /contrast/);
-});
-
-test('with several themes of your own the first by name is the active one', async t => {
-  const root = await userFolder(t);
-  await put(root, 'themes/zinc.json', JSON.stringify({ light: {}, night: {} }));
-  await put(root, 'themes/harbor.json', JSON.stringify(THEME));
-  const { read } = await engineOver(t, root);
-  assert.equal((await read()).theme?.name, 'harbor');
 });
 
 test('without a block folder Blocks/* answer unavailable', async t => {

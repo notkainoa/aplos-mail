@@ -45,6 +45,16 @@ export const lane = 'eng-blocks';
 
 export const extensions: readonly CommitExtension[] = [];
 
+/** `appearance.theme` from the settings document, read like `Later/presets` reads `ui.calendar.weekStart`. */
+function chosenTheme(services: EngineServices): string | null {
+  const row = services.store.read(q =>
+    q.get<{ name: string | null }>(
+      "SELECT json_extract(data, '$.appearance.theme') AS name FROM settings WHERE id = 1",
+    ),
+  );
+  return typeof row?.name === 'string' && row.name !== '' ? row.name : null;
+}
+
 async function openService(services: EngineServices, folders: BlockFolders) {
   const live = await import('./live/service');
   const defaults = folders.defaults ?? (await import('./live/defaults')).bundledDefaults();
@@ -53,6 +63,7 @@ async function openService(services: EngineServices, folders: BlockFolders) {
     defaults,
     clock: services.clock,
     commands: folders.commands,
+    chosenTheme: () => chosenTheme(services),
     onSnapshot: (snapshot, outside) =>
       services.frames.emit({
         frame: 'Blocks/changed',

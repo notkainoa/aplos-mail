@@ -32,7 +32,10 @@ export function buildApi({ client, mint, act, undo, command }: ApiParts): DataAp
     thread: { act, why: args => c.thread.why(args), open: args => c.thread.open(args) },
     operation: { undo, retry: args => c.operation.retry(args) },
     submission: { set: args => c.submission.set(op(args) as never) },
+    view: { query: args => c.view.query(args) },
+    message: { get: args => c.message.get(args) },
     draft: {
+      get: args => c.draft.get(args),
       set: args => c.draft.set(op(args) as never),
       destroy: args => c.draft.destroy(op(args) as never),
       resolve: args => c.draft.resolve(op(args) as never),
