@@ -94,7 +94,10 @@ const sameAsClient: [
   Equals<DataApi['ai']['cancel'], ClientApi['ai']['cancel']>,
   Equals<DataApi['operation']['retry'], ClientApi['operation']['retry']>,
   Equals<DataApi['account']['discover'], ClientApi['account']['discover']>,
-] = [true, true, true, true, true, true, true, true, true];
+  Equals<DataApi['record']['get'], ClientApi['record']['get']>,
+  Equals<DataApi['record']['home'], ClientApi['record']['home']>,
+  Equals<ReturnType<DataApi['record']['correct']>, Promise<Output<'Record/correct'>>>,
+] = [true, true, true, true, true, true, true, true, true, true, true, true];
 
 /** Commands return the client's result; only the fresh `opId` or `requestId` becomes optional. */
 const commandResults: [
