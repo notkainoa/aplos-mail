@@ -42,6 +42,8 @@ export interface KindsReviewApi {
   more(): void;
   promos(show: boolean): void;
   retry(): void;
+  /** The kinds are still being read (`loadSettled` may read again for a while): Aplos must not open by itself yet. */
+  readonly loading: boolean;
 }
 
 export function useKindsReview(
@@ -59,14 +61,20 @@ export function useKindsReview(
     setDisplayed(next);
   };
   const [failed, setFailed] = useState<FailedSave | null>(null);
+  const [loading, setLoading] = useState(false);
   const finished = useRef(false);
 
   useEffect(() => {
     if (!ports || !ready) return;
     let live = true;
-    void loadSettled(ports.load, now).then(kinds => {
-      if (live && kinds && !finished.current) setState(startReview(kinds));
-    });
+    setLoading(true);
+    void loadSettled(ports.load, now)
+      .then(kinds => {
+        if (live && kinds && !finished.current) setState(startReview(kinds));
+      })
+      .finally(() => {
+        if (live) setLoading(false);
+      });
     return () => {
       live = false;
     };
@@ -98,6 +106,7 @@ export function useKindsReview(
   return {
     state,
     failed: failed !== null,
+    loading,
     keep() {
       const now = current.current;
       const kind = now ? currentKind(now) : null;
