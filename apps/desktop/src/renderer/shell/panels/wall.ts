@@ -20,7 +20,7 @@ import {
 import type { z } from 'zod/mini';
 import { sectionGranted } from './grant';
 
-type MessageText = z.infer<typeof PanelMessageText>;
+export type MessageText = z.infer<typeof PanelMessageText>;
 type FromPanel = PanelToCore;
 type ToPanel = CoreToPanel;
 type Density = 'roomy' | 'comfortable' | 'compact';
@@ -115,6 +115,9 @@ function conversationOf(action: PanelAction): string | undefined {
   return 'conversationId' in action ? action.conversationId : undefined;
 }
 
+/** Changes the core asks you about first; a refused one is asked again on Retry. */
+const IRREVERSIBLE_RETRY = { send: true, forward: true, deleteForever: true } as const;
+
 export function createPanelWall(options: WallOptions): PanelWall {
   const { manifest, grant, core, post } = options;
   const drop = (reason: DropReason) => options.onDrop?.(reason);
@@ -179,7 +182,8 @@ export function createPanelWall(options: WallOptions): PanelWall {
       return send({ v, type: 'readRefused', req, reason: REFUSALS.depth });
     if (!(await visible(conversationId)))
       return send({ v, type: 'readRefused', req, reason: REFUSALS.outside });
-    const messages = await core.text(conversationId);
+    const messages = await core.text(conversationId).catch(() => undefined);
+    if (!messages) return send({ v, type: 'readRefused', req, reason: REFUSALS.failed });
     return send({ v, type: 'text', req, conversationId, messages });
   }
 
@@ -200,6 +204,8 @@ export function createPanelWall(options: WallOptions): PanelWall {
     }
     const result = await answer;
     if (result.ok) return send({ v, type: 'confirmed', id });
+    // You said no (or it never reached the engine), so Retry with the same id asks you again.
+    if (action.op in IRREVERSIBLE_RETRY && answers.get(id) === answer) answers.delete(id);
     return send({ v, type: 'refused', id, reason: result.reason });
   }
 

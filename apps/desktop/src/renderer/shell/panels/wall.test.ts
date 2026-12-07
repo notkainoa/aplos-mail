@@ -204,6 +204,26 @@ test('refusal: an engine failure is a refusal, and a replayed id is never applie
   ]);
 });
 
+test('refusal: a refused id is judged again on Retry, so an irreversible change asks again', async () => {
+  const { send, last, core } = await greeted({
+    mail: ['home', 'updates'],
+    depth: 'record',
+    irreversible: ['send'],
+  });
+  let answers = 0;
+  core.apply = async () => {
+    answers += 1;
+    return answers === 1 ? { ok: false, reason: 'You said no.' } : { ok: true };
+  };
+  const propose = { v: 1, type: 'propose', id: 'op-1', action: { op: 'send', draftId: 'd1' } };
+  await send(propose);
+  assert.deepEqual(last(), { v: 1, type: 'refused', id: 'op-1', reason: 'You said no.' });
+  await send(propose);
+  assert.deepEqual(last(), { v: 1, type: 'confirmed', id: 'op-1' });
+  await send(propose);
+  assert.equal(answers, 2, 'a confirmed id is never applied again');
+});
+
 test('bad messages are dropped without an answer', async () => {
   const { send, posted, drops, core } = await greeted();
   const bad: unknown[] = [
