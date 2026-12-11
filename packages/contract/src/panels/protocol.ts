@@ -220,5 +220,10 @@ export const CoreToPanel = z.discriminatedUnion('type', [
   z.object({ v, type: z.literal('sections'), sections: z.array(SectionName) }),
   /** The palette ran one of the panel's declared commands (its id without the panel prefix). */
   z.object({ v, type: z.literal('command'), command: line(64) }),
+  /**
+   * The conversation to show: sent when the core opens the panel on one, and again on every J / K, so one frame serves
+   * the whole reading. Only ever inside the grant; a panel drops one it was not granted.
+   */
+  z.object({ v, type: z.literal('show'), ...Conversation }),
 ]);
 export type CoreToPanel = z.infer<typeof CoreToPanel>;

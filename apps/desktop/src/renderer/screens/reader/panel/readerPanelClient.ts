@@ -1,12 +1,13 @@
 /**
- * The reader panel's side of the wall (packages/contract/src/panels/protocol.ts). It says hello, asks for its one
- * conversation's record, applies each key to its own copy at once and proposes the change; the core confirms or
+ * The reader panel's side of the wall (packages/contract/src/panels/protocol.ts). It says hello, and on each `show`
+ * asks for that conversation's record (dropping one outside its grant), applies each key to its own copy at once and proposes the change; the core confirms or
  * refuses. Every message from the core is checked against the contract before it is used.
  */
 import {
   CoreToPanel,
   PANEL_PROTOCOL_VERSION,
   type PanelAction,
+  type PanelGrant,
   type PanelKeys,
   type PanelTheme,
   type PanelToCore,
@@ -38,7 +39,6 @@ export interface PanelPort {
 }
 
 export interface ReaderPanelOptions {
-  readonly conversationId: string;
   readonly onState: (state: ReaderState) => void;
   readonly onTheme?: (theme: PanelTheme) => void;
   /** A fresh change id; Retry reuses the refused change's id. */
@@ -81,6 +81,8 @@ export function connectReaderPanel(
   const newId = options.newId ?? counter();
   let model: ReaderModel = EMPTY_READER;
   let keys: PanelKeys = { bindings: [] };
+  let grant: PanelGrant | null = null;
+  let shown: string | null = null;
   let req = 0;
 
   const send = (message: PanelToCore) => port.postMessage(message);
@@ -95,9 +97,25 @@ export function connectReaderPanel(
 
   const onInit = (message: Extract<CoreToPanel, { type: 'init' }>) => {
     keys = message.keys;
+    grant = message.grant;
     options.onTheme?.(message.theme);
+  };
+
+  /** A new conversation starts from a clean copy; the same one again changes nothing. */
+  const onShow = (conversationId: string) => {
+    if (conversationId === shown) return;
+    shown = conversationId;
+    model = EMPTY_READER;
+    options.onState(model.state);
     req += 1;
-    send({ v, type: 'readConversation', req: `r${req}`, conversationId: options.conversationId });
+    send({ v, type: 'readConversation', req: `r${req}`, conversationId });
+  };
+
+  /** Only the answer to the latest show counts, and never a record outside the grant. */
+  const stale = (message: CoreToPanel): boolean => {
+    if (message.type === 'readRefused') return message.req !== `r${req}`;
+    if (message.type !== 'conversation') return false;
+    return message.req !== `r${req}` || !grant || !granted(grant, message.record.section);
   };
 
   const onMessage = (event: { data: unknown }) => {
@@ -105,6 +123,8 @@ export function connectReaderPanel(
     if (!parsed.success) return;
     const message = parsed.data;
     if (message.type === 'init') onInit(message);
+    else if (message.type === 'show') onShow(message.conversationId);
+    else if (stale(message)) return;
     else if (message.type === 'keys') keys = message.keys;
     else if (message.type === 'theme') options.onTheme?.(message.theme);
     else if (message.type === 'command') run(`${READER_PANEL_NAME}.${message.command}`);
@@ -206,7 +226,6 @@ export function connectReaderPanel(
   };
 }
 
-/** The conversation the core opened the panel on, from the panel URL's `?conversation=` (synthetic in previews). */
-export function conversationOf(search: string): string | null {
-  return new URLSearchParams(search).get('conversation');
+function granted(grant: PanelGrant, section: string): boolean {
+  return grant.mail === 'all' || grant.mail.includes(section);
 }

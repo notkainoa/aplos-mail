@@ -265,6 +265,18 @@ export const ai = area('ai', {
       offers: z.array(BlockOffer),
     }),
   },
+  'Record/learn': {
+    summary:
+      'Tell Aplos what you did with one conversation (RETHINK.md Part 1 item 8): `seeFull` when you pressed "See full email", `clearedUnread` when you cleared it without reading it. Every press is counted per kind (or per sender for mail from a person). After about three, the answer carries one offer, asked once, to always show that mail in full or to shorten it; offers change only how mail is shown, never where it goes. Nothing is written to your blocks.',
+    kind: 'command',
+    scope: 'triage',
+    input: z.object({
+      opId: OpId,
+      conversationId: Id,
+      signal: choice(['seeFull', 'clearedUnread']),
+    }),
+    output: z.object({ receipt: Receipt, offers: z.array(BlockOffer) }),
+  },
   'Record/undo': {
     summary: 'Undo a correction: puts back exactly the record it replaced, in one write.',
     kind: 'command',
