@@ -36,8 +36,14 @@ export function loadablePanel(
 const waiting = new Map<string, string>();
 const walls = new Map<string, PanelWall>();
 
-/** Shows the panel; `command` (its manifest id) is sent once the panel says hello. */
+/** Whether `panel` currently has a live, greeted wall mounted in the pane. */
+export function panelShowing(panel: Named): boolean {
+  return walls.has(panel.manifest.name);
+}
+
+/** Shows the panel; `command` (its manifest id) is sent once the panel says hello. Conversation panels never open bare. */
 export function openPanel(panel: Named, command?: string): void {
+  if (opensWithConversation(panel)) return;
   if (command) waiting.set(panel.manifest.name, command);
   navigate(panelScreen(panel));
 }
