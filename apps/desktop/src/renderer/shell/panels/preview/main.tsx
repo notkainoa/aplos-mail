@@ -6,6 +6,7 @@
 import { StrictMode, useEffect, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../../ui/styles.css';
+import '../panels.css';
 import './preview.css';
 import { CommandKeysProvider, KeyHintsProvider } from '../../../ui/buttons-keys';
 import { registry, states } from './states';
