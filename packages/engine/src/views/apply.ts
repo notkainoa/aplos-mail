@@ -33,6 +33,8 @@ export interface Built {
   threads: RecordedThread[];
   steps: RecordedStep[];
   targets: string[];
+  /** For `Thread/act` Done: resolved targets that were unread before Done applied. */
+  clearedUnread?: string[];
   /** Writes that put back what the command changed outside the threads (a sender rule), run by `Operation/undo`. */
   restore: StoreWrite[];
 }
@@ -103,6 +105,7 @@ export function commitBuilt(
     method,
     scope: ACT_SCOPE,
     targets: built.targets,
+    ...(built.clearedUnread !== undefined ? { clearedUnread: built.clearedUnread } : {}),
     seq: result.seq,
     createdAt: deps.clock.now(),
     threads: built.threads,

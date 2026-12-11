@@ -300,9 +300,8 @@ export function createHooks(layer: DataLayer): DataRuntime {
 
   /**
    * `Record/changed` frames, as the ids they name. The engine sends one just before the `state` frame of the same
-   * commits, so a `state` frame naming `Record` with none before it, or a `reset`, is heard as `all`. `Record/get`
-   * also reads the thread's headers, so an unnamed `Thread` change is heard as `all` too: it may be a header-only
-   * record change the engine did not name. A listener's throw stays with it, as in subscribeOperation.
+   * commits (including header-only thread changes via J4g), so a `state` frame naming `Record` with none before it,
+   * or a `reset`, is heard as `all`. A listener's throw stays with it, as in subscribeOperation.
    */
   function subscribeRecords(listener: (changed: RecordsChanged) => void): () => void {
     let named = false;
@@ -432,6 +431,8 @@ export function createHooks(layer: DataLayer): DataRuntime {
     useOperation,
     subscribeOperation,
     subscribeRecords,
+    learn: (conversationId, signal) => layer.learner.learn(conversationId, signal),
+    subscribeOffers: listener => layer.learner.subscribe(listener),
     useView: useView as DataRuntime['useView'],
     useHome,
     useRow: useRow as DataRuntime['useRow'],
