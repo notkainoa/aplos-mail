@@ -153,7 +153,7 @@ The jobs that can start now are in [next/README.md](next/README.md).
    - **Deterministic structured-fact extraction before AI** for shipping, travel, bills and sign-in codes, feeding exact-fact briefs and reducing model calls on the 980-email set.
    - **Single-chokepoint, deny-by-default scope gate** for panels and agents (unlisted methods default to denied; counts stripped where mail is excluded; draft/undo actions restricted to the caller's own work).
    - **Previous-revision SQLite migration check in CI** (run the previous revision on a fixture DB, then migrate with the PR's code).
-   - **Bounded local body cache with LRU eviction** so large mailboxes stay within a disk/memory cap.
+   - **Bounded local body cache hardening** on top of the existing `packages/engine/src/store/retention.ts` age + size-cap (`last_read_at`) eviction (hysteresis watermark tuning and verification so large mailboxes stay predictably within cap; keep `apps/web/claims.json` `retention-default` aligned if defaults change).
    - **Agent-verifiable UI tooling** (accessibility/element tree dump, scripted key replay, per-frame JSON timing log) and Paper-compatible density, text-zoom, Increase Contrast, single-notice toast and rule-preview polish.
 3. **Providers after `0.1`.** `0.1` remains Gmail-on-Mac only. After `0.1`, port Aplos's own preserved adapters from `legacy-final` (`plans/next/legacy-providers.md`) behind the provider conformance bar after fixing the 37 Gmail-leak files (`plans/next/provider-leaks.md`):
    - **Outlook / Microsoft 365:** Microsoft Graph (mail + calendar + delta sync), not Outlook-over-IMAP.

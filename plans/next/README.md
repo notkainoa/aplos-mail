@@ -13,9 +13,9 @@ Active integration branch: **`next`** (tip when updated: `5bcc8813f`). Every job
 | 1 | Provider test bar & Gmail-leak inventory | [01-provider-test-bar.md](01-provider-test-bar.md), [provider-leaks.md](provider-leaks.md) | **Done** (`#590`, `#591`, `#618`; 37 leak files cataloged for post-`0.1`) |
 | 2 | 980-case sorting test set & no-AI `jobFor` | [02-sorting-test-set.md](02-sorting-test-set.md) | **Done** (`#595`, `#601`, `#603`, `#613`; 600 hidden-side, 0 wrongly hidden, no-worse baseline locked) |
 | 3 | Remove legacy renderer, engine & contract | [03-remove-old-app.md](03-remove-old-app.md) | **Done** (`#594`, `#599`, `#602`; `verify:release:real` passed 9/9 on macOS VM 2026-12-01) |
-| 4 | Per-conversation record, corrections & two-speed redo | [04-record.md](04-record.md) | **Done** (`#612`, `#617`, `#625`, `#643`, `#657`, `#678`; J4f `#687` & J4g `#705` open) |
+| 4 | Per-conversation record, corrections & two-speed redo | [04-record.md](04-record.md) | **Core done** (`#612`, `#617`, `#625`, `#643`, `#657`, `#678`; J4f `#687` & J4g `#705` open) |
 | B1–B7, B9 | Settings blocks, AI decider, agent block tool & learning | `packages/engine/src/{blocks,ai}/` | **Merged through B6e / B7 / B9** (`#616`, `#619`, `#624`, `#626`, `#627`, `#637`, `#654`, `#664`, `#666`, `#669`, `#673`, `#676`, `#683`, `#685`, `#694`, `#696`) |
-| 6A | Panel wall speed experiment | [06-speed-experiment.md](06-speed-experiment.md), `tests/perf/wall-spike/RESULT.md` | **Done** (`#611`; sandboxed frame chosen; macOS VM packaged run passed within ~1 ms of no-wall) |
+| 6A | Panel wall speed experiment | [06-speed-experiment.md](06-speed-experiment.md), [RESULT.md](../../tests/perf/wall-spike/RESULT.md) | **Done** (`#611`; sandboxed frame chosen; macOS VM packaged run passed within ~1 ms of no-wall) |
 | S1–S8 | Panel contract, host/wall, Paper kit, Home, Reader, Settings Blocks, Onboarding, Sidebar Agent, Check my work | `apps/desktop/src/{host,renderer}/` | **Core tracks merged** (`#622`, `#630`–`#636`, `#638`–`#642`, `#647`–`#649`, `#652`, `#653`, `#656`, `#658`, `#659`, `#665`, `#667`, `#670`–`#672`, `#674`, `#675`, `#677`, `#679`, `#680`, `#682`, `#684`, `#686`, `#688`, `#689`, `#691`, `#692`) |
 | 5 | Claude Code & Codex as model choices | [05-terms-check.md](05-terms-check.md) | **Terms checked** — deferred until after `0.1` (RETHINK Part 3 item 10) |
 
@@ -62,7 +62,7 @@ Active integration branch: **`next`** (tip when updated: `5bcc8813f`). Every job
    - **Deterministic structured-fact extraction before AI** (`next-ai-structured-facts`): extract shipping/travel/bill/sign-in-code facts from headers/JSON-LD/HTML before calling the model; feed exact-fact briefs and measure impact on the 980-email set.
    - **Deny-by-default scope audit** (`next-6-panel-scope-gate`): enforce a single-chokepoint, deny-by-default scope boundary on the panel/agent API (strip hidden counts, bind drafts/undo to caller, deny unlisted methods).
    - **Previous-revision SQLite migration CI check** (`next-ci-migration-check`): run `origin/next`'s schema on a fixture DB and verify the PR migrates cleanly.
-   - **Bounded local body cache with LRU eviction** (`next-store-body-cache-cap`): cap cached bodies with LRU eviction for large mailboxes.
+   - **Bounded local body cache hardening** (`next-store-body-cache-cap`): audit and harden the existing age + size-cap eviction in `packages/engine/src/store/retention.ts` (`retention.bodyDays = 90`, `retention.maxBodyBytes = 2 GB`, `last_read_at` ordering) with hysteresis/watermark tests rather than duplicating it (update `apps/web/claims.json` `retention-default` if defaults change).
    - **Settings open-at-login wiring** (`next-6-settings-login-switch`): connect the Settings → General open-at-login toggle to `System/login` (pre-existing gap noted in `#699`).
 5. **Release `0.1` calibration, telemetry & acceptance:**
    - **Live Groq B6f calibration run** (owner/manual with `GROQ_API_KEY`): run the 980-email set, verify ≤1-in-200 wrongly hidden and no-worse misplaced mail, tune prompt/model pair if needed.
@@ -74,7 +74,7 @@ Active integration branch: **`next`** (tip when updated: `5bcc8813f`). Every job
 ## 4. Post-`0.1` queue (do not start until `0.1` ships)
 
 - **Job 5:** Claude Code (local `claude` binary unmodified) and Codex (SIWC + `codex app-server`) model/agent integration ([05-terms-check.md](05-terms-check.md) — recheck terms first).
-- **Multi-provider parity:** Fix the 37 Gmail-leak files ([provider-leaks.md](provider-leaks.md)), expand folder-vs-label conformance tests, then port Aplos's own adapters from `legacy-final` ([legacy-providers.md](legacy-providers.md)): **Microsoft Graph** (Outlook/M365 mail + calendar), **JMAP** (Fastmail), and **`imapflow`/SMTP + CalDAV** (iCloud/Yahoo/generic + RFC 6186 SRV discovery + Proton Mail Bridge preset + observed `Sent`-filing + IDLE/CONDSTORE/QRESYNC/`COPYUID`).
+- **Multi-provider parity:** Fix the 37 Gmail-leak files ([provider-leaks.md](provider-leaks.md)), expand folder-vs-label conformance tests, then port Aplos's own adapters from `legacy-final` ([legacy-providers.md](legacy-providers.md)): **Microsoft Graph** (Outlook/M365 mail + calendar), **JMAP** (Fastmail), **`imapflow`/SMTP + CalDAV** (iCloud/Yahoo/generic + RFC 6186 SRV discovery + observed `Sent`-filing + IDLE/CONDSTORE/QRESYNC/`COPYUID`), and a local **Proton Mail Bridge** loopback IMAP/SMTP preset (mail only; Proton Mail Bridge does not provide CalDAV).
 - **Official Calendar & Today plugin**, **custom coding-agent panels**, **agent-verifiable UI tooling** (`--tree`, `--script`, per-frame JSON log), Paper density/zoom/contrast polish, and **thin phone client / multi-device sync**.
 
 ---
