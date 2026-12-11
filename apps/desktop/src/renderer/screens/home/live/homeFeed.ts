@@ -201,7 +201,7 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
     async readSection(section, after, limit) {
       return pageOf((await snapshot()).sections.get(section) ?? [], after, limit);
     },
-    record: conversationId => calls.get(conversationId),
+    record: async conversationId => last?.byId.get(conversationId) ?? calls.get(conversationId),
     async correct(correction) {
       const record = (await snapshot()).byId.get(correction.conversationId);
       if (!record) return { ok: false, reason: 'That conversation isn’t here anymore.' };

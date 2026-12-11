@@ -371,10 +371,10 @@ export function createHomePanel(
     why = row ? { conversationId: row.record.conversationId, text: row.record.why } : null;
   }
 
-  /** Hands a key back to the core along with the focused row and any selection, so shell actions know their target. */
-  function postKey(chord: string): void {
+  /** Hands a key back to the core along with the focused row (and selection when the action operates on it). */
+  function postKey(chord: string, includeSelection = false): void {
     const conversationId = store.focusedRow(data)?.record.conversationId;
-    const selectedIds = data.selected.size > 0 ? store.targets(data) : [];
+    const selectedIds = includeSelection && data.selected.size > 0 ? store.targets(data) : [];
     port.post({
       v,
       type: 'key',
@@ -405,7 +405,7 @@ export function createHomePanel(
       case 'mail.trash':
         // Bulk Trash needs selection-aware confirmation in the core before mutating anything (commands/catalog/list.ts).
         if (data.selected.size > 0) {
-          postKey(chord ?? commandChords(keymap, 'mail.trash')[0] ?? '#');
+          postKey(chord ?? commandChords(keymap, 'mail.trash')[0] ?? '#', true);
           return true;
         }
         leave(ids, conversationId => ({ op: 'trash', conversationId }));

@@ -1,5 +1,5 @@
 /**
- * Shell command handlers for the mounted Home panel: wires forwarded shortcuts (`R`, `⇧R`, hold `R`, `Space`, `F`,
+ * Shell command handlers for the mounted Home panel: wires forwarded shortcuts (`R`, `⇧R`, `Space`, `F`,
  * `S`, and bulk `#`) to real shell actions using the focused conversation and selection carried from the panel, and
  * gates bulk Trash behind one selection-aware confirmation with fixed target IDs.
  */
@@ -67,6 +67,7 @@ function pushUndoToast(
   receipt: Promise<unknown>,
   kind: PushedToast['kind'],
   message: string,
+  errorMessage: string,
 ): void {
   deps.push({
     id: opId,
@@ -80,12 +81,22 @@ function pushUndoToast(
       deps.undo(opId);
     },
   });
-  receipt.catch(() => deps.dismiss(opId));
+  receipt.catch(() => {
+    deps.dismiss(opId);
+    deps.push({ id: `${opId}:error`, kind: 'error', message: errorMessage, undoable: false });
+  });
 }
 
 function runDone(deps: HomePanelCommandDeps, id: string, record: PanelRecord | undefined): void {
   const { opId, receipt } = deps.act([id], { type: 'done' });
-  pushUndoToast(deps, opId, receipt, 'done', namedToast('Done', senderFields(record)));
+  pushUndoToast(
+    deps,
+    opId,
+    receipt,
+    'done',
+    namedToast('Done', senderFields(record)),
+    'Couldn’t mark it done.',
+  );
 }
 
 function runSuggested(deps: HomePanelCommandDeps): void {
@@ -108,17 +119,20 @@ function askBulkTrash(deps: HomePanelCommandDeps): void {
 }
 
 export function createHomePanelCommands(deps: HomePanelCommandDeps): HomePanelCommands {
+  const hasFocused = () => Boolean(deps.context()?.conversationId);
+  const hasSelected = () => Boolean(deps.context()?.selectedIds?.length);
   const withFocused = (run: (id: ThreadId) => void) => () => {
     const id = deps.context()?.conversationId;
     if (id) run(id);
   };
 
   const handlers: CommandHandlerTable = {
-    'mail.reply': { run: withFocused(id => deps.open(id, REPLY)) },
-    'mail.replyAll': { run: withFocused(id => deps.open(id, REPLY_ALL)) },
-    'mail.dictateReply': { run: withFocused(id => deps.open(id, DICTATE)) },
-    'mail.forward': { run: withFocused(id => deps.forward(id)) },
+    'mail.reply': { when: hasFocused, run: withFocused(id => deps.open(id, REPLY)) },
+    'mail.replyAll': { when: hasFocused, run: withFocused(id => deps.open(id, REPLY_ALL)) },
+    'mail.dictateReply': { when: hasFocused, run: withFocused(id => deps.open(id, DICTATE)) },
+    'mail.forward': { when: hasFocused, run: withFocused(id => deps.forward(id)) },
     'mail.suggested': {
+      when: hasFocused,
       run: () => runSuggested(deps),
       labelFor: () => {
         const id = deps.context()?.conversationId;
@@ -126,7 +140,7 @@ export function createHomePanelCommands(deps: HomePanelCommandDeps): HomePanelCo
         return record ? panelSuggestedLabel(record) : undefined;
       },
     },
-    'mail.trash': { run: () => askBulkTrash(deps) },
+    'mail.trash': { when: hasSelected, run: () => askBulkTrash(deps) },
     'home.oneByOne': { run: () => deps.oneByOne() },
   };
 
@@ -137,7 +151,14 @@ export function createHomePanelCommands(deps: HomePanelCommandDeps): HomePanelCo
     const asked = pending.ids.filter(id => deps.known(id) !== undefined);
     if (asked.length === 0) return;
     const { opId, receipt } = deps.act(asked, { type: 'trash' });
-    pushUndoToast(deps, opId, receipt, 'trash', bulkMessage('trash', asked.length));
+    pushUndoToast(
+      deps,
+      opId,
+      receipt,
+      'trash',
+      bulkMessage('trash', asked.length),
+      'Couldn’t move it to Trash.',
+    );
     deps.clearSelection();
   }
 

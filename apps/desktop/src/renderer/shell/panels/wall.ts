@@ -240,7 +240,8 @@ export function createPanelWall(options: WallOptions): PanelWall {
   }
 
   async function open(conversationId: string) {
-    if (await visible(conversationId)) core.open(conversationId);
+    if (!(await visible(conversationId)) || closed) return;
+    core.open(conversationId);
   }
 
   async function forwardKey(
@@ -249,21 +250,30 @@ export function createPanelWall(options: WallOptions): PanelWall {
     selectedIds: readonly string[] | undefined,
   ) {
     if (conversationId === undefined && selectedIds === undefined) {
-      core.key(chord);
+      if (!closed) core.key(chord);
       return;
     }
     const context: { conversationId?: string; selectedIds?: string[] } = {};
-    if (conversationId !== undefined && (await visible(conversationId))) {
-      context.conversationId = conversationId;
+    if (conversationId !== undefined) {
+      const ok = await visible(conversationId);
+      if (closed) return;
+      if (ok) context.conversationId = conversationId;
     }
     if (selectedIds !== undefined) {
+      const unique = [...new Set(selectedIds)];
       const granted: string[] = [];
-      for (const id of new Set(selectedIds)) {
-        if (await visible(id)) granted.push(id);
+      const BATCH = 16;
+      for (let i = 0; i < unique.length; i += BATCH) {
+        const slice = unique.slice(i, i + BATCH);
+        const checked = await Promise.all(slice.map(id => visible(id)));
+        if (closed) return;
+        for (let j = 0; j < slice.length; j += 1) {
+          if (checked[j]) granted.push(slice[j]!);
+        }
       }
       if (granted.length > 0) context.selectedIds = granted;
     }
-    core.key(chord, context);
+    if (!closed) core.key(chord, context);
   }
 
   async function handle(message: FromPanel): Promise<void> {

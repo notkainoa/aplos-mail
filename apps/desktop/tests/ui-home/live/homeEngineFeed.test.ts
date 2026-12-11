@@ -30,21 +30,20 @@ import {
   msg,
 } from '../../../../../packages/engine/tests/store/helpers';
 import { openSqlite } from '../../../src/host/sqlite';
-import { createAppRegistry } from '../../../src/renderer/commands';
+import { createAppRegistry, type CommandContext } from '../../../src/renderer/commands';
 import type { ThreadAction } from '../../../src/renderer/data';
 import type { PushedToast } from '../../../src/renderer/shell';
 import { dispatchShellKey, type ShellKeyState } from '../../../src/renderer/shell/keys-dispatch';
 import { shellRegistryFor } from '../../../src/renderer/shell/ShellRegistry';
 import { grantFor } from '../../../src/renderer/shell/panels/grant';
 import { createPanelWall, type PanelKeyContext } from '../../../src/renderer/shell/panels/wall';
-import { homeKeysOf } from '../../../src/renderer/screens/home/HomePanelHost';
+import { canFocusHomeFrame, homeKeysOf } from '../../../src/renderer/screens/home/HomePanelHost';
 import {
   NUDGE,
   REPLY,
   REPLY_ALL,
   type OpenHow,
 } from '../../../src/renderer/screens/home/homeActions';
-import { canFocusHomeFrame } from '../../../src/renderer/screens/home/HomePanelHost';
 import { createHomeCore } from '../../../src/renderer/screens/home/live/homeCore';
 import { createHomeFeed } from '../../../src/renderer/screens/home/live/homeFeed';
 import { createHomePanelCommands } from '../../../src/renderer/screens/home/live/homePanelCommands';
@@ -503,24 +502,96 @@ test('bulk Trash confirmation: multi-select # asks first, Cancel writes nothing,
   }
 });
 
-test('canFocusHomeFrame yields to text fields, overlays and the Ask dock', () => {
-  const fakeEl = (opts: {
-    tagName?: string;
-    role?: string;
-    inDock?: boolean;
-    parent?: Element | null;
-  }) =>
-    ({
-      tagName: opts.tagName ?? 'DIV',
-      parentElement: opts.parent ?? null,
-      getAttribute: (name: string) => (name === 'role' ? (opts.role ?? null) : null),
-      closest: (selector: string) => (selector === '[data-kind="dock"]' && opts.inDock ? {} : null),
-    }) as unknown as Element;
+test('homePanelCommands hides forwarded mail commands when no key context is active and toasts refused mutations', async () => {
+  const toasts: PushedToast[] = [];
+  const dismissed: string[] = [];
+  let ctx: PanelKeyContext | null = null;
+  let pending: Confirmation | null = null;
+  const sample = sampleHome();
+  const updateRec = sample.find(r => r.section === 'updates')!;
+  const commands = createHomePanelCommands({
+    context: () => ctx,
+    known: id => sample.find(r => r.conversationId === id),
+    act: () => ({ opId: 'op-fail', receipt: Promise.reject(new Error('offline')) }),
+    push: toast => void toasts.push(toast),
+    dismiss: id => void dismissed.push(id),
+    undo: () => undefined,
+    open: () => undefined,
+    forward: () => undefined,
+    oneByOne: () => undefined,
+    confirmation: () => pending,
+    setConfirmation: next => {
+      pending = next;
+    },
+    clearSelection: () => undefined,
+  });
 
-  assert.equal(canFocusHomeFrame(null, null), true);
-  assert.equal(canFocusHomeFrame(null, fakeEl({ tagName: 'BUTTON' })), true);
-  assert.equal(canFocusHomeFrame(null, fakeEl({ tagName: 'TEXTAREA' })), false);
-  assert.equal(canFocusHomeFrame(null, fakeEl({ tagName: 'BUTTON', inDock: true })), false);
-  const dialog = fakeEl({ role: 'dialog' });
-  assert.equal(canFocusHomeFrame(null, fakeEl({ tagName: 'BUTTON', parent: dialog })), false);
+  const cmdCtx = {} as CommandContext;
+  // Without a replaying forwarded key context, forwarded mail commands are inactive in ⌘K.
+  assert.equal(commands.handlers['mail.reply']?.when?.(cmdCtx), false);
+  assert.equal(commands.handlers['mail.replyAll']?.when?.(cmdCtx), false);
+  assert.equal(commands.handlers['mail.dictateReply']?.when?.(cmdCtx), false);
+  assert.equal(commands.handlers['mail.forward']?.when?.(cmdCtx), false);
+  assert.equal(commands.handlers['mail.suggested']?.when?.(cmdCtx), false);
+  assert.equal(commands.handlers['mail.trash']?.when?.(cmdCtx), false);
+  assert.equal(commands.handlers['home.oneByOne']?.when, undefined);
+
+  // Refused Space-Done dismisses the undo toast and pushes an error toast.
+  ctx = { conversationId: updateRec.conversationId };
+  assert.equal(commands.handlers['mail.suggested']?.when?.(cmdCtx), true);
+  commands.handlers['mail.suggested']?.run(cmdCtx);
+  await settle();
+  assert.ok(dismissed.includes('op-fail'));
+  assert.equal(toasts.at(-1)?.kind, 'error');
+  assert.equal(toasts.at(-1)?.message, 'Couldn’t mark it done.');
+
+  // Refused confirmed bulk Trash dismisses the undo toast and pushes an error toast.
+  ctx = { selectedIds: [updateRec.conversationId] };
+  assert.equal(commands.handlers['mail.trash']?.when?.(cmdCtx), true);
+  commands.handlers['mail.trash']?.run(cmdCtx);
+  commands.confirmTrash();
+  await settle();
+  assert.equal(toasts.at(-1)?.kind, 'error');
+  assert.equal(toasts.at(-1)?.message, 'Couldn’t move it to Trash.');
+});
+
+test('panel wall suppresses open and forwarded key delivery after close while visible() is pending', async () => {
+  const sample = sampleHome();
+  const target = sample[0]!;
+  let resolveRecord!: (value: typeof target | undefined) => void;
+  const opened: string[] = [];
+  const keyed: string[] = [];
+  const wall = createPanelWall({
+    manifest: HOME_PANEL_MANIFEST,
+    grant: grantFor(HOME_PANEL_MANIFEST)!,
+    core: {
+      readSection: async () => ({ records: [] }),
+      record: () =>
+        new Promise(resolve => {
+          resolveRecord = resolve;
+        }),
+      text: async () => [],
+      keys: () => ({ bindings: [] }),
+      theme: () => theme,
+      density: () => 'comfortable',
+      apply: async () => ({ ok: true }),
+      open: id => void opened.push(id),
+      key: chord => void keyed.push(chord),
+      onChange: () => () => undefined,
+    },
+    post: () => undefined,
+  });
+
+  await wall.receive({ v: 1, type: 'hello', panel: HOME_PANEL_MANIFEST.name });
+  const pendingKey = wall.receive({
+    v: 1,
+    type: 'key',
+    chord: 'r',
+    conversationId: target.conversationId,
+  });
+  wall.close();
+  resolveRecord(target);
+  await pendingKey;
+  assert.deepEqual(keyed, []);
+  assert.deepEqual(opened, []);
 });
