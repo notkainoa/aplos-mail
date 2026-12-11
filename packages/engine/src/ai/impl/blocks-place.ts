@@ -18,7 +18,7 @@ export interface Placing {
 
 const placings = new WeakMap<object, Placing>();
 
-function placingOf(services: EngineServices) {
+export function placingOf(services: EngineServices) {
   let p = placings.get(services.store);
   if (!p) placings.set(services.store, (p = { generation: 0, stopped: false }));
   return p;
