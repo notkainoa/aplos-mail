@@ -414,6 +414,8 @@ export function createHooks(layer: DataLayer): DataRuntime {
     useOperation,
     subscribeOperation,
     subscribeRecords,
+    learn: (conversationId, signal) => layer.learner.learn(conversationId, signal),
+    subscribeOffers: listener => layer.learner.subscribe(listener),
     useView: useView as DataRuntime['useView'],
     useHome,
     useRow: useRow as DataRuntime['useRow'],

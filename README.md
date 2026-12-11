@@ -2,7 +2,7 @@
 
 # Aplos Mail
 
-An original macOS email app with a focused inbox, Later todos/bookmarks, rich drafts, Groq intelligence, and calendar commitments. Built from scratch after staged REA behavior investigation of an installed reference app. No reference code, artwork, branding, tokens, or mailbox contents are included.
+An original local-first macOS email app built around a small fixed core and customizable blocks: job-and-treatment sorting (Needs you, Updates, Newsletters, New people, Receipts and records, Everything else), exact-fact briefs, JSON settings blocks editable through a sidebar agent, walled-off UI panels, rich drafts, and Groq-default AI. Built from scratch; no reference code, artwork, branding, tokens, or mailbox contents are included. See [plans/RETHINK.md](plans/RETHINK.md) and [plans/next/README.md](plans/next/README.md) for the active `0.1` plan on `next`.
 
 ## Layout
 
@@ -17,10 +17,11 @@ An npm-workspaces monorepo. Run every command from the repo root.
 
 ## Run
 
-Requires Node 22.12+ and macOS arm64 for the packaged desktop build.
+Requires Node `24.21+` (`>=24.21.0 <25`) and macOS arm64 for the packaged desktop build.
 
 ```sh
-npm install
+npm ci
+npm run check     # format, lint, stylelint, design, owners, typecheck, sqlite, engine + workspace tests
 npm run dev       # Browser preview: http://127.0.0.1:5173
 npm run desktop   # Build and run Electron
 npm run typecheck # every workspace
@@ -77,14 +78,12 @@ Search supports `from:`, `to:`, `subject:`, `has:attachment`, `is:unread`, `is:b
 
 ## Data and verification
 
-Desktop state is stored under `~/Library/Application Support/Aplos Mail`; browser development uses a separate `Aplos Mail Preview` directory so simultaneous development cannot overwrite desktop mail (override with `APLOS_DATA_DIR`). It is a local SQLite database (`aplos.db`, written in small transactions); a `state.json` from an older build is imported on first launch and kept as `state.json.imported`. Builds from before this change cannot read the database, so run only the current build against the same data folder. OAuth credentials are a separate encrypted file. Mail/drafts are not encrypted at rest by this personal build. Export includes cached mail; keep exports private. Reset Demo preserves connected accounts.
+Desktop state is stored under `~/Library/Application Support/Aplos Mail`; browser development uses a separate `Aplos Mail Preview` directory so simultaneous development cannot overwrite desktop mail (override with `APLOS_DATA_DIR`). Mail and records live in a local SQLite database (`mail.db`, written in small transactions); cached mail and drafts in `mail.db` are **not** encrypted at rest. Settings blocks live under `blocks/` (`blocks/sections/`, `blocks/treatments/`, `blocks/rules/`, `blocks/themes/`, `blocks/keys/`, `blocks/panels/`) with `blocks/.history/` undo, while installed code panels live in a separate `panels/` folder. OAuth and AI credentials are stored separately encrypted via OS keychain (`safeStorage`). Export includes cached mail; keep exports private. Reset Demo preserves connected accounts.
 
-`npm test` covers persistence, triage/undo, reminders, draft concurrency/recovery, delayed sends, validation, scoped AI proposals/citations/cancellation, OAuth PKCE/state, MIME, label mapping, encrypted credentials, calendar mutations, and desktop request/ownership policies. Live Groq was verified with synthetic text and audio. Browser and packaged-app acceptance results, exact remaining blockers, and REA limitations are recorded in `PROGRESS.md` and `TODO.md`.
+`npm run check` covers formatting, ESLint, stylelint, Paper design/token/contrast/identity gates, path ownership (`plans/OWNERS.md`), TypeScript, SQLite version floor, engine portability/bundle cap, and engine + desktop + contract + mail-html tests.
 
 After packaging, `npm run verify:release:real` launches the packaged app in hidden test mode (`APLOS_TEST=1`) on a throwaway folder, loads the demo mail (no account, nothing sent outside the folder) and checks that the new engine starts and `mail.db` (never `aplos.db`) is created, then triage and Undo, message reads, a draft and a queued send with Undo, settings, refusal of invalid and unknown calls, recovery after the engine process is killed, and a desktop restart. Package first: `npm run package`.
 
-This is a local personal build. It has no automatic distribution/update server or Developer ID notarization. Rebuild to update.
-
 ## Resume work
 
-Read `SPEC.md`, `TODO.md`, `DECISIONS.md`, and `PROGRESS.md` first. Pick the next unchecked item, investigate one feature/module at a time, implement independently, verify, record evidence, check off only completed acceptance, and commit. Do not claim full reference parity while live integration or reference behavior remains unverified.
+Read `AGENTS.md`, `plans/RETHINK.md`, `plans/next/README.md`, `plans/next/EXECUTION.md` and `plans/OWNERS.md` first. Branch from `origin/next` as `next-<job>-<slug>`, open PRs into `next`, and run `npm run check` before every commit. Do not claim live Gmail/Calendar acceptance until verified against an authorized real account.

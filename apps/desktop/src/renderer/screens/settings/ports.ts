@@ -75,6 +75,7 @@ export interface SettingsApiPort {
   consentGrant(input: { version: number; provider: string; model: string }): Promise<void>;
   consentRevoke(): Promise<void>;
   listenerSet(enabled: boolean): Promise<void>;
+  systemLogin(enabled: boolean): Promise<{ enabled: boolean }>;
   clientsRevoke(id: string): Promise<void>;
   /** `Clients/grant`: the new tool, with `tokenPath` (where its key file is). The key itself never crosses the contract. */
   clientsGrant(input: {

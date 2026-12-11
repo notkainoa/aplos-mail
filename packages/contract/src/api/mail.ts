@@ -151,7 +151,10 @@ export const thread = area('thread', {
           'Choose at least one conversation.',
         ),
       ),
-    output: Receipt,
+    output: z.extend(Receipt, {
+      /** For `action.type === 'done'` (with `read` scope): resolved target ids that were unread before Done applied. */
+      clearedUnread: z.optional(z.array(Id)),
+    }),
   },
   'Thread/why': {
     summary:
