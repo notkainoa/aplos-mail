@@ -69,6 +69,7 @@ export function dataPorts(): SettingsApiPort {
       })),
     consentRevoke: async () => void (await api.consent.revoke({ scope: 'background' })),
     listenerSet: async enabled => void (await api.listener.set({ enabled })),
+    systemLogin: enabled => api.system.login({ enabled }),
     clientsRevoke: async id => void (await api.clients.revoke({ id })),
     clientsGrant: async input =>
       (await api.clients.grant({ ...input, scopes: [...input.scopes] })).client,
