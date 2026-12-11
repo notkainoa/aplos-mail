@@ -1,6 +1,16 @@
 # Aplos Mail specification
 
-## Product direction (2026-10-20)
+## Current product direction (`next` / `0.1`, updated 2026-12-11)
+
+The active product specification is [plans/RETHINK.md](plans/RETHINK.md) (with execution tracked in [plans/next/README.md](plans/next/README.md) and [plans/next/EXECUTION.md](plans/next/EXECUTION.md)). It supersedes the 2026-10-20 direction below:
+
+- **Sorting first:** every conversation gets two separate decisions — **job** (`ask`, `update`, `read`, `newPerson`, `record`, `other`) mapped to a **section** (defaults: Needs you, Updates, Newsletters, New people, Receipts and records, Everything else) and **treatment** (`line`, `brief` with exact copied facts, `full`, or `hidden` (not shown)) — backed by per-conversation records, corrections that always win, and a ≤1-in-200 wrongly-hidden target with a no-worse regression bar.
+- **Small core + blocks:** settings blocks under `blocks/` (`sections`, `treatments`, `rules`, `themes`, `keys`, `panels`) are validated JSON files with `blocks/.history/` undo that anyone can edit through the sidebar agent; panels (including Home and Reader) run walled off in a sandboxed frame over the public record/panel API while mail bodies always render in the core's safe frame.
+- **Release `0.1`:** Gmail on Mac for the owner plus ~10–20 invited users, free, user's own AI key (Groq default) or AI-off. Full week/month Calendar and Today move to a later official plugin (calendar date smarts and invite RSVP stay in core); non-Gmail providers (Graph, IMAP/CalDAV, loopback IMAP/SMTP Proton Mail Bridge without CalDAV, JMAP) and coding agents (Claude Code/Codex) follow after `0.1`.
+
+The implementation boundaries below (typed `@aplos/contract`, platform-neutral `@aplos/engine` in an Electron utility process, local SQLite `mail.db`, OS-encrypted OAuth and AI credentials in the Settings vault with backend environment-variable fallback — superseding the historical environment-only wording below — no Aplos server storing user mail, no external messages in autonomous tests) still apply. The 2026-10-20 sections remain as historical context and reference-boundary records.
+
+## Product direction (2026-10-20, historical)
 
 Aplos started as an independent take on Avec's interaction model. It is now the owner's own daily mail and calendar app: a simple, fast, keyboard-first client that unifies every email account across providers (Gmail, Outlook, iCloud/IMAP, Fastmail…) and every calendar (a built-in, Notion Calendar–style view across all connected calendars), with Groq-powered AI throughout — summaries, triage, Ask, drafting, voice, and calendar actions. Avec remains the reference for overall feel (calm dark surfaces, one email at a time, keys on every control), but Aplos's own design choices now take precedence over parity. The reference-research sections below stay as history and as boundaries on what may not be copied.
 
