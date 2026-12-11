@@ -2336,4 +2336,4 @@ Re-ran `scripts/audit/measure-idle.mjs` against a freshly packaged ad-hoc macOS 
 - `idle.cpu-10min` (eng-host): 1.02 percent over 600 s (was 0.74 percent on 2026-11-10).
 - `idle.wakeups` (eng-host): 1161 per second median (1191 max; was 4 per second on 2026-11-10).
 
-All three rows stay on gate `record` as baselines. The sharp rise in resident-mode engine wake-ups (`4/s` -> `1161/s`) is recorded faithfully and flagged for `eng-host` to investigate before promoting these rows to `tighten-only`.
+All three rows stay on gate `record` as baselines from one run on one Mac, not limits. The wake-up rise (`4/s` -> `1161/s`) is unverified and may be a measurement artifact; `eng-host` should confirm it with repeated runs before any `tighten-only` decision.
