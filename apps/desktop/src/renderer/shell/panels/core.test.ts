@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { EngineSession } from '@aplos/contract/client';
 import { PanelManifest } from '@aplos/contract/panels/manifest';
 import type { CoreToPanel, PanelRecord, RecordChange } from '@aplos/contract/panels/protocol';
-import type { Draft, DraftFields, Message, RecordsChanged, ThreadAction } from '../../data';
+import { createFixtureEngine, defaultNow } from '@aplos/contract-fixture';
+import { subscribeRecords } from '../../data';
+import { connectDataLayer } from '../../data/connect';
+import type { Draft, DraftFields, Frame, Message, RecordsChanged, ThreadAction } from '../../data';
+import { createManualScheduler, createManualTimers } from '../../data/scheduler';
 import type { PanelAsk } from './confirm';
 import { createAppPanelCore, newestIds, type AppPanelPorts, type HomePage } from './core';
 import { fakeRecord } from './fake-core';
@@ -46,7 +51,22 @@ function rec(id: string, section: string, short = 'A note from test.example'): P
     section,
     treatment: 'line',
     short,
-  } as PanelRecord;
+    why: 'Plain facts: it tells you something that affects you.',
+    sure: true,
+    decidedBy: 'facts',
+    decidedAt: 1_800_000_000_000,
+    headers: {
+      from: { name: 'Test Sender', address: 'sender@test.example' },
+      subject: 'A note from test.example',
+      date: 1_800_000_000_000,
+      unread: true,
+      messageCount: 1,
+    },
+  };
+}
+
+function unread(record: PanelRecord, isUnread: boolean): PanelRecord {
+  return { ...record, headers: { ...record.headers, unread: isUnread } };
 }
 
 interface Fake extends AppPanelPorts {
@@ -127,6 +147,45 @@ function fakePorts(): Fake {
     fire: (changed = { conversationIds: [], accountIds: [], all: true }) => listener?.(changed),
   };
   return fake;
+}
+
+/** A data layer over a fixture session whose frames the test writes itself. */
+function recordFrameHarness() {
+  const engine = createFixtureEngine({ scenario: 'demo', clock: defaultNow });
+  const inner = engine.connect();
+  const pushes = new Set<(frame: Frame) => void>();
+  const session: EngineSession = {
+    call: (method, args, options) => inner.call(method, args, options),
+    subscribe(listener) {
+      pushes.add(listener);
+      const stop = inner.subscribe(listener);
+      return () => {
+        pushes.delete(listener);
+        stop();
+      };
+    },
+    close: () => inner.close(),
+  };
+  const connection = connectDataLayer({
+    session,
+    scheduler: createManualScheduler(),
+    timers: createManualTimers(defaultNow),
+  });
+  let seq = 0;
+  const send = (frame: Frame) => {
+    for (const listener of pushes) listener(frame);
+  };
+  return {
+    state(types: Record<string, number>) {
+      seq += 1;
+      send({ frame: 'state', dbEpoch: 'e-test', seq, types });
+    },
+    named(conversationIds: string[], accountIds: string[] = []) {
+      seq += 1;
+      send({ frame: 'Record/changed', dbEpoch: 'e-test', seq, conversationIds, accountIds });
+    },
+    close: () => connection.close(),
+  };
 }
 
 test('a section reads Home pages and keeps only that section, behind a cursor that names nothing', async () => {
@@ -400,6 +459,52 @@ test('a change re-reads only the seen records it names, by conversation or by ac
   assert.deepEqual(heard.pop(), [
     { change: 'moved', record: rec('c1', 'Updates', 'Changed at test.example') },
   ]);
+});
+
+test('a thread-only update finds a corrected conversation’s read status, while a named update reads only it', async () => {
+  const frames = recordFrameHarness();
+  try {
+    const ports = fakePorts();
+    const corrected = { ...rec('c1', 'Updates'), decidedBy: 'you' as const };
+    const other = rec('c2', 'Updates');
+    ports.pages = [{ records: [corrected, other] }];
+    ports.records.set('c1', corrected);
+    ports.records.set('c2', other);
+    ports.subscribe = listener => subscribeRecords(listener);
+    const core = createAppPanelCore(ports);
+    await core.readSection('Updates', undefined, 50);
+    const heard: RecordChange[][] = [];
+    core.onChange(changes => heard.push(changes));
+    const asked: string[] = [];
+    const get = ports.get;
+    ports.get = id => {
+      asked.push(id);
+      return get(id);
+    };
+
+    const correctedRead = unread(corrected, false);
+    ports.records.set('c1', correctedRead);
+    frames.state({ Message: 1, Thread: 1, Counts: 1 });
+    await tick();
+    assert.deepEqual(
+      asked,
+      ['c1', 'c2'],
+      'the unnamed thread change re-reads what the panel shows',
+    );
+    assert.deepEqual(heard, [[{ change: 'moved', record: correctedRead }]]);
+
+    const otherRead = unread(other, false);
+    ports.records.set('c2', otherRead);
+    asked.length = 0;
+    frames.named(['c2']);
+    frames.state({ Record: 1, Thread: 1 });
+    await tick();
+    assert.deepEqual(asked, ['c2'], 'the named change never falls back to every seen record');
+    assert.deepEqual(heard[1], [{ change: 'moved', record: otherRead }]);
+    assert.equal(heard.length, 2);
+  } finally {
+    frames.close();
+  }
 });
 
 test('the wall forwards a record change only inside the panel’s grant', async () => {

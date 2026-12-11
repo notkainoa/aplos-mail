@@ -300,8 +300,9 @@ export function createHooks(layer: DataLayer): DataRuntime {
 
   /**
    * `Record/changed` frames, as the ids they name. The engine sends one just before the `state` frame of the same
-   * commits, so a `state` frame naming `Record` with none before it, or a `reset`, is heard as `all`. A listener's
-   * throw stays with it, as in subscribeOperation.
+   * commits, so a `state` frame naming `Record` with none before it, or a `reset`, is heard as `all`. `Record/get`
+   * also reads the thread's headers, so an unnamed `Thread` change is heard as `all` too: it may be a header-only
+   * record change the engine did not name. A listener's throw stays with it, as in subscribeOperation.
    */
   function subscribeRecords(listener: (changed: RecordsChanged) => void): () => void {
     let named = false;
@@ -319,7 +320,8 @@ export function createHooks(layer: DataLayer): DataRuntime {
         return;
       }
       if (frame.frame !== 'state' && frame.frame !== 'reset') return;
-      const unnamed = frame.frame === 'reset' || (!named && 'Record' in frame.types);
+      const unnamed =
+        frame.frame === 'reset' || (!named && ('Record' in frame.types || 'Thread' in frame.types));
       named = false;
       if (unnamed) tell(ALL_RECORDS);
     });

@@ -110,7 +110,7 @@ test('the surface throws until a data layer is connected, then serves hooks and 
   assert.throws(() => getNow(), DataLayerNotConnectedError, 'closing uninstalls the runtime');
 });
 
-test('subscribeRecords hears the ids Record/changed names, all for an unnamed change, and stops when unsubscribed', async () => {
+test('subscribeRecords hears named ids, all for an unnamed Record or Thread change, and stops when unsubscribed', async () => {
   const engine = createFixtureEngine({ scenario: 'demo', clock: defaultNow });
   const inner = engine.connect();
   const pushes = new Set<(frame: Frame) => void>();
@@ -147,7 +147,7 @@ test('subscribeRecords hears the ids Record/changed names, all for an unnamed ch
       throw new Error('a listener’s throw stays with it');
     });
     named(['acct-1.example:t1', 'acct-1.example:t2'], []);
-    push({ Record: 2 });
+    push({ Record: 2, Thread: 2 });
     named([], ['acct-2.example']);
     push({ Record: 1 });
     push({ Record: 1 });
@@ -158,11 +158,12 @@ test('subscribeRecords hears the ids Record/changed names, all for an unnamed ch
       { conversationIds: [], accountIds: ['acct-2.example'] },
       all,
       all,
+      all,
     ]);
     stop();
     named(['acct-1.example:t3'], []);
     push({ Record: 1 });
-    assert.equal(heard.length, 4);
+    assert.equal(heard.length, 5);
   } finally {
     connection.close();
   }
