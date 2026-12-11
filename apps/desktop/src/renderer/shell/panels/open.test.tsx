@@ -51,6 +51,7 @@ function fakeWall(sent: string[]): PanelWall {
   return {
     receive: async () => undefined,
     command: id => sent.push(id),
+    show: async () => undefined,
     theme: () => undefined,
     close: () => undefined,
   };

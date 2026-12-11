@@ -3,7 +3,7 @@
  * of a MessageChannel, in front of the host's fake core with the reader's keys. The engine's panel calls aren't on
  * next yet, so the core behind the wall is still a fake; everything that crosses is checked by the real wall.
  */
-import { PanelToCore, type PanelKeys, type PanelRecord } from '@aplos/contract/panels/protocol';
+import { PanelToCore, type PanelRecord } from '@aplos/contract/panels/protocol';
 import { createFakeCore, type FakeCore } from '../../../shell/panels/fake-core';
 import { grantFor } from '../../../shell/panels/grant';
 import {
@@ -13,46 +13,9 @@ import {
   type PanelWall,
 } from '../../../shell/panels/wall';
 import { READER_PANEL_MANIFEST } from './manifest';
+import { READER_DEFAULT_KEYS } from './readerKeys';
 
-const LIST_KEYS: readonly (readonly [string, string])[] = [
-  ['j', 'list.down'],
-  ['ArrowDown', 'list.down'],
-  ['k', 'list.up'],
-  ['ArrowUp', 'list.up'],
-  ['Space', 'mail.suggested'],
-  ['e', 'mail.done'],
-  ['l', 'mail.later'],
-  ['d', 'mail.setDate'],
-  ['b', 'mail.bookmark'],
-  ['u', 'mail.toggleRead'],
-  ['#', 'mail.trash'],
-  ['r', 'mail.reply'],
-  ['shift+r', 'mail.replyAll'],
-  ['f', 'mail.forward'],
-  ['.', 'list.more'],
-  ['i', 'mail.why'],
-  ['alt+ArrowUp', 'mail.laneUp'],
-  ['alt+ArrowDown', 'mail.laneDown'],
-];
-
-const READER_KEYS: readonly (readonly [string, string])[] = [
-  ['ArrowRight', 'mail.done'],
-  ['ArrowLeft', 'mail.later'],
-  ['j', 'reader.nextThread'],
-  ['k', 'reader.previousThread'],
-  ['ArrowDown', 'reader.nextMessage'],
-  ['ArrowUp', 'reader.previousMessage'],
-  ['o', 'reader.expand'],
-  ['meta+f', 'reader.find'],
-];
-
-/** The reader's bindings from DESIGN.md §8, as the core would resolve them from the keys file. */
-export const READER_DEFAULT_KEYS: PanelKeys = {
-  bindings: [
-    ...READER_KEYS.map(([chord, command]) => ({ context: 'reader', chord, command })),
-    ...LIST_KEYS.map(([chord, command]) => ({ context: 'list', chord, command })),
-  ],
-};
+export { READER_DEFAULT_KEYS };
 
 /** The host's fake core, answering with the reader's keys. */
 export function createReaderCore(records: readonly PanelRecord[]): FakeCore {
