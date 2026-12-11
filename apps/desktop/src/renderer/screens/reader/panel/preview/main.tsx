@@ -22,13 +22,13 @@ import { onPanelPort } from '../panelPort';
 import { createReaderCore, wallOnPort } from '../readerCore';
 import { ReaderPanel } from '../ReaderPanel';
 import { chordTextOf } from '../readerKeys';
-import { connectReaderPanel, conversationOf, type ReaderPanelClient } from '../readerPanelClient';
+import { connectReaderPanel, type ReaderPanelClient } from '../readerPanelClient';
 import { EMPTY_READER, type ReaderState } from '../readerPanelModel';
 
 const params = new URLSearchParams(window.location.search);
 const pageTheme = params.get('theme') === 'dark' ? 'dark' : 'light';
 document.documentElement.dataset.theme = pageTheme;
-const conversationId = conversationOf(window.location.search) ?? 'conv-brief';
+const conversationId = params.get('conversation') ?? 'conv-brief';
 
 const BODY = `<p>Hi there,</p><p>Here are the details we have so far. Reply to this email if anything looks wrong.</p>
 <p>Thanks,<br>The team at example.example</p>`;
@@ -64,10 +64,10 @@ function boot() {
     core.apply = async () => ({ ok: false, reason: 'Couldn’t save that. You’re offline.' });
   }
   const channel = new MessageChannel();
-  wallOnPort(channel.port1, core);
+  const host = wallOnPort(channel.port1, core);
+  void host.wall.show(conversationId);
   onPanelPort(window, port => {
     const client = connectReaderPanel(port, {
-      conversationId,
       onState: state => update({ state }),
       onTheme: theme => {
         kit.applyTheme(themeTokensFrom(theme));

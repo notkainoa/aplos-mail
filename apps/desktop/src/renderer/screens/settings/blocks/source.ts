@@ -53,9 +53,18 @@ export interface BlockVersion {
   readonly summary?: string;
 }
 
+/** The theme block the core and panels draw with: Settings' pick when it loads. */
+export interface ActiveTheme {
+  readonly name: string;
+  readonly light: Readonly<Record<string, string>>;
+  readonly night: Readonly<Record<string, string>>;
+}
+
 export interface BlocksSnapshot {
   readonly blocks: readonly BlockEntry[];
   readonly broken: readonly BrokenBlock[];
+  /** Absent: Paper. */
+  readonly theme?: ActiveTheme;
 }
 
 /** An edited default beside our updated original, each as the file's text (item 28 "compare"). */

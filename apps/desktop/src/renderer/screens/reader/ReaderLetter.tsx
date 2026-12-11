@@ -68,6 +68,8 @@ export interface ReaderLetterProps {
   readonly cards?: 'a' | 'off';
   /** The reader's own letters answer the pane header's ⋯ and the . key; one by one (which has its own menu) does not. */
   readonly topBarMore?: boolean;
+  /** The reader panel above draws Reply, Later and Done, so the letter leaves its own bar out (one filled button). */
+  readonly panel?: boolean;
   /** The letter's body is laid out and measured (or it is gone or failed, which is an answer too). */
   readonly onReady: (threadId: string) => void;
 }
@@ -284,7 +286,7 @@ function Thread(props: BodyProps & { readonly row: NonNullable<LetterData['row']
           }
         />
       </section>
-      {props.paper ? (
+      {props.paper && !props.panel ? (
         <ReaderActions
           suggestion={barSuggestion(suggestionFor(row))}
           commands={TRIAGE_COMMANDS}

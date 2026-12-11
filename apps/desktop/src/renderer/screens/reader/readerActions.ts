@@ -67,9 +67,10 @@ export function whileOpen(
 /** The commands the reader answers, as plain functions. */
 export interface ReaderActions {
   step(direction: CursorDirection): void;
-  done(): void;
-  later(): void;
-  trash(): void;
+  /** Done, Later and Trash return the write's receipt (it rejects when refused); undefined when nothing was on paper. */
+  done(): Settled;
+  later(): Settled;
+  trash(): Settled;
   /** A thread read from Trash or Spam goes back (to its lane, else the Inbox), leaving the reader like Done. */
   restore(): void;
   bookmark(): void;
@@ -78,7 +79,7 @@ export interface ReaderActions {
   /** F: forwards the thread on paper. */
   forward(): void;
   /** The Importance menu: moves the thread to a lane (the same absolute move as Home's ⌥↑ / ⌥↓); the reader stays on it. */
-  lane(to: MovableLane): void;
+  lane(to: MovableLane): Settled;
   /** Z: undoes the newest change; a Done, Later or Trash of this reading brings its thread back, however it is undone. */
   undo(): void;
   /** Space: the filled button's action. */
@@ -101,6 +102,9 @@ interface Restore {
   readonly undone: () => void;
   readonly rejected: () => void;
 }
+
+/** A write's receipt: it resolves when the engine commits and rejects when the write is refused. */
+export type Settled = Promise<unknown> | undefined;
 
 type Toasted = Omit<PushedToast, 'id' | 'undoable' | 'actions' | 'onAction'>;
 
@@ -157,7 +161,12 @@ export function createReaderActions(deps: ReaderDeps): ReaderActions {
     };
   }
 
-  function actOn(row: ThreadRow, action: ThreadAction, toast: Toasted, restore?: Restore): string {
+  function actOn(
+    row: ThreadRow,
+    action: ThreadAction,
+    toast: Toasted,
+    restore?: Restore,
+  ): Promise<unknown> {
     const { opId, receipt } = deps.act({ ids: [row.id], action });
     if (restore) restorers.set(opId, restore.undone);
     deps.push({
@@ -168,16 +177,16 @@ export function createReaderActions(deps: ReaderDeps): ReaderActions {
       ...toast,
     });
     failOnReject(opId, action, receipt, restore?.rejected);
-    return opId;
+    return receipt;
   }
 
   /** The thread leaves the list: pick who is next from the list as it was, then write, then show them. */
-  function leaveList(row: ThreadRow, action: ThreadAction, toast: Toasted): void {
+  function leaveList(row: ThreadRow, action: ThreadAction, toast: Toasted): Promise<unknown> {
     const next = afterRemoval(deps.ids(), row.id);
     left.add(row.id);
     deps.markGone(row.id, true);
     // Undo puts the row back in its list, and the reader goes back to it.
-    actOn(row, action, toast, {
+    const receipt = actOn(row, action, toast, {
       undone: () => {
         forget(row.id);
         deps.reopen(row.id);
@@ -186,30 +195,31 @@ export function createReaderActions(deps: ReaderDeps): ReaderActions {
     });
     if (next === null) deps.leave();
     else deps.go(next);
+    return receipt;
   }
 
-  function done(): void {
+  function done(): Settled {
     const row = current();
-    if (row)
-      leaveList(
-        row,
-        { type: 'done' },
-        { kind: 'done', message: namedToast(deps.undoLabel('mail.done', 'Done'), row) },
-      );
+    if (!row) return undefined;
+    return leaveList(
+      row,
+      { type: 'done' },
+      { kind: 'done', message: namedToast(deps.undoLabel('mail.done', 'Done'), row) },
+    );
   }
 
-  function later(): void {
+  function later(): Settled {
     const row = current();
-    if (!row) return;
+    if (!row) return undefined;
     const message = namedToast(undated(deps.undoLabel('mail.later', 'Moved to Later')), row);
-    leaveList(row, { type: 'later' }, { kind: 'later', message });
+    return leaveList(row, { type: 'later' }, { kind: 'later', message });
   }
 
-  function trash(): void {
+  function trash(): Settled {
     const row = current();
-    if (!row) return;
+    if (!row) return undefined;
     const message = namedToast(deps.undoLabel('mail.trash', 'Moved to Trash'), row);
-    leaveList(row, { type: 'trash' }, { kind: 'trash', message });
+    return leaveList(row, { type: 'trash' }, { kind: 'trash', message });
   }
 
   function restore(): void {
@@ -255,9 +265,9 @@ export function createReaderActions(deps: ReaderDeps): ReaderActions {
     failOnReject(opId, action, receipt);
   }
 
-  function lane(to: MovableLane): void {
+  function lane(to: MovableLane): Settled {
     const row = current();
-    if (!row) return;
+    if (!row) return undefined;
     const action = { type: 'lane', lane: to } as const;
     const { opId, receipt } = deps.act({ ids: [row.id], action });
     deps.push({
@@ -272,6 +282,7 @@ export function createReaderActions(deps: ReaderDeps): ReaderActions {
       },
     });
     failOnReject(opId, action, receipt);
+    return receipt;
   }
 
   function replyWith(request: ReplyRequest): void {

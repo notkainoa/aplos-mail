@@ -277,6 +277,19 @@ test("Settings.ui holds UI-core's frozen fields with their documented shapes", (
   assert.equal(Settings.parse(f.settings).ui.holdMs, 250);
 });
 
+test('Settings.appearance picks a theme block by name, null for Paper, and is optional on an older engine', () => {
+  assert.deepEqual(SettingsPatch.parse({ appearance: { theme: 'harbor' } }).appearance, {
+    theme: 'harbor',
+  });
+  assert.equal(SettingsPatch.parse({ appearance: { theme: null } }).appearance?.theme, null);
+  assert.throws(() => SettingsPatch.parse({ appearance: { theme: 5 } }));
+  assert.equal(Settings.parse(f.settings).appearance, undefined);
+  assert.equal(
+    Settings.parse({ ...f.settings, appearance: { theme: null } }).appearance?.theme,
+    null,
+  );
+});
+
 test('Window/finishOnboarding takes an optional destination, additive: no input still parses, only settings.ai is named', () => {
   assert.deepEqual(parseArgs('Window/finishOnboarding', {}), {});
   assert.deepEqual(parseArgs('Window/finishOnboarding', { to: 'settings.ai' }), {
