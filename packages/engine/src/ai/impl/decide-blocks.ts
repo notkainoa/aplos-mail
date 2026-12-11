@@ -75,9 +75,13 @@ function viewOf(set: BlockSet) {
 }
 
 /** The live set from the running loader (`services.blocks`); our bundled defaults when there is none. */
-export async function decideBlocks(services: EngineServices & { blocks?: BlocksHub }) {
+export async function currentSet(services: EngineServices & { blocks?: BlocksHub }) {
   const service = await services.blocks?.open().catch(() => undefined);
-  return viewOf(service ? service.loader.current() : await defaultsOnly());
+  return service ? service.loader.current() : defaultsOnly();
+}
+
+export async function decideBlocks(services: EngineServices & { blocks?: BlocksHub }) {
+  return viewOf(await currentSet(services));
 }
 
 /** Every topic a section, treatment or rule names, once each (Part 3 item 12). */
