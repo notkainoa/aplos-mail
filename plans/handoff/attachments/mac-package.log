@@ -1,0 +1,86 @@
+
+> @aplos/desktop@0.0.1 package
+> npm run build && npm run notices && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dir -c.mac.identity=- -c.mac.notarize=false -c.mac.entitlements=build/entitlements.adhoc.plist -c.mac.entitlementsInherit=build/entitlements.adhoc.plist
+
+
+> @aplos/desktop@0.0.1 build
+> tsc --noEmit && vite build && node scripts/build-main.mjs
+
+vite v7.3.7 building client environment for production...
+transforming...
+../../node_modules/zod/v4/core/util.js (400:0): A comment
+
+"// Wrapped in a `@__PURE__` IIFE: esbuild never tree-shakes a top-level initializer that contains a member access on `Number`, so the bare object literal survived into every bundle."
+
+in "../../node_modules/zod/v4/core/util.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+../../node_modules/zod/v4/core/regexes.js (74:0): A comment
+
+"/** Anchors a pattern source. The interpolation lives here rather than at the call site because
+ * esbuild will not drop a `@__PURE__` call whose own argument interpolates a variable, but it
+ * will drop `anchor(dateSource)`. Keeping it inline pinned `date` into every bundle. */"
+
+in "../../node_modules/zod/v4/core/regexes.js" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+✓ 2266 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/renderer/index.html                                                0.59 kB │ gzip:   0.36 kB
+dist/renderer/assets/newsreader-latin-ext-opsz-normal-BQn1nviT.woff2   86.61 kB
+dist/renderer/assets/newsreader-latin-opsz-normal-s-izfB6B.woff2      132.00 kB
+dist/renderer/assets/index-DLHk4APJ.css                                 0.46 kB │ gzip:   0.21 kB
+dist/renderer/assets/OnboardingApp-C0LSvEhP.css                         1.16 kB │ gzip:   0.44 kB
+dist/renderer/assets/onboarding-D3cbzm1z.css                            1.90 kB │ gzip:   0.66 kB
+dist/renderer/assets/shell-Dah6LYH3.css                                 5.28 kB │ gzip:   1.41 kB
+dist/renderer/assets/screens-DP77bSOa.css                              27.22 kB │ gzip:   4.84 kB
+dist/renderer/assets/styles-BVcirz7k.css                              196.97 kB │ gzip:  28.54 kB
+dist/renderer/assets/onboardingPorts-MjXcKVbg.js                        0.26 kB │ gzip:   0.18 kB
+dist/renderer/assets/mainNavigate-CMxu3jtQ.js                           0.27 kB │ gzip:   0.21 kB
+dist/renderer/assets/scheduler-CdLlVoEw.js                              0.52 kB │ gzip:   0.27 kB
+dist/renderer/assets/menuCommands-Bij378L7.js                           0.54 kB │ gzip:   0.34 kB
+dist/renderer/assets/updateNotice-Kigh-nT7.js                           0.89 kB │ gzip:   0.54 kB
+dist/renderer/assets/bridge-ByOUTPiC.js                                 1.76 kB │ gzip:   0.84 kB
+dist/renderer/assets/motion-Cu69vVEM.js                                 7.42 kB │ gzip:   1.89 kB
+dist/renderer/assets/Switch-DeE14Up0.js                                 9.17 kB │ gzip:   3.12 kB
+dist/renderer/assets/sendNotices-BLHq8_Cc.js                           11.38 kB │ gzip:   4.34 kB
+dist/renderer/assets/index-CBAhYZBO.js                                 13.39 kB │ gzip:   2.98 kB
+dist/renderer/assets/index-CxnKZkEy.js                                 22.34 kB │ gzip:   6.69 kB
+dist/renderer/assets/useComposeSession-NdoDDwOH.js                     24.20 kB │ gzip:   7.71 kB
+dist/renderer/assets/index-tkvdLUrp.js                                 27.47 kB │ gzip:   9.60 kB
+dist/renderer/assets/OnboardingApp-DGrzQl-K.js                         46.42 kB │ gzip:  16.44 kB
+dist/renderer/assets/connect-DNMuoPa7.js                               49.56 kB │ gzip:  16.68 kB
+dist/renderer/assets/index-Cpbx6XZX.js                                 51.73 kB │ gzip:  16.70 kB
+dist/renderer/assets/Accounts-Drxfqdmo.js                              95.08 kB │ gzip:  28.64 kB
+dist/renderer/assets/client-VpbM5HBE.js                                96.32 kB │ gzip:  30.43 kB
+dist/renderer/assets/Shell-DJGB9TW1.js                                122.25 kB │ gzip:  42.04 kB
+dist/renderer/assets/standin-layer-BNU_kKO7.js                        123.03 kB │ gzip:  40.88 kB
+dist/renderer/assets/index-ULjuTOEL.js                                230.23 kB │ gzip:  72.01 kB
+dist/renderer/assets/App-BsmF3otI.js                                  505.30 kB │ gzip: 172.43 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 1.96s
+
+> @aplos/desktop@0.0.1 notices
+> node scripts/notices.mjs --out dist/notices/THIRD_PARTY_NOTICES.txt --require-chromium
+
+91 production packages; Electron 44.7.2; LICENSES.chromium.html present
+copied LICENSES.chromium.html next to dist/notices/THIRD_PARTY_NOTICES.txt
+wrote dist/notices/THIRD_PARTY_NOTICES.txt
+  • electron-builder  version=26.18.0 os=25.6.0
+  • loaded configuration  file=package.json ("build" field)
+  • packageManager not detected by file, falling back to environment detection  resolvedPackageManager=npm detected=/Users/devin/repos/aplos-mail/apps/desktop
+  • detected workspace root for project using lock file  pm=npm config=undefined resolved=/Users/devin/repos/aplos-mail projectDir=/Users/devin/repos/aplos-mail/apps/desktop
+  • executing @electron/rebuild  electronVersion=44.7.2 arch=arm64 buildFromSource=false workspaceRoot=/Users/devin/repos/aplos-mail projectDir=./ appDir=./
+  • installing native dependencies  arch=arm64
+  • completed installing native dependencies
+  • packaging       platform=darwin arch=arm64 electron=44.7.2 appOutDir=release/mac-arm64
+  • downloaded      label=electron progress=100%
+  • downloaded electron zip extracted successfully  output=/Users/devin/repos/aplos-mail/apps/desktop/release/mac-arm64
+  • searching for node modules  pm=npm searchDir=/Users/devin/repos/aplos-mail/apps/desktop
+  • duplicate dependency references  dependencies=["domhandler@6.0.1","domhandler@6.0.1","domhandler@6.0.1","libmime@5.4.8","@zone-eu/mailsplit@5.4.21","selderee@0.12.0","domhandler@5.0.3","domhandler@5.0.3","dom-serializer@2.0.0","domhandler@5.0.3","libmime@5.4.8"]
+  • executing @electron/fuses  electronPath=release/mac-arm64/Aplos Mail.app
+  • ad-hoc signing with hardenedRuntime enabled requires the com.apple.security.cs.disable-library-validation entitlement to prevent app launch failures due to library validation. See https://electron.build/code-signing for details.
+  • signing         file=release/mac-arm64/Aplos Mail.app platform=darwin type=distribution identityName=- identityHash=none provisioningProfile=none
+  • skipped macOS notarization  reason=`notarize` options were set explicitly `false`
+rc=0

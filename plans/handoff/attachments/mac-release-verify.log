@@ -1,0 +1,36 @@
+
+> aplos-mail-monorepo@0.0.1 verify:release:real
+> npm run verify:release:real -w @aplos/desktop
+
+
+> @aplos/desktop@0.0.1 verify:release:real
+> node scripts/verify-release-real.mjs
+
+PASS packaged UI, preload and the new engine start on a fresh folder
+PASS demo mail loads into the new engine and nothing else is added
+PASS demo mail is readable: counts, the inbox view and thread rows
+PASS triage and Undo change the view and come back
+PASS a demo thread opens complete, lists its messages and a message reads back
+PASS draft save, send later, Undo, then a demo send reaches sent and is filed in Sent
+PASS settings save and invalid requests fail without damaging stored mail
+PASS engine crash restarts and keeps persisted changes
+PASS desktop restart preserves mail, settings, the draft and the queued send
+{
+  "date": "2026-12-01T03:22:43.687Z",
+  "engine": "real",
+  "checks": [
+    "packaged UI, preload and the new engine start on a fresh folder",
+    "demo mail loads into the new engine and nothing else is added",
+    "demo mail is readable: counts, the inbox view and thread rows",
+    "triage and Undo change the view and come back",
+    "a demo thread opens complete, lists its messages and a message reads back",
+    "draft save, send later, Undo, then a demo send reaches sent and is filed in Sent",
+    "settings save and invalid requests fail without damaging stored mail",
+    "engine crash restarts and keeps persisted changes",
+    "desktop restart preserves mail, settings, the draft and the queued send"
+  ],
+  "liveMailboxVerified": false,
+  "dataDir": "/var/folders/jj/fwmm45ns4dz80954vdr61l2w0000gn/T/aplos-release-real-KrvtFQ",
+  "port": 51325
+}
+rc=0

@@ -1,0 +1,41 @@
+
+> aplos-mail-monorepo@0.0.1 perf:wall-spike
+> node tests/perf/wall-spike/run.mjs --packaged
+
+  • electron-builder  version=26.18.0 os=25.6.0
+  • detected workspace root for project using lock file  pm=npm config=undefined resolved=/Users/devin/repos/aplos-mail projectDir=/Users/devin/repos/aplos-mail
+  • skipped dependencies rebuild  reason=npmRebuild is set to false
+  • packaging       platform=darwin arch=arm64 electron=44.7.2 appOutDir=/var/folders/jj/fwmm45ns4dz80954vdr61l2w0000gn/T/aplos-wall-spike-build-cLJk2V/mac-arm64
+  • using custom unpacked Electron distribution  electronDist=node_modules/electron/dist
+  • copying unpacked Electron  source=/Users/devin/repos/aplos-mail/node_modules/electron/dist/Electron.app destination=/var/folders/jj/fwmm45ns4dz80954vdr61l2w0000gn/T/aplos-wall-spike-build-cLJk2V/mac-arm64/Electron.app
+  • searching for node modules  pm=npm searchDir=/Users/devin/repos/aplos-mail/tests/perf/wall-spike
+  • no node modules found in collection, trying next search directory  pm=npm searchDir=/Users/devin/repos/aplos-mail/tests/perf/wall-spike
+  • searching for node modules  pm=npm searchDir=/Users/devin/repos/aplos-mail
+  • no node modules found in collection, trying next search directory  pm=npm searchDir=/Users/devin/repos/aplos-mail
+  • searching for node modules  pm=traversal searchDir=/Users/devin/repos/aplos-mail/tests/perf/wall-spike
+  • using manual traversal of node_modules to build dependency tree
+  • no node modules found in collection, trying next search directory  pm=traversal searchDir=/Users/devin/repos/aplos-mail/tests/perf/wall-spike
+  • searching for node modules  pm=traversal searchDir=/Users/devin/repos/aplos-mail
+  • using manual traversal of node_modules to build dependency tree
+  • no node modules found in collection, trying next search directory  pm=traversal searchDir=/Users/devin/repos/aplos-mail
+  • no node modules returned while searching directories  searchDirectories=["tests/perf/wall-spike",""]
+  • default Electron icon is used  reason=application icon is not set
+  • ad-hoc signing with hardenedRuntime enabled requires the com.apple.security.cs.disable-library-validation entitlement to prevent app launch failures due to library validation. See https://electron.build/code-signing for details.
+  • signing         file=/var/folders/jj/fwmm45ns4dz80954vdr61l2w0000gn/T/aplos-wall-spike-build-cLJk2V/mac-arm64/Aplos Wall Spike.app platform=darwin type=distribution identityName=- identityHash=none provisioningProfile=none
+  • skipped macOS notarization  reason=`notarize` options were set explicitly `false`
+|  | inside | frame | view |
+| --- | --- | --- | --- |
+| Keys measured (J/K / E) | 600 / 30 | 600 / 30 | 600 / 30 |
+| Key to state p95 (J/K / E), ms | 0.3 / 0.3 | 0.3 / 5.4 | 0.3 / 0.4 |
+| Key to next paint p95 (J/K / E), ms | 19.4 / 20.8 | 19.7 / 18.4 | 19.7 / 17.6 |
+| Key to next paint max (J/K / E), ms | 24.7 / 23.4 | 25.4 / 26.9 | 23.9 / 17.7 |
+| Key to core confirm p95 (E), ms | 20.8 | 18.4 | 17.6 |
+| Every round: no dropped key, focus lands right | pass | pass | pass |
+| 10 E in 2 s: longest frame, ms | 25 | 26.5 | 24.2 |
+| Refused change back with Retry | pass | pass | pass |
+| Esc and Cmd+K caught by the core first | pass (System Events (macOS keys)) | pass (System Events (macOS keys)) | pass (System Events (macOS keys)) |
+| Panel process | the core's renderer | its own renderer | its own renderer |
+| Budgets met | FAIL | FAIL | FAIL |
+
+Report: /var/folders/jj/fwmm45ns4dz80954vdr61l2w0000gn/T/aplos-wall-spike/report.json
+rc=0
