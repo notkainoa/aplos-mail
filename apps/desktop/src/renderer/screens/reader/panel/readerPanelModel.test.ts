@@ -19,9 +19,9 @@ import {
 
 const v = 1;
 
-test('the manifest passes the contract and asks for the record only', () => {
+test('the manifest passes the contract and asks for the full text, nothing irreversible', () => {
   const manifest = PanelManifest.parse(READER_PANEL_MANIFEST);
-  assert.equal(manifest.depth, 'record');
+  assert.equal(manifest.depth, 'fullText');
   assert.deepEqual(manifest.irreversible, []);
 });
 

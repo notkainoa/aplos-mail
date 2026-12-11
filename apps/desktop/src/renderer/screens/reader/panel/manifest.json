@@ -1,0 +1,39 @@
+{
+  "name": "reader",
+  "title": "Reader",
+  "mail": "all",
+  "depth": "fullText",
+  "commands": [
+    {
+      "id": "seeFull",
+      "label": "See full email",
+      "contexts": ["reader"]
+    },
+    {
+      "id": "showAsLine",
+      "label": "Show as a line",
+      "contexts": ["reader"]
+    },
+    {
+      "id": "showAsBrief",
+      "label": "Show as a brief",
+      "contexts": ["reader"]
+    },
+    {
+      "id": "showInFull",
+      "label": "Show in full",
+      "contexts": ["reader"]
+    },
+    {
+      "id": "dontShow",
+      "label": "Don’t show it",
+      "contexts": ["reader"]
+    },
+    {
+      "id": "retry",
+      "label": "Try again",
+      "contexts": ["reader"]
+    }
+  ],
+  "irreversible": []
+}
