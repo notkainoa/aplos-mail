@@ -44,6 +44,7 @@ import {
   REPLY_ALL,
   type OpenHow,
 } from '../../../src/renderer/screens/home/homeActions';
+import { canFocusHomeFrame } from '../../../src/renderer/screens/home/HomePanelHost';
 import { createHomeCore } from '../../../src/renderer/screens/home/live/homeCore';
 import { createHomeFeed } from '../../../src/renderer/screens/home/live/homeFeed';
 import { createHomePanelCommands } from '../../../src/renderer/screens/home/live/homePanelCommands';
@@ -421,6 +422,28 @@ test('shell-host integration: R, Shift+R, F, S and Space execute on the focused 
   }
 });
 
+test('canFocusHomeFrame yields to text fields, overlays and the Ask dock', () => {
+  const fakeEl = (opts: {
+    tagName?: string;
+    role?: string;
+    inDock?: boolean;
+    parent?: Element | null;
+  }) =>
+    ({
+      tagName: opts.tagName ?? 'DIV',
+      parentElement: opts.parent ?? null,
+      getAttribute: (name: string) => (name === 'role' ? (opts.role ?? null) : null),
+      closest: (selector: string) => (selector === '[data-kind="dock"]' && opts.inDock ? {} : null),
+    }) as unknown as Element;
+
+  assert.equal(canFocusHomeFrame(null, null), true);
+  assert.equal(canFocusHomeFrame(null, fakeEl({ tagName: 'BUTTON' })), true);
+  assert.equal(canFocusHomeFrame(null, fakeEl({ tagName: 'TEXTAREA' })), false);
+  assert.equal(canFocusHomeFrame(null, fakeEl({ tagName: 'BUTTON', inDock: true })), false);
+  const dialog = fakeEl({ role: 'dialog' });
+  assert.equal(canFocusHomeFrame(null, fakeEl({ tagName: 'BUTTON', parent: dialog })), false);
+});
+
 test('bulk Trash confirmation: multi-select # asks first, Cancel writes nothing, Confirm trashes fixed target IDs', async () => {
   const host = createShellHostHarness();
   try {
@@ -478,4 +501,26 @@ test('bulk Trash confirmation: multi-select # asks first, Cancel writes nothing,
   } finally {
     host.cleanup();
   }
+});
+
+test('canFocusHomeFrame yields to text fields, overlays and the Ask dock', () => {
+  const fakeEl = (opts: {
+    tagName?: string;
+    role?: string;
+    inDock?: boolean;
+    parent?: Element | null;
+  }) =>
+    ({
+      tagName: opts.tagName ?? 'DIV',
+      parentElement: opts.parent ?? null,
+      getAttribute: (name: string) => (name === 'role' ? (opts.role ?? null) : null),
+      closest: (selector: string) => (selector === '[data-kind="dock"]' && opts.inDock ? {} : null),
+    }) as unknown as Element;
+
+  assert.equal(canFocusHomeFrame(null, null), true);
+  assert.equal(canFocusHomeFrame(null, fakeEl({ tagName: 'BUTTON' })), true);
+  assert.equal(canFocusHomeFrame(null, fakeEl({ tagName: 'TEXTAREA' })), false);
+  assert.equal(canFocusHomeFrame(null, fakeEl({ tagName: 'BUTTON', inDock: true })), false);
+  const dialog = fakeEl({ role: 'dialog' });
+  assert.equal(canFocusHomeFrame(null, fakeEl({ tagName: 'BUTTON', parent: dialog })), false);
 });

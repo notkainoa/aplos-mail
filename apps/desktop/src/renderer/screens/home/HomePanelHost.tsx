@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PanelGrant, PanelKeys } from '@aplos/contract/panels/protocol';
-import { chordId } from '../../commands/keys';
+import { chordId, focusKindOf } from '../../commands/keys';
 import type { Registry } from '../../commands/registry';
 import { api, subscribeRecords, useSettings, type ThreadId } from '../../data';
 import {
@@ -18,6 +18,7 @@ import {
   useShellKeyLayer,
   useShellRegistry,
 } from '../../shell';
+import { openOverlays } from '../../shell/keys-dispatch';
 import { grantFor } from '../../shell/panels/grant';
 import type { InstalledPanel } from '../../shell/panels/installs';
 import { PanelFrame } from '../../shell/panels/PanelFrame';
@@ -98,6 +99,23 @@ function useHomeCore(
   );
 }
 
+/** Whether Home may take keyboard focus when its panel greets: never steal it from a text field, overlay or dock. */
+export function canFocusHomeFrame(
+  root: HTMLElement | null,
+  active: Element | null = typeof document === 'undefined' ? null : document.activeElement,
+): boolean {
+  if (!active) return true;
+  if (
+    typeof document !== 'undefined' &&
+    (active === document.body || active === document.documentElement)
+  )
+    return true;
+  if (root?.contains(active)) return true;
+  if (focusKindOf(active) === 'text') return false;
+  if (openOverlays(active).length > 0) return false;
+  return !active.closest?.('[data-kind="dock"]');
+}
+
 export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps) {
   const { registry } = useShellRegistry();
   const density = densityOf(useSettings()?.ui.density);
@@ -106,6 +124,7 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
   const root = useRef<HTMLDivElement>(null);
   const forwarded = useRef<PanelKeyContext | null>(null);
   const wall = useRef<PanelWall | null>(null);
+  const [ready, setReady] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const confirmationRef = useRef<Confirmation | null>(confirmation);
   confirmationRef.current = confirmation;
@@ -163,16 +182,33 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const shown = useMemo(() => panel, [key]);
   const grant = useMemo(() => homeGrantOf(shown), [shown]);
-  // Keys go to Home as soon as it shows, as they went to the list it replaces.
-  useEffect(() => focusFrame(), [key, focusFrame]);
   const onWall = useCallback((next: PanelWall | null) => {
     wall.current = next;
+    if (!next) setReady(false);
   }, []);
+  // Keys go to Home once the panel has greeted, unless focus has already moved to a text field, overlay or dock.
+  const onGreeted = useCallback(() => {
+    setReady(true);
+    if (canFocusHomeFrame(root.current)) focusFrame();
+  }, [focusFrame]);
 
   if (!grant) return null;
   return (
-    <div className="aplos-home-panel" data-screen="home" data-keyctx="home" ref={root}>
-      <PanelFrame key={key} manifest={shown.manifest} grant={grant} core={core} onWall={onWall} />
+    <div
+      className="aplos-home-panel"
+      data-screen="home"
+      data-keyctx="home"
+      data-ready={ready ? 'true' : 'false'}
+      ref={root}
+    >
+      <PanelFrame
+        key={key}
+        manifest={shown.manifest}
+        grant={grant}
+        core={core}
+        onWall={onWall}
+        onGreeted={onGreeted}
+      />
       {confirmation ? (
         <ListConfirm
           confirmation={confirmation}

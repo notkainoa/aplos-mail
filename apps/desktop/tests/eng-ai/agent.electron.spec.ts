@@ -70,7 +70,14 @@ async function fakeModel(script: (body: ChatBody) => Turn) {
 /** How many tool results the run has fed back so far: the script's step counter. */
 const step = (body: ChatBody) => body.messages.filter(m => m.role === 'tool').length;
 
-type Engine = { aplosEngine: { call(m: string, a: unknown): Promise<unknown> } };
+type Engine = {
+  aplosEngine: {
+    call(m: string, a: unknown): Promise<unknown>;
+    subscribe(
+      listener: (frame: { frame?: string; types?: Record<string, unknown> }) => void,
+    ): () => void;
+  };
+};
 
 /** One engine call from the window, the way the renderer makes it; a refusal fails with its own message. */
 async function call<T = unknown>(page: Page, method: string, args: unknown = {}): Promise<T> {
@@ -100,15 +107,33 @@ async function setUp(page: Page, model?: string) {
   await call(page, 'Demo/load');
   if (!model) return;
   const settings = await call<{ ai: { features: Record<string, unknown> } }>(page, 'Settings/get');
-  await call(page, 'Settings/set', {
-    opId: opId('settings'),
-    patch: {
-      ai: {
-        features: { ...settings.ai.features, ask: { provider: 'custom', model: 'scripted' } },
-        providers: { custom: { address: model } },
-      },
+  // Wait for the coalesced Settings state frame and follow-up Settings/get so SidebarDockHost mounts with the scripted
+  // model instead of resetting mid-turn when the delayed Settings frame lands.
+  await page.evaluate(
+    async ([patch, id]) => {
+      const engine = (window as unknown as Engine).aplosEngine;
+      const synced = new Promise<void>(resolve => {
+        const stop = engine.subscribe(frame => {
+          if (frame?.frame === 'state' && frame.types && 'Settings' in frame.types) {
+            stop();
+            resolve();
+          }
+        });
+      });
+      await engine.call('Settings/set', { opId: id, patch });
+      await synced;
+      await engine.call('Settings/get', {});
     },
-  });
+    [
+      {
+        ai: {
+          features: { ...settings.ai.features, ask: { provider: 'custom', model: 'scripted' } },
+          providers: { custom: { address: model } },
+        },
+      },
+      opId('settings'),
+    ] as const,
+  );
 }
 
 async function openSidebar(page: Page) {

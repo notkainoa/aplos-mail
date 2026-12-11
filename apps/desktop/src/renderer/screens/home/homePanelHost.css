@@ -10,3 +10,8 @@
   flex-direction: column;
   min-height: 0;
 }
+
+/* Before the panel has greeted, clicks stay in the shell so keys are not lost to a booting frame. */
+.aplos-home-panel[data-ready='false'] iframe {
+  pointer-events: none;
+}

@@ -383,11 +383,25 @@ function HomeBody({ accountId, onOpen, onOneByOne }: HomeScreenProps) {
   );
 }
 
+/** Zero-account empty state shown before Home's panel mounts (DESIGN 7.14). */
+function ZeroAccountsHome({ accountId }: { readonly accountId?: AccountId }) {
+  const status = useStatus(accountId);
+  const reason = status ? statusCopy(toSyncStatus(status))?.text : undefined;
+  return (
+    <HomeEmpty accountCount={0} settling={false} reason={reason} handledToday={0} canUndo={false} />
+  );
+}
+
 /** Home's panel when main serves it (the desktop app); the list Home where there is none (the browser preview). */
 export function HomeScreen(props: HomeScreenProps) {
   const panel = loadablePanel(usePanels(), HOME_PANEL_MANIFEST.name);
-  if (panel)
+  const accounts = useAccounts();
+  const known = accountsAreKnown(useAccountsLoaded(), useConnection().state);
+  if (panel) {
+    if (accounts.length === 0 && !known) return null;
+    if (accounts.length === 0) return <ZeroAccountsHome accountId={props.accountId} />;
     return <HomePanelHost panel={panel} onOpen={props.onOpen} onOneByOne={props.onOneByOne} />;
+  }
   return (
     <Reopenable>
       <HomeBody {...props} />
