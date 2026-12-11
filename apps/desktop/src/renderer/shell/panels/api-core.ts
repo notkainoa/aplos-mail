@@ -13,7 +13,7 @@ import type {
   RecordChange,
 } from '@aplos/contract/panels/protocol';
 import type { z } from 'zod/mini';
-import type { PanelAnswer, PanelCore } from './wall';
+import type { PanelAnswer, PanelCore, PanelKeyContext } from './wall';
 
 type MessageText = z.infer<typeof PanelMessageText>;
 type Density = ReturnType<PanelCore['density']>;
@@ -41,7 +41,7 @@ export interface ApiCoreDeps {
   /** Why a refused change failed, in the core's words ("Couldn’t mark it done."). */
   refusal(action: Triage): string;
   open(conversationId: string): void;
-  key(chord: string): void;
+  key(chord: string, context?: PanelKeyContext): void;
   keys(): PanelKeys;
   theme(): PanelTheme;
   density(): Density;
@@ -75,7 +75,7 @@ export function createApiCore(deps: ApiCoreDeps): ApiCore {
       return settle(deps.act(action), deps.refusal(action));
     },
     open: id => deps.open(id),
-    key: chord => deps.key(chord),
+    key: (chord, context) => deps.key(chord, context),
     keys: () => deps.keys(),
     theme: () => deps.theme(),
     density: () => deps.density(),

@@ -5,7 +5,7 @@ import { loadedBlocks } from '../../blocks/live/compiled';
 import { compileBlocks } from '../../blocks/resolve';
 import type { MethodContext } from '../../methods/types';
 import { StoreError, type StorePort, type StoreReader } from '../../store/port';
-import { splitId } from '../../views/compile';
+import { splitId, visible } from '../../views/compile';
 import { newestHistory, type DecidedBy, type RecordWrite, type Treatment } from '../record';
 import { correct, type BlockOffer } from './correct';
 
@@ -58,6 +58,19 @@ const SELECT = `SELECT r.thread_id, t.account_id, t.remote_id, r.decided_from, r
   t.subject, t.last_date, t.unread_count, t.msg_count, m.from_name, m.from_addr
 FROM thread_record r JOIN threads t ON t.id = r.thread_id
 LEFT JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from`;
+
+/** Authoritative Home membership (views/sections.ts): active account, not hidden, visible, and new or due from Later. */
+const HOME_JOIN = `JOIN thread_workflow w ON w.thread_id = r.thread_id
+JOIN accounts a ON a.id = t.account_id`;
+
+const HOME_MEMBER = `a.status <> 'removing'
+  AND coalesce(w.hidden_from_home, 0) = 0
+  AND ((w.status = 'new' AND (t.last_inbound_date IS NOT NULL OR r.section = 'waitingOn'))
+    OR (w.status = 'later' AND w.later_until <= ?))
+  AND ${visible('r.thread_id')}`;
+
+const SELECT_HOME = `${SELECT}
+${HOME_JOIN}`;
 
 const parsed = <T>(json: string | null): T | undefined =>
   json ? (JSON.parse(json) as T) : undefined;
@@ -135,20 +148,22 @@ export function recordGet(args: Input<'Record/get'>, ctx: MethodContext): Output
   return { record: panelRecord(row) };
 }
 
-/** Home's sections: the `home` order, then any other section a record sits in, by name (as `compileBlocks` orders them). */
-export function homeOrder(q: StoreReader, listed: readonly string[]): string[] {
+/** Home's sections: the `home` order, then any other section a Home record sits in, by name (as `compileBlocks` orders them). */
+export function homeOrder(q: StoreReader, listed: readonly string[], now = Date.now()): string[] {
   const order = [...new Set(listed)];
   const known = new Set(order);
-  for (const section of usedSections(q)) if (!known.has(section)) order.push(section);
+  for (const section of usedSections(q, now)) if (!known.has(section)) order.push(section);
   return order;
 }
 
-/** Every section a record sits in, by name: one index step per section (`thread_record_home`), not a scan of records. */
-function usedSections(q: StoreReader): string[] {
+/** Every section a Home record sits in, by name: one index step per section (`thread_record_home`), not a scan of records. */
+function usedSections(q: StoreReader, now: number): string[] {
   const next = (after: string) =>
     q.get<{ section: string }>(
-      'SELECT section FROM thread_record WHERE section > ? ORDER BY section LIMIT 1',
+      `SELECT r.section FROM thread_record r JOIN threads t ON t.id = r.thread_id ${HOME_JOIN}
+      WHERE r.section > ? AND ${HOME_MEMBER} ORDER BY r.section LIMIT 1`,
       after,
+      now,
     )?.section;
   const sections: string[] = [];
   for (let s = next(''); s !== undefined; s = next(s)) sections.push(s);
@@ -176,12 +191,26 @@ function cursorOf(text: string | undefined): Cursor | undefined {
  * One section's records newest first, after the cursor when it points into this section, read in `thread_record_home`
  * order (`r.last_date` is the thread's `last_date`, kept equal by the record's `threads` hook).
  */
-function sectionPage(q: StoreReader, section: string, after: Cursor | undefined, limit: number) {
+function sectionPage(
+  q: StoreReader,
+  section: string,
+  after: Cursor | undefined,
+  limit: number,
+  now: number,
+) {
   const order = 'ORDER BY r.last_date DESC, r.thread_id DESC LIMIT ?';
-  if (!after) return q.all<Row>(`${SELECT} WHERE r.section = ? ${order}`, section, limit);
+  if (!after) {
+    return q.all<Row>(
+      `${SELECT_HOME} WHERE r.section = ? AND ${HOME_MEMBER} ${order}`,
+      section,
+      now,
+      limit,
+    );
+  }
   return q.all<Row>(
-    `${SELECT} WHERE r.section = ? AND (r.last_date < ? OR (r.last_date = ? AND r.thread_id < ?)) ${order}`,
+    `${SELECT_HOME} WHERE r.section = ? AND ${HOME_MEMBER} AND (r.last_date < ? OR (r.last_date = ? AND r.thread_id < ?)) ${order}`,
     section,
+    now,
     after.date,
     after.date,
     after.threadId,
@@ -194,12 +223,13 @@ function feedPage(
   order: readonly string[],
   after: Cursor | undefined,
   limit: number,
+  now: number,
 ) {
   const start = after ? Math.max(order.indexOf(after.section), 0) : 0;
   const rows: Row[] = [];
   for (let i = start; i < order.length && rows.length <= limit; i++) {
     const within = after && order[i] === after.section ? after : undefined;
-    rows.push(...sectionPage(q, order[i]!, within, limit + 1 - rows.length));
+    rows.push(...sectionPage(q, order[i]!, within, limit + 1 - rows.length, now));
   }
   return rows;
 }
@@ -217,9 +247,10 @@ export async function recordHome(
 ): Promise<Output<'Record/home'>> {
   const limit = args.limit ?? PAGE;
   const listed = await loadedOrder(ctx);
+  const now = ctx.services.clock?.now() ?? Date.now();
   return ctx.services.store.read(q => {
-    const order = homeOrder(q, listed);
-    const rows = feedPage(q, order, cursorOf(args.after), limit);
+    const order = homeOrder(q, listed, now);
+    const rows = feedPage(q, order, cursorOf(args.after), limit, now);
     const page = rows.slice(0, limit);
     const last = page.at(-1);
     const out: Output<'Record/home'> = { order, records: page.map(panelRecord) };

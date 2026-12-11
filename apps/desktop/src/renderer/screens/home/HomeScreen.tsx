@@ -386,7 +386,8 @@ function HomeBody({ accountId, onOpen, onOneByOne }: HomeScreenProps) {
 /** Home's panel when main serves it (the desktop app); the list Home where there is none (the browser preview). */
 export function HomeScreen(props: HomeScreenProps) {
   const panel = loadablePanel(usePanels(), HOME_PANEL_MANIFEST.name);
-  if (panel) return <HomePanelHost panel={panel} onOpen={props.onOpen} />;
+  if (panel)
+    return <HomePanelHost panel={panel} onOpen={props.onOpen} onOneByOne={props.onOneByOne} />;
   return (
     <Reopenable>
       <HomeBody {...props} />

@@ -2,24 +2,36 @@
  * Home in the running app (RETHINK Part 3 item 30): the bundled panel at `aplos-panel://home/` fills the pane in its
  * sandboxed frame, on Home's feed of the engine's records (`api.record.home`, re-read on each `Record` change). Return
  * opens the reader through the shell, Done, Later and Trash are `Thread/act` with one toast and its Undo, and the keys
- * Home doesn't bind come back to the shell's key layer from here.
+ * Home doesn't bind (including Reply, Suggested Action and bulk Trash) come back to the shell's key layer with the
+ * panel's focused conversation and selection context.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PanelGrant, PanelKeys } from '@aplos/contract/panels/protocol';
 import { chordId } from '../../commands/keys';
 import type { Registry } from '../../commands/registry';
 import { api, subscribeRecords, useSettings, type ThreadId } from '../../data';
-import { dismissToast, pushToast, useShellRegistry } from '../../shell';
+import {
+  dismissToast,
+  openCompose,
+  pushToast,
+  useRegisterCommands,
+  useShellKeyLayer,
+  useShellRegistry,
+} from '../../shell';
 import { grantFor } from '../../shell/panels/grant';
 import type { InstalledPanel } from '../../shell/panels/installs';
 import { PanelFrame } from '../../shell/panels/PanelFrame';
 import { liveTheme } from '../../shell/panels/theme';
+import type { PanelKeyContext, PanelWall } from '../../shell/panels/wall';
+import type { Confirmation } from '../lists/listActions';
+import { ListConfirm } from '../lists/ListStates';
 import { replayChord } from '../reader/ReaderPanelHost';
 import { undoOperation } from '../undoOperation';
 import type { OpenHow } from './homeActions';
 import { densityOf } from './homeRows';
 import { createHomeCore } from './live/homeCore';
-import { createHomeFeed } from './live/homeFeed';
+import { createHomeFeed, type HomeFeed } from './live/homeFeed';
+import { createHomePanelCommands } from './live/homePanelCommands';
 import { followRecords, recordCallsFrom } from './live/recordCalls';
 
 /** Home's keys win over the lists' (DESIGN §8), so they come first. */
@@ -45,17 +57,22 @@ export interface HomePanelHostProps {
   /** Home's panel as main lists it, when it may load. */
   readonly panel: InstalledPanel;
   readonly onOpen?: (id: ThreadId, how: OpenHow) => void;
+  readonly onOneByOne?: () => void;
 }
 
 interface Latest {
   readonly registry: Pick<Registry, 'bindingsFor'>;
   readonly density: ReturnType<typeof densityOf>;
   readonly onOpen?: HomePanelHostProps['onOpen'];
+  readonly onOneByOne?: HomePanelHostProps['onOneByOne'];
 }
 
-function useHomeCore(latest: { readonly current: Latest }, root: { current: HTMLElement | null }) {
-  const feed = useMemo(() => createHomeFeed(recordCallsFrom(api.record)), []);
-  useEffect(() => followRecords(feed, subscribeRecords), [feed]);
+function useHomeCore(
+  feed: HomeFeed,
+  latest: { readonly current: Latest },
+  root: { current: HTMLElement | null },
+  forwarded: { current: PanelKeyContext | null },
+) {
   return useMemo(
     () =>
       createHomeCore({
@@ -65,33 +82,104 @@ function useHomeCore(latest: { readonly current: Latest }, root: { current: HTML
         dismiss: dismissToast,
         undo: opId => undoOperation(opId),
         open: id => latest.current.onOpen?.(id, 'open'),
-        key: chord => replayChord(root.current, chord),
+        key: (chord, context) => {
+          forwarded.current = context ?? null;
+          try {
+            replayChord(root.current, chord);
+          } finally {
+            forwarded.current = null;
+          }
+        },
         keys: () => homeKeysOf(latest.current.registry),
         theme: () => liveTheme(),
         density: () => latest.current.density,
       }),
-    [feed, latest, root],
+    [feed, latest, root, forwarded],
   );
 }
 
-export function HomePanelHost({ panel, onOpen }: HomePanelHostProps) {
+export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps) {
   const { registry } = useShellRegistry();
   const density = densityOf(useSettings()?.ui.density);
-  const latest = useRef<Latest>({ registry, density, onOpen });
-  latest.current = { registry, density, onOpen };
+  const latest = useRef<Latest>({ registry, density, onOpen, onOneByOne });
+  latest.current = { registry, density, onOpen, onOneByOne };
   const root = useRef<HTMLDivElement>(null);
-  const core = useHomeCore(latest, root);
+  const forwarded = useRef<PanelKeyContext | null>(null);
+  const wall = useRef<PanelWall | null>(null);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const confirmationRef = useRef<Confirmation | null>(confirmation);
+  confirmationRef.current = confirmation;
+
+  const feed = useMemo(() => createHomeFeed(recordCallsFrom(api.record)), []);
+  useEffect(() => followRecords(feed, subscribeRecords), [feed]);
+  // Drop a stale bulk Trash confirmation if all of its fixed target IDs have already left Home.
+  useEffect(
+    () =>
+      feed.onChange(() => {
+        const pending = confirmationRef.current;
+        if (pending && pending.ids.every(id => feed.known(id) === undefined)) {
+          setConfirmation(null);
+        }
+      }),
+    [feed],
+  );
+
+  const core = useHomeCore(feed, latest, root, forwarded);
+  const commands = useMemo(
+    () =>
+      createHomePanelCommands({
+        context: () => forwarded.current,
+        known: id => feed.known(id),
+        act: (ids, action) => api.thread.act({ ids: [...ids], action }),
+        push: toast => void pushToast(toast),
+        dismiss: dismissToast,
+        undo: opId => undoOperation(opId),
+        open: (id, how) => latest.current.onOpen?.(id, how),
+        forward: id => openCompose({ forward: { threadId: id } }),
+        oneByOne: () => latest.current.onOneByOne?.(),
+        confirmation: () => confirmationRef.current,
+        setConfirmation,
+        clearSelection: () => wall.current?.command('clearSelection'),
+      }),
+    [feed],
+  );
+  useRegisterCommands(commands.handlers);
+  useShellKeyLayer({ contexts: confirmation ? ['dialog'] : [] });
+
+  const focusFrame = useCallback(() => {
+    root.current?.querySelector('iframe')?.focus();
+  }, []);
+  const handleConfirmTrash = useCallback(() => {
+    commands.confirmTrash();
+    focusFrame();
+  }, [commands, focusFrame]);
+  const handleCancelTrash = useCallback(() => {
+    commands.cancelTrash();
+    focusFrame();
+  }, [commands, focusFrame]);
+
   const key = JSON.stringify([panel.manifest, panel.grant]);
   // Same manifest and grant, same frame: a fresh list from main must not reconnect Home.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const shown = useMemo(() => panel, [key]);
   const grant = useMemo(() => homeGrantOf(shown), [shown]);
   // Keys go to Home as soon as it shows, as they went to the list it replaces.
-  useEffect(() => root.current?.querySelector('iframe')?.focus(), [key]);
+  useEffect(() => focusFrame(), [key, focusFrame]);
+  const onWall = useCallback((next: PanelWall | null) => {
+    wall.current = next;
+  }, []);
+
   if (!grant) return null;
   return (
     <div className="aplos-home-panel" data-screen="home" data-keyctx="home" ref={root}>
-      <PanelFrame key={key} manifest={shown.manifest} grant={grant} core={core} />
+      <PanelFrame key={key} manifest={shown.manifest} grant={grant} core={core} onWall={onWall} />
+      {confirmation ? (
+        <ListConfirm
+          confirmation={confirmation}
+          onConfirm={handleConfirmTrash}
+          onCancel={handleCancelTrash}
+        />
+      ) : null}
     </div>
   );
 }

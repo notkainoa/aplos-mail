@@ -9,6 +9,7 @@ import type { ThreadAction } from '../../../data';
 import type { PushedToast } from '../../../shell';
 import { createApiCore, type ApiCore, type Triage } from '../../../shell/panels/api-core';
 import { threadActionOf } from '../../../shell/panels/core';
+import type { PanelKeyContext } from '../../../shell/panels/wall';
 import { UNDO_ACTION, undated } from '../../undoOperation';
 import { failurePhrase, namedToast } from '../homeRows';
 import type { HomeFeed } from './homeFeed';
@@ -27,7 +28,7 @@ export interface HomeCoreDeps {
   /** Undo of one operation by its toast (`api.operation.undo`). */
   undo(opId: string): void;
   open(conversationId: string): void;
-  key(chord: string): void;
+  key(chord: string, context?: PanelKeyContext): void;
   keys(): PanelKeys;
   theme(): PanelTheme;
   density(): Density;
@@ -57,7 +58,7 @@ export function toastOf(action: ThreadAction): HomeToast | null {
   }
 }
 
-function senderFields(record: PanelRecord | undefined) {
+export function senderFields(record: PanelRecord | undefined) {
   const from = record?.headers.from;
   return { fromName: from?.name ?? from?.address ?? '', subject: record?.headers.subject ?? '' };
 }

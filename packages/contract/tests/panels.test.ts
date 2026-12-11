@@ -119,6 +119,8 @@ const panelToCore = [
   { v, type: 'propose', id, action: { op: 'deleteForever', conversationId } },
   { v, type: 'open', conversationId },
   { v, type: 'key', chord: 'c' },
+  { v, type: 'key', chord: 'r', conversationId },
+  { v, type: 'key', chord: '#', conversationId, selectedIds: [conversationId] },
 ];
 
 const coreToPanel = [

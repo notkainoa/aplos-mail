@@ -453,3 +453,112 @@ test("Home's sort key follows the thread's newest email, so new mail brings a co
     assert.equal(stale?.n, 0);
   });
 });
+
+test('Record/home enforces Home membership (Done, Later, due-Later, Trash, Undo) and emits Record invalidations', async t => {
+  const file = tempDb();
+  const rig = await testEngine({ store: demoStore(file) });
+  t.after(async () => {
+    await rig.cleanup();
+    file.cleanup();
+  });
+  const session = rig.engine.connect();
+  const frames = framesOf(session);
+  const store = rig.engine.services.store;
+  seed(store, [
+    ['t1', 'needsYou'],
+    ['t2', 'updates'],
+    ['t3', 'needsYou'],
+    ['t4', 'updates'],
+  ]);
+  rig.clock.advance(STATE_COALESCE_MS);
+  frames.length = 0;
+
+  const homeIds = async () =>
+    ((await session.call('Record/home', {})) as Output<'Record/home'>).records.map(
+      r => r.conversationId,
+    );
+
+  assert.deepEqual((await homeIds()).sort(), ['t1', 't2', 't3', 't4'].map(id));
+
+  // Mark t1 Done -> leaves Record/home and emits Record/changed + state Record.
+  const doneReceipt = (await session.call('Thread/act', {
+    opId: 'act-done-t1',
+    ids: [id('t1')],
+    action: { type: 'done' },
+  })) as { opId: string };
+  rig.clock.advance(STATE_COALESCE_MS);
+  assert.ok(!(await homeIds()).includes(id('t1')), 'Done thread is excluded from Record/home');
+  assert.ok(
+    frames.some(f => f.frame === 'Record/changed' && f.conversationIds.includes(id('t1'))),
+    'Done emits Record/changed',
+  );
+  assert.ok(
+    frames.some(f => f.frame === 'state' && 'Record' in f.types),
+    'Done marks Record in state frame',
+  );
+
+  // Mark t2 Later (undated) and t3 Later (future) -> both leave Record/home.
+  frames.length = 0;
+  const laterReceipt = (await session.call('Thread/act', {
+    opId: 'act-later-t2',
+    ids: [id('t2')],
+    action: { type: 'later' },
+  })) as { opId: string };
+  await session.call('Thread/act', {
+    opId: 'act-later-t3',
+    ids: [id('t3')],
+    action: { type: 'later', until: rig.clock.now() + 60_000 },
+  });
+  rig.clock.advance(STATE_COALESCE_MS);
+  assert.deepEqual(await homeIds(), [id('t4')]);
+  assert.ok(
+    frames.some(f => f.frame === 'state' && 'Record' in f.types),
+    'Later marks Record in state frame',
+  );
+
+  // Advancing clock past t3's later_until brings t3 Back from Later on Record/home.
+  rig.clock.advance(60_000);
+  assert.deepEqual((await homeIds()).sort(), [id('t3'), id('t4')]);
+
+  // Clear from Home hides due-Later t3 again.
+  await session.call('Thread/act', {
+    opId: 'act-clear-t3',
+    ids: [id('t3')],
+    action: { type: 'clearFromHome' },
+  });
+  assert.deepEqual(await homeIds(), [id('t4')]);
+
+  // Trash t4 (even after a user correction) -> excluded from Record/home via visibility check.
+  await session.call('Record/correct', {
+    opId: 'fix-t4',
+    conversationId: id('t4'),
+    section: 'needsYou',
+    treatment: 'full',
+  });
+  await session.call('Thread/act', {
+    opId: 'act-trash-t4',
+    ids: [id('t4')],
+    action: { type: 'trash' },
+  });
+  assert.deepEqual(await homeIds(), []);
+
+  // Undo Done on t1 and Undo Later on t2 -> both return to Record/home with Record invalidations.
+  frames.length = 0;
+  await session.call('Operation/undo', { opId: doneReceipt.opId, undoOpId: 'undo-done-t1' });
+  await session.call('Operation/undo', { opId: laterReceipt.opId, undoOpId: 'undo-later-t2' });
+  rig.clock.advance(STATE_COALESCE_MS);
+  assert.deepEqual((await homeIds()).sort(), [id('t1'), id('t2')]);
+  assert.ok(
+    frames.some(
+      f =>
+        f.frame === 'Record/changed' &&
+        f.conversationIds.includes(id('t1')) &&
+        f.conversationIds.includes(id('t2')),
+    ),
+    'Undo emits Record/changed for restored conversations',
+  );
+  assert.ok(
+    frames.some(f => f.frame === 'state' && 'Record' in f.types),
+    'Undo marks Record in state frame',
+  );
+});

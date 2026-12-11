@@ -368,7 +368,20 @@ export function createHomePanel(
     why = row ? { conversationId: row.record.conversationId, text: row.record.why } : null;
   }
 
-  function runCommand(command: HomeCommand): boolean {
+  /** Hands a key back to the core along with the focused row and any selection, so shell actions know their target. */
+  function postKey(chord: string): void {
+    const conversationId = store.focusedRow(data)?.record.conversationId;
+    const selectedIds = data.selected.size > 0 ? store.targets(data) : [];
+    port.post({
+      v,
+      type: 'key',
+      chord,
+      ...(conversationId ? { conversationId } : {}),
+      ...(selectedIds.length > 0 ? { selectedIds } : {}),
+    });
+  }
+
+  function runCommand(command: HomeCommand, chord?: string): boolean {
     const ids = store.targets(data);
     switch (command) {
       case 'list.down':
@@ -387,6 +400,11 @@ export function createHomePanel(
         leave(ids, conversationId => ({ op: 'later', conversationId }));
         break;
       case 'mail.trash':
+        // Bulk Trash needs selection-aware confirmation in the core before mutating anything (commands/catalog/list.ts).
+        if (data.selected.size > 0) {
+          postKey(chord ?? commandChords(keymap, 'mail.trash')[0] ?? '#');
+          return true;
+        }
         leave(ids, conversationId => ({ op: 'trash', conversationId }));
         break;
       case 'mail.toggleRead':
@@ -446,9 +464,9 @@ export function createHomePanel(
     if (phase === 'starting') return false;
     const route = routeKey(keymap, event);
     if (route.to !== 'none') lastKeyAt = now();
-    if (route.to === 'panel') return runCommand(route.command);
+    if (route.to === 'panel') return runCommand(route.command, route.chord);
     if (route.to === 'core' && route.chord === 'Space' && retryByKey()) return true;
-    if (route.to === 'core') port.post({ v, type: 'key', chord: route.chord });
+    if (route.to === 'core') postKey(route.chord);
     return route.to === 'core';
   }
 

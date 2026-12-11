@@ -267,17 +267,18 @@ export function observeCommits(
 }
 
 /**
- * A `Record` row names its conversation (`*`: its account). A record also goes when its thread or account is deleted,
- * by cascade with no `Record` row, so a deleted Thread names its conversation, and a removed Account or a folded Thread
- * (`*`) its account.
+ * A `Record` row names its conversation (`*`: its account). A conversation's Home membership and headers also move
+ * whenever its thread changes (Done, Later, Trash, Restore, Undo, read state, deletion) or its account is removed, so
+ * those changes name the same conversation or account in `Record/changed` and derive a `Record` mark in `state`.
  */
 function noteRecords(
   { type, id, op }: { type: string; id: string; op: string },
   records: { conversationIds: string[]; accountIds: string[] },
-) {
-  const cascades = op !== 'u' && (type === 'Thread' || type === 'Account');
-  if (type !== 'Record' && !cascades) return;
+): boolean {
+  const affects = type === 'Record' || type === 'Thread' || (type === 'Account' && op !== 'u');
+  if (!affects) return false;
   (op === '*' || type === 'Account' ? records.accountIds : records.conversationIds).push(id);
+  return true;
 }
 
 function touchedSince(store: StorePort, from: number) {
@@ -291,7 +292,7 @@ function touchedSince(store: StorePort, from: number) {
       const put = (t: string) => (types[t] = Math.max(change.seq, types[t] ?? 0));
       put(change.type);
       if (COUNTS_TYPES.includes(` ${change.type} `)) put('Counts');
-      noteRecords(change, records);
+      if (noteRecords(change, records)) put('Record');
     }
     if (!page.hasMore || page.toSeq <= since) return { types, records };
     since = page.toSeq;

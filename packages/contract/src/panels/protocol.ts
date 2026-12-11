@@ -162,8 +162,16 @@ export const PanelToCore = z.discriminatedUnion('type', [
   z.object({ v, type: z.literal('propose'), id: OpId, action: PanelAction }),
   /** Show this conversation; the core renders its body in its own safe frame. */
   z.object({ v, type: z.literal('open'), ...Conversation }),
-  /** A key the panel has no binding for, handed on so the core's own keys (C, /, ⌃1) still work. */
-  z.object({ v, type: z.literal('key'), chord: line(40) }),
+  /** A key the panel has no binding for, handed on so the core's own keys (C, /, ⌃1, R, Space, bulk #) still work. */
+  z.object({
+    v,
+    type: z.literal('key'),
+    chord: line(40),
+    /** The conversation under the panel's cursor, when one is focused (for core-run mail actions). */
+    conversationId: z.optional(Id),
+    /** The panel's selected conversations in order, when handing a bulk action (such as bulk Trash) to the core. */
+    selectedIds: z.optional(z.array(Id).check(z.maxLength(10_000))),
+  }),
 ]);
 export type PanelToCore = z.infer<typeof PanelToCore>;
 

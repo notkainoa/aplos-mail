@@ -28,6 +28,12 @@ type Density = 'roomy' | 'comfortable' | 'compact';
 /** The engine's answer to a proposed change. */
 export type PanelAnswer = { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
+/** Granted focus and selection context carried by a forwarded key message from the panel. */
+export interface PanelKeyContext {
+  readonly conversationId?: string;
+  readonly selectedIds?: readonly string[];
+}
+
 /** What the wall needs from the core. Tests and the preview use a fake; the shell wires the engine. */
 export interface PanelCore {
   readSection(
@@ -41,8 +47,8 @@ export interface PanelCore {
   apply(id: string, action: PanelAction): Promise<PanelAnswer>;
   /** Shows the conversation in the core's safe mail frame. */
   open(conversationId: string): void;
-  /** A key the panel handed back to the core. */
-  key(chord: string): void;
+  /** A key the panel handed back to the core, with any granted conversation context it named. */
+  key(chord: string, context?: PanelKeyContext): void;
   keys(): PanelKeys;
   theme(): PanelTheme;
   density(): Density;
@@ -237,6 +243,29 @@ export function createPanelWall(options: WallOptions): PanelWall {
     if (await visible(conversationId)) core.open(conversationId);
   }
 
+  async function forwardKey(
+    chord: string,
+    conversationId: string | undefined,
+    selectedIds: readonly string[] | undefined,
+  ) {
+    if (conversationId === undefined && selectedIds === undefined) {
+      core.key(chord);
+      return;
+    }
+    const context: { conversationId?: string; selectedIds?: string[] } = {};
+    if (conversationId !== undefined && (await visible(conversationId))) {
+      context.conversationId = conversationId;
+    }
+    if (selectedIds !== undefined) {
+      const granted: string[] = [];
+      for (const id of new Set(selectedIds)) {
+        if (await visible(id)) granted.push(id);
+      }
+      if (granted.length > 0) context.selectedIds = granted;
+    }
+    core.key(chord, context);
+  }
+
   async function handle(message: FromPanel): Promise<void> {
     switch (message.type) {
       case 'hello':
@@ -256,7 +285,7 @@ export function createPanelWall(options: WallOptions): PanelWall {
       case 'open':
         return open(message.conversationId);
       case 'key':
-        return core.key(message.chord);
+        return forwardKey(message.chord, message.conversationId, message.selectedIds);
     }
   }
 
