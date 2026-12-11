@@ -16,7 +16,7 @@ import { RECORD_CHANGED_MAX } from '../../src/runtime/frames';
 import { STATE_COALESCE_MS } from '../../src/index';
 import { SectionName } from '@aplos/contract/panels/manifest';
 import { BLOCK_NAME } from '../../src/blocks/folders';
-import { openStore, type StorePort } from '../../src/store';
+import { openStore, type StorePort, type StoreWrite } from '../../src/store';
 import type { WorkflowFields } from '../../src/store/port';
 import { laneExtensions } from '../../src/index';
 import type { MethodContext } from '../../src/methods/types';
@@ -799,4 +799,35 @@ test('Record/home dated and undated queries use their indexes with no temporary 
     store.close();
     file.cleanup();
   }
+});
+
+test('Record/changed names a conversation whose headers alone changed: read, star and labels', async t => {
+  const file = tempDb();
+  const rig = await testEngine({ store: demoStore(file) });
+  t.after(async () => {
+    await rig.cleanup();
+    file.cleanup();
+  });
+  const frames = framesOf(rig.engine.connect());
+  const store = rig.engine.services.store;
+  store.commit({ opId: 'mail', origin: 'sync', writes: [msg('m1', 't1', 1), msg('m2', 't2', 2)] });
+  rig.clock.advance(STATE_COALESCE_MS);
+  const named = (opId: string, write: StoreWrite) => {
+    frames.length = 0;
+    store.commit({ opId, origin: 'sync', writes: [write] });
+    rig.clock.advance(STATE_COALESCE_MS);
+    const changed = frames.find(f => f.frame === 'Record/changed');
+    return changed?.frame === 'Record/changed' ? changed.conversationIds : undefined;
+  };
+  const target = { remoteId: 'm1' };
+  const flags = { kind: 'flags', accountId: ACCOUNT, target } as const;
+  assert.deepEqual(named('read', { ...flags, seen: true }), [id('t1')]);
+  assert.deepEqual(named('star', { ...flags, flagged: true }), [id('t1')]);
+  const labels = { kind: 'placements' as const, accountId: ACCOUNT, target, remove: [] };
+  assert.deepEqual(named('label', { ...labels, add: [{ folder: 'Label_1' }] }), [id('t1')]);
+  assert.equal(
+    named('read', { ...flags, seen: true }),
+    undefined,
+    'a replayed commit names nothing',
+  );
 });

@@ -46,6 +46,7 @@ import {
   type ToolScope,
 } from './settings.model';
 import type { Confirmation, SettingsView } from './view';
+import { applyOpenAtLogin } from './openAtLogin';
 
 export interface ControllerDeps {
   readonly ports: SettingsApiPort;
@@ -106,6 +107,7 @@ export function createController(deps: ControllerDeps) {
   type OwnFailure = ReturnType<typeof ownFailure>;
 
   const setFail = ownFailure();
+  const loginFail = ownFailure();
   const accountFail = ownFailure();
   const featureFail = ownFailure();
   const keyFail = ownFailure();
@@ -338,6 +340,29 @@ export function createController(deps: ControllerDeps) {
     /* ───────────── General, Mail, Notifications ───────────── */
     setUi(patch: NonNullable<SettingsPatch['ui']>) {
       return set({ ui: patch });
+    },
+    async setOpenAtLogin(enabled: boolean) {
+      // One call at a time: two in flight could answer out of order and leave macOS and settings out of sync.
+      if (view().busy.openAtLogin) return false;
+      busy('openAtLogin', true);
+      try {
+        return await applyOpenAtLogin(
+          {
+            prior: data().settings.host.openAtLogin,
+            systemLogin: next => ports.systemLogin(next),
+            settingsSet: patch => ports.settingsSet(patch),
+            pushOverlay,
+            dropOverlay,
+            clearFailure: () => loginFail.clearIfOwn(),
+            writeFailure: failure => loginFail.write(failure),
+            retry: () => void self.setOpenAtLogin(enabled),
+            dismiss: () => deps.fail(null),
+          },
+          enabled,
+        );
+      } finally {
+        busy('openAtLogin', false);
+      }
     },
 
     /* ───────────── Accounts ───────────── */

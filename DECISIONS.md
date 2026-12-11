@@ -2337,3 +2337,17 @@ Re-ran `scripts/audit/measure-idle.mjs` against a freshly packaged ad-hoc macOS 
 - `idle.wakeups` (eng-host): 1161 per second median (1191 max; was 4 per second on 2026-11-10).
 
 All three rows stay on gate `record` as baselines from one run on one Mac, not limits. The wake-up rise (`4/s` -> `1161/s`) is unverified and may be a measurement artifact; `eng-host` should confirm it with repeated runs before any `tighten-only` decision.
+
+## 2026-12-11: stay on Aplos `next`, borrow targeted backend patterns, keep Gmail-first then port our own providers
+
+- **Decision (owner):** keep Aplos's existing Electron + React + TypeScript + SQLite/FTS5 + sandboxed panel-wall architecture on `next` rather than switching to `anomalyco/crypt` (Rust + Rune + `blitz-dom`). Revisit a native/Rust rewrite only after `0.1` proves sorting and blocks with real users, and only if Electron's footprint becomes a user-facing blocker and a mature native UI substrate exists.
+- **Why:** Crypt has no root `LICENSE` file (legally unusable as a base), relies on a 7-week-old unreleased UI framework (`rune 0.0.1` with six patched upstream forks and beta CPU-rasterized `blitz-dom` HTML), has far larger monolithic files (49 Rust files >50 KB, up to 663 KB vs Aplos's 1 TS file >50 KB), and does not support Aplos's core+blocks walled-off panel runtime or calibrated 6-job/4-treatment sorting pipeline—almost all of which is already built on `next`.
+- **Patterns adopted independently (ideas only, never copied code):**
+  1. Deterministic structured-fact extraction before AI (shipping, travel, bills, sign-in codes) feeding exact-fact briefs and cutting Groq calls.
+  2. Single-chokepoint, deny-by-default scope gate for panels and agents (unlisted methods default to denied, excluded-mail counts stripped, draft/undo restricted to caller-owned items).
+  3. Previous-revision SQLite migration test in CI (run previous revision on a fixture DB, migrate with the PR's code).
+  4. Hardening the existing bounded local body cache (`packages/engine/src/store/retention.ts`, currently 90-day / 2 GB cap with `last_read_at` eviction) with hysteresis/watermark tuning and verification.
+  5. Agent-verifiable UI tooling (accessibility/element tree dump, scripted key replay, per-frame JSON timing log) plus Paper-compatible density, text-zoom, Increase Contrast, single-notice toast and rule-preview polish.
+- **Providers:** `0.1` stays Gmail-on-Mac only. Post-`0.1`, port Aplos's own preserved adapters from `legacy-final` behind the conformance bar after clearing the 37 Gmail leaks: **Microsoft Graph** for Outlook/M365 (not Outlook-over-IMAP), **JMAP** for Fastmail, **`imapflow`/SMTP + CalDAV** for iCloud/Yahoo/generic hosts (adding RFC 6186 SRV discovery, observed `Sent`-filing detection, and hardened IMAP sync with IDLE, CONDSTORE/QRESYNC, `COPYUID`), and a local **Proton Mail Bridge** loopback IMAP/SMTP preset (mail only; no CalDAV).
+- **Execution model:** parallel delivery on `next` runs across three machines (this Mac, Kainoa's MacBook Pro, and `kainoas-linux-mba`) with **zero Claude usage**: **SWE 2.1 via Devin** fills up to **4 free concurrent slots** on self-contained PR refreshes, targeted bug fixes, B6f and bounded engineering tasks; **Gemini 4 Neon** handles coordination, security/complex review fixes (`#704`, `#707`, `#702` audit), S1 invite-link, structured-fact extraction, scope hardening and release prep.
+- **Where:** `plans/RETHINK.md` Part 6; `plans/next/README.md`; `plans/next/EXECUTION.md`.

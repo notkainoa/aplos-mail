@@ -3,7 +3,7 @@
  * userData, read, written atomically and watched. Our defaults ship inside the engine (`blocks/live/defaults.ts`), so
  * the engine reads them itself and this folder only ever overrides them.
  */
-import { mkdirSync, watch, type FSWatcher } from 'node:fs';
+import { mkdirSync, readdirSync, statSync, watch, type Dirent, type FSWatcher } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
 import {
@@ -75,23 +75,111 @@ async function removeFile(root: string, path: string): Promise<void> {
   });
 }
 
-function watchRoot(root: string, changed: (path: string) => void): () => void {
+/**
+ * When the catch-up scans run after a watch starts. On macOS a recursive `fs.watch` is an FSEvents stream that libuv
+ * starts a moment after `watch()` returns, and it reports only what changes after that: a file saved in between (an
+ * editor or agent writing right at launch) would never be reported. Each scan reports what changed since the last.
+ */
+const CATCH_UP_MS = [250, 1_000, 3_000];
+
+const entriesOf = (dir: string): Dirent[] => {
+  try {
+    return readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+};
+
+/** Each file's identity and version: a rename-into-place gives a new inode even when size and time match. */
+function stampOf(file: string): string | undefined {
+  try {
+    const info = statSync(file, { throwIfNoEntry: false });
+    return info && `${info.ino}:${info.size}:${info.mtimeMs}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Every file under `root` with its stamp; a folder it cannot read is skipped, and symlinks are not followed. */
+function stampTree(
+  root: string,
+  folder = '',
+  stamps = new Map<string, string>(),
+): Map<string, string> {
+  for (const entry of entriesOf(join(root, folder))) {
+    const path = `${folder}${entry.name}`;
+    if (entry.isDirectory() && path !== TEMP_FOLDER) stampTree(root, `${path}/`, stamps);
+    const stamp = entry.isFile() ? stampOf(join(root, path)) : undefined;
+    if (stamp) stamps.set(path, stamp);
+  }
+  return stamps;
+}
+
+function changedPaths(before: Map<string, string>, after: Map<string, string>): string[] {
+  const paths = new Set([...before.keys(), ...after.keys()]);
+  return [...paths].filter(path => before.get(path) !== after.get(path)).sort();
+}
+
+/** Runs the catch-up scans against the tree as it was when the watch started; returns a stop. */
+function catchUp(root: string, changed: (path: string) => void): () => void {
+  let stamps = stampTree(root);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const schedule = (index: number, after: number) => {
+    const at = CATCH_UP_MS[index];
+    if (at === undefined) return;
+    timer = setTimeout(() => {
+      const next = stampTree(root);
+      for (const path of changedPaths(stamps, next)) changed(path);
+      stamps = next;
+      schedule(index + 1, at);
+    }, at - after);
+    timer.unref();
+  };
+  schedule(0, 0);
+  return () => clearTimeout(timer);
+}
+
+type WatchFolder = (
+  root: string,
+  listener: (event: string, name: string | Buffer | null) => void,
+) => FSWatcher;
+
+const watchRecursive: WatchFolder = (root, listener) => watch(root, { recursive: true }, listener);
+
+function watchRoot(
+  root: string,
+  changed: (path: string) => void,
+  watchFolder: WatchFolder,
+): () => void {
   let watcher: FSWatcher | undefined;
+  let stopCatchUp: () => void = () => undefined;
+  const stop = () => {
+    stopCatchUp();
+    watcher?.close();
+  };
   try {
     mkdirSync(root, { recursive: true });
-    watcher = watch(root, { recursive: true }, (_event, name) => {
+    watcher = watchFolder(root, (_event, name) => {
       if (name) changed(String(name).split(sep).join('/'));
     });
     // A watcher that fails (the folder went away) stops quietly; the next start watches again.
-    watcher.on('error', () => watcher?.close());
+    watcher.on('error', stop);
+    stopCatchUp = catchUp(root, changed);
   } catch {
+    stop();
     return () => undefined;
   }
-  return () => watcher?.close();
+  return stop;
 }
 
-/** A `BlockFiles` over one folder; `readOnly` refuses every write and remove. */
-export function nodeBlockFiles(root: string, options: { readOnly?: boolean } = {}): BlockFiles {
+/**
+ * A `BlockFiles` over one folder; `readOnly` refuses every write and remove. `watchFolder` stands in for the recursive
+ * `fs.watch` in tests.
+ */
+export function nodeBlockFiles(
+  root: string,
+  options: { readOnly?: boolean; watchFolder?: WatchFolder } = {},
+): BlockFiles {
   const writable = () => {
     if (options.readOnly) throw new BlockFilesError('readOnly');
   };
@@ -106,7 +194,7 @@ export function nodeBlockFiles(root: string, options: { readOnly?: boolean } = {
       writable();
       await removeFile(root, path);
     },
-    watch: changed => watchRoot(root, changed),
+    watch: changed => watchRoot(root, changed, options.watchFolder ?? watchRecursive),
   };
 }
 
