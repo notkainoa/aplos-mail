@@ -272,13 +272,24 @@ export function createAppPanelCore(ports: AppPanelPorts, title = 'This panel'): 
   }
 
   function onChange(listener: (changes: RecordChange[]) => void) {
-    return ports.subscribe(changed => {
+    let active = true;
+    const stop = ports.subscribe(changed => {
       reading = reading
-        .then(() => changes(changed))
+        .then(() => (active ? changes(changed) : []))
         .then(out => {
-          if (out.length > 0) listener(out);
-        });
+          if (!active || out.length === 0) return;
+          try {
+            listener(out);
+          } catch {
+            /* a throwing listener must not poison later record pushes */
+          }
+        })
+        .catch(() => undefined);
     });
+    return () => {
+      active = false;
+      stop();
+    };
   }
 
   return {

@@ -1,6 +1,7 @@
 /**
  * The panel's record push against the real engine's frames (the Devin Review stale-read regression): a header-only
- * mark-read names no record before header invalidation lands, yet the panel still re-reads the conversation it shows.
+ * mark-read names its conversation in `Record/changed` (J4g), reaching the panel even when coalesced in the same
+ * window as an unrelated mail commit.
  * Run: cd apps/desktop && npx tsx --test tests/ui-shell/record-push.test.ts
  */
 import test from 'node:test';
@@ -95,6 +96,22 @@ test('real engine: a corrected conversation marked read reaches the panel before
       [],
       'the unrelated new record is named but was never seen by the panel',
     );
+    heard.length = 0;
+    const unreadAct = api.thread.act({ opId: 'unread-c1', ids: [id], action: { type: 'unread' } });
+    await unreadAct.receipt;
+    engine.services.store.commit({
+      opId: 'new-mail-same-window',
+      origin: 'sync',
+      writes: [msg('m3', 't3', 3)],
+    });
+    clock.advance(STATE_COALESCE_MS);
+    await tick();
+    const coalesced = (heard as RecordChange[][]).flat().find(c => c.change === 'moved');
+    assert.equal(coalesced?.change, 'moved');
+    if (coalesced?.change === 'moved') {
+      assert.equal(coalesced.record.conversationId, id);
+      assert.equal(coalesced.record.headers.unread, true);
+    }
   } finally {
     connection.close();
     await engine.close();

@@ -320,8 +320,7 @@ export function createHooks(layer: DataLayer): DataRuntime {
         return;
       }
       if (frame.frame !== 'state' && frame.frame !== 'reset') return;
-      const unnamed =
-        frame.frame === 'reset' || (!named && ('Record' in frame.types || 'Thread' in frame.types));
+      const unnamed = frame.frame === 'reset' || (!named && 'Record' in frame.types);
       named = false;
       if (unnamed) tell(ALL_RECORDS);
     });

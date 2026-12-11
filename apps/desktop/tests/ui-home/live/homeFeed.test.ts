@@ -189,3 +189,23 @@ test('a failed read is not kept: the next section read, or a Record change, read
   assert.equal((await other.feed.order()).length, 4, 'the change read the feed again');
   assert.equal(seen.length, 0);
 });
+
+test('a failed incremental refresh recovers missed ids on the next change via full reread', async () => {
+  const { api, feed, seen } = start();
+  await feed.readSection('needsYou', undefined, 500);
+  const c0 = api.records.get('c0')!;
+  const c1 = api.records.get('c1')!;
+  api.failHome = true;
+  api.write({ ...c0, short: 'Updated during transient failure.' });
+  await settle();
+  assert.equal(seen.length, 0, 'failed incremental refresh emitted nothing');
+
+  api.failHome = false;
+  api.write({ ...c1, short: 'Second change triggers recovery.' });
+  await settle();
+  const updatedIds = seen
+    .flat()
+    .map(c => (c.change === 'removed' ? c.conversationId : c.record.conversationId));
+  assert.ok(updatedIds.includes('c0'), 'c0 from the failed incremental refresh was recovered');
+  assert.ok(updatedIds.includes('c1'), 'c1 from the subsequent change was delivered');
+});

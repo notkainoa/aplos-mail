@@ -280,7 +280,8 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
         if (changes.length) for (const listener of listeners) listener(changes);
       }
     } catch {
-      // The next `Record` change reads again; until then Home keeps what it has.
+      // A failed incremental or full read may have cleared pending ids; the next change recovers with a full reread.
+      wholeAsked = true;
     } finally {
       reading = false;
     }

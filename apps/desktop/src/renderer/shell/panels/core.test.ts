@@ -488,8 +488,15 @@ test('a thread-only update finds a corrected conversation’s read status, while
     await tick();
     assert.deepEqual(
       asked,
+      [],
+      'a Thread-only state frame without Record (e.g. a non-record thread) does not re-read all seen records',
+    );
+    frames.state({ Record: 1, Thread: 1 });
+    await tick();
+    assert.deepEqual(
+      asked,
       ['c1', 'c2'],
-      'the unnamed thread change re-reads what the panel shows',
+      'an unnamed Record state frame re-reads what the panel shows',
     );
     assert.deepEqual(heard, [[{ change: 'moved', record: correctedRead }]]);
 
@@ -502,6 +509,48 @@ test('a thread-only update finds a corrected conversation’s read status, while
     assert.deepEqual(asked, ['c2'], 'the named change never falls back to every seen record');
     assert.deepEqual(heard[1], [{ change: 'moved', record: otherRead }]);
     assert.equal(heard.length, 2);
+  } finally {
+    frames.close();
+  }
+});
+
+test('onChange survives a throwing listener and stops delivering after unsubscribe', async () => {
+  const frames = recordFrameHarness();
+  try {
+    const ports = fakePorts();
+    const item = rec('c2', 'Updates');
+    ports.pages = [{ records: [item] }];
+    ports.records.set('c2', item);
+    ports.subscribe = listener => subscribeRecords(listener);
+    const core = createAppPanelCore(ports);
+    await core.readSection('Updates', undefined, 50);
+
+    let throwsOnce = true;
+    const afterThrow: RecordChange[][] = [];
+    const unsub = core.onChange(changes => {
+      if (throwsOnce) {
+        throwsOnce = false;
+        throw new Error('listener boom');
+      }
+      afterThrow.push(changes);
+    });
+    const first = unread(item, false);
+    ports.records.set('c2', first);
+    frames.named(['c2']);
+    frames.state({ Record: 1 });
+    await tick();
+    const second = unread(first, true);
+    ports.records.set('c2', second);
+    frames.named(['c2']);
+    frames.state({ Record: 1 });
+    await tick();
+    assert.deepEqual(afterThrow, [[{ change: 'moved', record: second }]]);
+    unsub();
+    ports.records.set('c2', unread(second, false));
+    frames.named(['c2']);
+    frames.state({ Record: 1 });
+    await tick();
+    assert.equal(afterThrow.length, 1, 'unsubscribed listener is not called again');
   } finally {
     frames.close();
   }
