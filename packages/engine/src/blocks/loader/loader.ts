@@ -144,12 +144,25 @@ function serialQueue() {
 export async function openBlockLoader(options: BlockLoaderOptions): Promise<BlockLoader> {
   const { user, defaults, clock } = options;
   const serial = serialQueue();
-  const first = await scanRoot(user);
-  const ours = await scanRoot(defaults);
+  // Watch before the first scan, so a file saved while the loader opens is refreshed once it has.
+  let changedWhileOpening = false;
+  let noticed = () => {
+    changedWhileOpening = true;
+  };
+  const stop = user.watch(path => {
+    if (!path.startsWith(HISTORY_FOLDER)) noticed();
+  });
+  const opening = <T>(work: Promise<T>) =>
+    work.catch((error: unknown) => {
+      stop();
+      throw error;
+    });
+  const first = await opening(scanRoot(user));
+  const ours = await opening(scanRoot(defaults));
   const state: State = {
     user: first,
     defaults: ours,
-    editedFrom: await readEditedFrom(user),
+    editedFrom: await opening(readEditedFrom(user)),
     set: { blocks: [], skipped: [] },
   };
 
@@ -305,11 +318,10 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     });
   }
 
-  await rebuild([]);
+  await opening(rebuild([]));
   opened = true;
-  const stop = user.watch(path => {
-    if (!path.startsWith(HISTORY_FOLDER)) scheduleRefresh();
-  });
+  noticed = scheduleRefresh;
+  if (changedWhileOpening) scheduleRefresh();
 
   return {
     current: () => state.set,

@@ -1,7 +1,10 @@
-/** A Node `BlockFiles` over one folder, for the loader tests (the real host one lands with the host wiring). */
-import { watch } from 'node:fs';
+/**
+ * A Node `BlockFiles` over one folder, for the loader tests: plain files, written beside their target. It watches with
+ * the host's watcher, whose catch-up scans report what changed while macOS's FSEvents stream was still starting.
+ */
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, sep } from 'node:path';
+import { dirname, join } from 'node:path';
+import { nodeBlockFiles as hostBlockFiles } from '../../../../apps/desktop/src/host/blocks/files';
 import {
   BlockFilesError,
   isBlockFolder,
@@ -45,11 +48,6 @@ export function nodeBlockFiles(root: string, options: { readOnly?: boolean } = {
       writable();
       await rm(at(root, path), { force: true });
     },
-    watch(changed) {
-      const watcher = watch(root, { recursive: true }, (_event, name) => {
-        if (name) changed(String(name).split(sep).join('/'));
-      });
-      return () => watcher.close();
-    },
+    watch: changed => hostBlockFiles(root).watch(changed),
   };
 }
