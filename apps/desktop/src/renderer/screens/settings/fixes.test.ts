@@ -67,23 +67,30 @@ function harness(
 
 function loginHarness(
   systemLogin: (enabled: boolean) => Promise<{ enabled: boolean }>,
-  openAtLogin = false,
+  options: {
+    openAtLogin?: boolean;
+    settingsSet?: (patch: SettingsPatch) => Promise<void>;
+  } = {},
 ) {
   let view: SettingsView = { ...INITIAL_VIEW };
   const initial = baseSettings();
   let data: SettingsData = dataAt({
     settings: {
       ...initial,
-      host: { ...initial.host, openAtLogin },
+      host: { ...initial.host, openAtLogin: options.openAtLogin ?? false },
     },
   });
   const settingsWrites: SettingsPatch[] = [];
+  const overlays: (SettingsPatch | null)[] = [];
   const failures: (WriteFailure | null)[] = [];
   const actions = createController({
     ports: {
       systemLogin,
       settingsSet: async (patch: SettingsPatch) => {
         settingsWrites.push(patch);
+        if (options.settingsSet) {
+          await options.settingsSet(patch);
+        }
         data = { ...data, settings: mergePatch(data.settings, patch) };
       },
     } as unknown as SettingsApiPort,
@@ -96,11 +103,12 @@ function loginHarness(
     setData: patch => {
       data = { ...data, ...patch };
     },
-    overlay: () => {},
+    overlay: patch => void overlays.push(patch),
     accountOverlay: () => {},
     fail: failure => void failures.push(failure),
+    failure: () => failures.at(-1) ?? null,
   });
-  return { actions, data: () => data, failures, settingsWrites };
+  return { actions, view: () => view, data: () => data, overlays, failures, settingsWrites };
 }
 
 describe('ui-settings: third review fixes', () => {
@@ -212,14 +220,21 @@ describe('ui-settings: third review fixes', () => {
   });
 
   test('general.openAtLogin.rejected – a rejected System/login writes nothing and offers Retry', async () => {
-    const h = loginHarness(async () => {
-      throw new Error('macOS refused');
+    let attempts = 0;
+    const h = loginHarness(async enabled => {
+      attempts += 1;
+      if (attempts === 1) throw new Error('macOS refused');
+      return { enabled };
     });
     assert.equal(await h.actions.setOpenAtLogin(true), false);
     assert.deepEqual(h.settingsWrites, []);
     assert.equal(h.data().settings.host.openAtLogin, false);
     assert.equal(h.failures.at(-1)?.op, 'change open at login');
     assert.ok(h.failures.at(-1)?.retry);
+    h.failures.at(-1)!.retry?.();
+    await new Promise(r => setTimeout(r, 0));
+    assert.equal(h.data().settings.host.openAtLogin, true);
+    assert.equal(h.failures.at(-1), null, 'Retry ran System/login and cleared the failure line');
   });
 
   test('general.openAtLogin.refused – an OS answer of off is saved instead of the requested on', async () => {
@@ -228,5 +243,83 @@ describe('ui-settings: third review fixes', () => {
     assert.deepEqual(h.settingsWrites, [{ host: { openAtLogin: false } }]);
     assert.equal(h.data().settings.host.openAtLogin, false);
     assert.equal(h.failures.at(-1), null, 'the write succeeded; the switch simply stays off');
+  });
+
+  test('general.openAtLogin.settingsWriteFailed – rolls back macOS login state, restores switch, and retries both', async () => {
+    const loginCalls: boolean[] = [];
+    let writeAttempts = 0;
+    const h = loginHarness(
+      async enabled => {
+        loginCalls.push(enabled);
+        return { enabled };
+      },
+      {
+        settingsSet: async () => {
+          writeAttempts += 1;
+          if (writeAttempts === 1) throw new Error('settings store refused');
+        },
+      },
+    );
+    assert.equal(await h.actions.setOpenAtLogin(true), false);
+    assert.deepEqual(
+      loginCalls,
+      [true, false],
+      'macOS state rolled back after Settings/set failed',
+    );
+    assert.equal(h.data().settings.host.openAtLogin, false);
+    assert.equal(h.overlays.at(-1), null, 'overlay dropped after failure');
+    assert.equal(h.failures.at(-1)?.op, 'change open at login');
+    assert.equal(
+      h.failures.at(-1)?.line,
+      undefined,
+      'clean rollback uses the standard failure line',
+    );
+    assert.ok(h.failures.at(-1)?.retry);
+
+    h.failures.at(-1)!.retry?.();
+    await new Promise(r => setTimeout(r, 0));
+    assert.deepEqual(loginCalls, [true, false, true], 'Retry re-applied macOS login state');
+    assert.equal(h.data().settings.host.openAtLogin, true);
+    assert.equal(h.overlays.at(-1), null);
+    assert.equal(h.failures.at(-1), null, 'Retry cleared the failure line');
+  });
+
+  test('general.openAtLogin.rollbackFailed – reports honest mismatch line when rollback also rejects', async () => {
+    const loginCalls: boolean[] = [];
+    const h = loginHarness(
+      async enabled => {
+        loginCalls.push(enabled);
+        if (!enabled) throw new Error('rollback refused');
+        return { enabled };
+      },
+      {
+        settingsSet: async () => {
+          throw new Error('settings store refused');
+        },
+      },
+    );
+    assert.equal(await h.actions.setOpenAtLogin(true), false);
+    assert.deepEqual(loginCalls, [true, false]);
+    assert.equal(h.data().settings.host.openAtLogin, false);
+    assert.equal(h.overlays.at(-1), null);
+    assert.match(h.failures.at(-1)?.line ?? '', /macOS set open at login to on/i);
+    assert.ok(h.failures.at(-1)?.retry);
+  });
+
+  test('general.openAtLogin.serial – ignores overlapping calls while one is in flight', async () => {
+    let finish!: (value: { enabled: boolean }) => void;
+    const loginCalls: boolean[] = [];
+    const h = loginHarness(enabled => {
+      loginCalls.push(enabled);
+      return new Promise<{ enabled: boolean }>(resolve => {
+        finish = resolve;
+      });
+    });
+    const first = h.actions.setOpenAtLogin(true);
+    const second = h.actions.setOpenAtLogin(false);
+    assert.equal(await second, false);
+    finish({ enabled: true });
+    assert.equal(await first, true);
+    assert.deepEqual(loginCalls, [true]);
   });
 });

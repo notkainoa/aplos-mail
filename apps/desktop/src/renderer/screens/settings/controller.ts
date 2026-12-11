@@ -46,6 +46,7 @@ import {
   type ToolScope,
 } from './settings.model';
 import type { Confirmation, SettingsView } from './view';
+import { applyOpenAtLogin } from './openAtLogin';
 
 export interface ControllerDeps {
   readonly ports: SettingsApiPort;
@@ -341,18 +342,27 @@ export function createController(deps: ControllerDeps) {
       return set({ ui: patch });
     },
     async setOpenAtLogin(enabled: boolean) {
-      let answered: boolean;
+      // One call at a time: two in flight could answer out of order and leave macOS and settings out of sync.
+      if (view().busy.openAtLogin) return false;
+      busy('openAtLogin', true);
       try {
-        answered = (await ports.systemLogin(enabled)).enabled;
-      } catch {
-        loginFail.write({
-          op: 'change open at login',
-          retry: () => void self.setOpenAtLogin(enabled),
-          dismiss: () => deps.fail(null),
-        });
-        return false;
+        return await applyOpenAtLogin(
+          {
+            prior: data().settings.host.openAtLogin,
+            systemLogin: next => ports.systemLogin(next),
+            settingsSet: patch => ports.settingsSet(patch),
+            pushOverlay,
+            dropOverlay,
+            clearFailure: () => loginFail.clearIfOwn(),
+            writeFailure: failure => loginFail.write(failure),
+            retry: () => void self.setOpenAtLogin(enabled),
+            dismiss: () => deps.fail(null),
+          },
+          enabled,
+        );
+      } finally {
+        busy('openAtLogin', false);
       }
-      return set({ host: { openAtLogin: answered } }, 'change open at login', loginFail);
     },
 
     /* ───────────── Accounts ───────────── */
