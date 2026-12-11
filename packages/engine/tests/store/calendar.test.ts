@@ -144,3 +144,38 @@ test('Event/hide has a store home: hide a resource or one occurrence, show it ag
     assert.deepEqual(hidden(), []);
   });
 });
+
+test('events persist and update ical_uid for invite lookup', () => {
+  withStore(store => {
+    setup(store);
+    store.commit({
+      opId: 'u1',
+      origin: 'sync',
+      writes: [
+        event('ev-1', [{ ...row(), uid: 'design-review@cal.example' }]),
+        event('ev-2', [{ ...row(), uid: '' }]),
+      ],
+    });
+    const read = () =>
+      store.read(q =>
+        q
+          .all<{ remote_id: string; ical_uid: string | null }>(
+            'SELECT remote_id, ical_uid FROM events ORDER BY remote_id',
+          )
+          .map(r => ({ ...r })),
+      );
+    assert.deepEqual(read(), [
+      { remote_id: 'ev-1', ical_uid: 'design-review@cal.example' },
+      { remote_id: 'ev-2', ical_uid: null },
+    ]);
+    store.commit({
+      opId: 'u2',
+      origin: 'sync',
+      writes: [event('ev-1', [{ ...row(), uid: 'design-review-v2@cal.example' }])],
+    });
+    assert.deepEqual(read(), [
+      { remote_id: 'ev-1', ical_uid: 'design-review-v2@cal.example' },
+      { remote_id: 'ev-2', ical_uid: null },
+    ]);
+  });
+});

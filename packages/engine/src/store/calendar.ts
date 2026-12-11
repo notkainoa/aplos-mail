@@ -109,11 +109,12 @@ export function event(s: WriteScope, w: EventWrite) {
   ).run(cal, w.remoteId, JSON.stringify(keys));
   const upsert = s.q(
     `INSERT INTO events(calendar_id, remote_id, recurrence_id, master_remote_id, status, etag, recurrence, start_utc,
-      end_utc, all_day, data, ics, seen_gen) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      end_utc, all_day, data, ics, seen_gen, ical_uid) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(calendar_id, remote_id, recurrence_id) DO UPDATE SET master_remote_id = excluded.master_remote_id,
       status = excluded.status, etag = excluded.etag, recurrence = excluded.recurrence, start_utc = excluded.start_utc,
       end_utc = excluded.end_utc, all_day = excluded.all_day, data = excluded.data, ics = excluded.ics,
-      seen_gen = CASE WHEN seen_gen IS NULL THEN excluded.seen_gen ELSE max(seen_gen, COALESCE(excluded.seen_gen, seen_gen)) END`,
+      seen_gen = CASE WHEN seen_gen IS NULL THEN excluded.seen_gen ELSE max(seen_gen, COALESCE(excluded.seen_gen, seen_gen)) END,
+      ical_uid = excluded.ical_uid`,
   );
   w.rows.forEach((r, i) =>
     upsert.run(
@@ -130,6 +131,7 @@ export function event(s: WriteScope, w: EventWrite) {
       r.data,
       r.ics ?? null,
       w.seenGen ?? null,
+      r.uid || null,
     ),
   );
   if (!w.rows.length) dropHidden(s, cal, w.remoteId);

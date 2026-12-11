@@ -94,10 +94,10 @@ const parses = (method: string, out: unknown) =>
     `${method} output matches the contract`,
   );
 
-test('Record/get returns the panel record: short version, facts, treatment, job, section, reason, sure', () => {
-  withStore(store => {
+test('Record/get returns the panel record: short version, facts, treatment, job, section, reason, sure', async () => {
+  await withStoreAsync(async store => {
     seed(store, [['t1', 'updates']]);
-    const out = recordGet({ conversationId: id('t1') }, ctxOf(store));
+    const out = await recordGet({ conversationId: id('t1') }, ctxOf(store));
     parses('Record/get', out);
     const r = out.record;
     assert.equal(r.conversationId, id('t1'));
@@ -115,7 +115,7 @@ test('Record/get returns the panel record: short version, facts, treatment, job,
     assert.equal(r.headers.subject, 'Subject t1');
     assert.equal(r.headers.unread, true);
     assert.equal(r.headers.messageCount, 1);
-    assert.throws(() => recordGet({ conversationId: id('nope') }, ctxOf(store)), {
+    await assert.rejects(() => recordGet({ conversationId: id('nope') }, ctxOf(store)), {
       type: 'notFound',
     });
   });
@@ -254,10 +254,10 @@ test('a record change lands as a Record change for its conversation', () => {
   });
 });
 
-test('Record/correct fixes one conversation and returns its undo and offers; Record/undo puts it back', () => {
-  withStore(store => {
+test('Record/correct fixes one conversation and returns its undo and offers; Record/undo puts it back', async () => {
+  await withStoreAsync(async store => {
     seed(store, [['t1', 'updates']]);
-    const before = recordGet({ conversationId: id('t1') }, ctxOf(store)).record;
+    const before = (await recordGet({ conversationId: id('t1') }, ctxOf(store))).record;
     const args = {
       opId: 'fix-1',
       conversationId: id('t1'),
@@ -269,7 +269,7 @@ test('Record/correct fixes one conversation and returns its undo and offers; Rec
     assert.equal(out.receipt.undoable, true);
     assert.ok(out.undo);
     assert.equal(out.undo.conversationId, id('t1'));
-    const after = recordGet({ conversationId: id('t1') }, ctxOf(store)).record;
+    const after = (await recordGet({ conversationId: id('t1') }, ctxOf(store))).record;
     assert.equal(after.section, 'everythingElse');
     assert.equal(after.treatment, 'hidden');
     assert.equal(after.job, 'update');
@@ -283,14 +283,14 @@ test('Record/correct fixes one conversation and returns its undo and offers; Rec
     assert.equal(recordCorrect(args, ctxOf(store)).undo, null);
     const undone = recordUndo({ opId: 'undo-1', undo: out.undo }, ctxOf(store));
     parses('Record/undo', undone);
-    const back = recordGet({ conversationId: id('t1') }, ctxOf(store)).record;
+    const back = (await recordGet({ conversationId: id('t1') }, ctxOf(store))).record;
     assert.deepEqual({ ...back, decidedAt: 0 }, { ...before, decidedAt: 0 });
     assert.deepEqual(recordUndo({ opId: 'undo-1', undo: out.undo }, ctxOf(store)), undone);
   });
 });
 
-test('an undo after a later correction is a conflict and leaves the later one', () => {
-  withStore(store => {
+test('an undo after a later correction is a conflict and leaves the later one', async () => {
+  await withStoreAsync(async store => {
     seed(store, [['t1', 'updates']]);
     const fix = (opId: string, section: string) =>
       recordCorrect({ opId, conversationId: id('t1'), section, treatment: 'full' }, ctxOf(store));
@@ -301,10 +301,13 @@ test('an undo after a later correction is a conflict and leaves the later one', 
       () => recordUndo({ opId: 'undo-1', undo: first.undo! }, ctxOf(store)),
       (e: unknown) => e instanceof ContractError && e.type === 'conflict',
     );
-    assert.equal(recordGet({ conversationId: id('t1') }, ctxOf(store)).record.section, 'needsYou');
+    assert.equal(
+      (await recordGet({ conversationId: id('t1') }, ctxOf(store))).record.section,
+      'needsYou',
+    );
     recordUndo({ opId: 'undo-2', undo: second.undo }, ctxOf(store));
     assert.equal(
-      recordGet({ conversationId: id('t1') }, ctxOf(store)).record.section,
+      (await recordGet({ conversationId: id('t1') }, ctxOf(store))).record.section,
       'everythingElse',
     );
   });

@@ -31,7 +31,7 @@ import {
 } from '../schemas/ai';
 import { SetupStatus } from '../schemas/session';
 import { SectionName } from '../panels/manifest';
-import { PanelRecord } from '../panels/protocol';
+import { PanelRecord, RsvpAnswer } from '../panels/protocol';
 
 const provider = choice([
   'groq',
@@ -283,6 +283,20 @@ export const ai = area('ai', {
     scope: 'triage',
     input: z.object({ opId: OpId, undo: RecordUndo }),
     output: z.object({ receipt: Receipt }),
+  },
+  'Record/rsvp': {
+    summary:
+      'Answer the calendar invitation linked to a conversation (Yes, Maybe or No); resolves the event by its local ICS UID and holds the reply through the calendar undo window like Event/rsvp.',
+    kind: 'command',
+    scope: 'send',
+    audit: true,
+    input: z.object({
+      opId: OpId,
+      conversationId: Id,
+      answer: RsvpAnswer,
+      notify: z.optional(bool()),
+    }),
+    output: Receipt,
   },
 });
 

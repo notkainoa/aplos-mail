@@ -11,6 +11,7 @@ import {
   openEnum,
   text,
 } from '../schemas/common';
+import { Attendee, EventTime } from '../schemas/calendar';
 import { PAPER_COLOR_TOKENS } from './kit';
 import { IrreversibleAction, PanelDepth, PanelMail, PanelName, SectionName } from './manifest';
 
@@ -35,6 +36,29 @@ const Cursor = line(500);
 /** One fact a brief names, with its value copied exactly (item 16). */
 export const PanelRecordFact = z.object({ name: line(100), value: text(1_000) });
 export const PanelTopicMatch = z.object({ topic: line(200), sure: z.boolean() });
+
+/** An answer to an invitation, in the words Home's buttons use. */
+export const RsvpAnswer = choice(['yes', 'maybe', 'no']);
+export type RsvpAnswer = z.infer<typeof RsvpAnswer>;
+
+/**
+ * The invitation a conversation carries, as the reader's invitation card shows it (DESIGN.md §7.5): enough for the
+ * card's words and for Yes, Maybe and No in Needs you. `answer` is yours so far; absent, you haven't answered.
+ */
+export const PanelInvite = z.object({
+  title: text(1_000),
+  start: EventTime,
+  end: EventTime,
+  allDay: z.boolean(),
+  location: z.optional(text(2_000)),
+  conference: z.optional(z.object({ url: text(2_000), label: z.optional(line(200)) })),
+  organizer: z.optional(Attendee),
+  attendees: z.array(Attendee).check(z.maxLength(200)),
+  answer: z.optional(openEnum(['yes', 'maybe', 'no'])),
+  /** False when the calendar won't take an answer (you organised it, or it was cancelled): no buttons. */
+  canAnswer: z.boolean(),
+});
+export type PanelInvite = z.infer<typeof PanelInvite>;
 
 /**
  * One conversation as a panel sees it with the record grant: item 31's fields plus the headers a row shows. None of it
@@ -64,6 +88,7 @@ export const PanelRecord = z.object({
   /** The model's name, for `decisions` and `thinking`. */
   model: z.optional(line(200)),
   decidedAt: EpochMs,
+  invite: z.optional(PanelInvite),
   headers: z.object({
     from: z.object({ name: z.optional(line(200)), address: z.optional(line(320)) }),
     subject: line(2_000),

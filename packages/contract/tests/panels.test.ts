@@ -87,6 +87,32 @@ const record: PanelRecord = {
     messageCount: 2,
   },
 };
+const invited: PanelRecord = {
+  ...record,
+  conversationId: 'acct-1:t-2',
+  job: 'ask',
+  section: 'needsYou',
+  invite: {
+    title: 'Design review',
+    start: { type: 'utc', utc: 1_764_200_000_000 },
+    end: { type: 'utc', utc: 1_764_202_700_000 },
+    allDay: false,
+    location: 'Room 4',
+    conference: { url: 'https://meet.example/abc', label: 'Meet' },
+    organizer: {
+      address: 'noor@team.example',
+      name: 'Noor',
+      response: 'accepted',
+      organizer: true,
+      self: false,
+    },
+    attendees: [
+      { address: 'me@home.example', response: 'needsAction', organizer: false, self: true },
+    ],
+    answer: 'maybe',
+    canAnswer: true,
+  },
+};
 const theme = {
   scheme: 'light',
   colors: Object.fromEntries(PAPER_COLOR_TOKENS.map(token => [token, '#000000'])),
@@ -141,6 +167,7 @@ const coreToPanel = [
   },
   { v, type: 'section', req: 'r1', section: 'updates', records: [record], next: 'c2' },
   { v, type: 'conversation', req: 'r2', record },
+  { v, type: 'conversation', req: 'r2', record: invited },
   { v, type: 'keys', req: 'r3', keys },
   { v, type: 'keys', keys },
   { v, type: 'theme', req: 'r4', theme },
