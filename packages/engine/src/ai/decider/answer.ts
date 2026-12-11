@@ -92,15 +92,22 @@ const wholeToken = (token: string) =>
 
 /**
  * The named facts the model copied exactly from the text, each as a whole (a tracking code cut short is not the code);
- * a missing, changed or cut one is left out.
+ * a missing, changed or cut one is left out. When the model omits a fact, an optional structured-markup backstop may
+ * supply it, still verified verbatim against `source`.
  */
 export function copiedFacts(
   named: readonly string[],
   answer: Pick<ModelAnswer, 'facts'>,
   source: string,
+  backstop?: Readonly<Record<string, string>>,
 ): RecordFact[] {
   return named.flatMap(name => {
-    const given = Object.hasOwn(answer.facts, name) ? answer.facts[name] : undefined;
+    const hasModel = Object.hasOwn(answer.facts, name);
+    const given = hasModel
+      ? answer.facts[name]
+      : backstop && Object.hasOwn(backstop, name)
+        ? backstop[name]
+        : undefined;
     const value = typeof given === 'string' ? given.trim() : '';
     return value && wholeToken(value).test(source) ? [{ name, value }] : [];
   });

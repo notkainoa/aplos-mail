@@ -2,6 +2,13 @@ import type { ModelRef } from '@aplos/contract';
 import type { Job } from '../jobs';
 import { fromPerson, JOB_SECTION, type RecordWrite, type Treatment } from '../record';
 import { askedTopics, copiedFacts, numbersCopied, type ModelAnswer } from './answer';
+import {
+  backstopFacts,
+  extractItemFacts,
+  unseenEmails,
+  verificationSource,
+  type StructuredExtractResult,
+} from './structured';
 import type { DeciderItem, MatchedTreatment, Placement } from './types';
 
 /** Our default shapes per job when no treatment block matches (RETHINK.md Part 1 item 3). */
@@ -19,24 +26,16 @@ export const SHORT_PERSON_CHARS = 300;
 
 const HIDDEN_SIDE = new Set<Job>(['record', 'other']);
 
-/** The emails after `seenUpTo`, oldest first; at least the newest. */
-function unseen(item: DeciderItem) {
-  const emails = [...(item.earlier ?? []), item.newest];
-  const seen = item.seenUpTo ? emails.findIndex(e => e.remoteId === item.seenUpTo) : -1;
-  const after = emails.slice(seen + 1);
-  return after.length ? after : [item.newest];
-}
-
 /** The text the short version and the copied facts must come from: only what is new since `seenUpTo`. */
 export function newText(item: DeciderItem) {
-  return unseen(item)
+  return unseenEmails(item)
     .map(e => e.text)
     .join('\n\n');
 }
 
 /** The unseen emails before the newest, the context a model reads after the newest one. */
 export function earlierNewText(item: DeciderItem) {
-  return unseen(item)
+  return unseenEmails(item)
     .slice(0, -1)
     .map(e => e.text)
     .join('\n\n');
@@ -49,6 +48,8 @@ export interface Decided {
   /** The job the plain facts were sure of; the model only fills in the rest. */
   pinned?: Job;
   sureAt: number;
+  /** Pre-extracted structured facts for this conversation, when already computed before the call. */
+  extracted?: StructuredExtractResult;
 }
 
 /** Unsure mail stays on the visible side (Part 1 item 9): a guessed record or promo is not filed away. */
@@ -72,15 +73,25 @@ function wantedOf(item: DeciderItem, job: Job, placed: Placement | undefined): M
 }
 
 /** Shown in full, keeping any fact of a brief that was copied exactly. */
-function fullKeeping(wanted: MatchedTreatment, answer: ModelAnswer, source: string): Shaped {
+function fullKeeping(
+  wanted: MatchedTreatment,
+  answer: ModelAnswer,
+  source: string,
+  backstop: Readonly<Record<string, string>>,
+): Shaped {
   if (wanted.shape !== 'brief') return FULL;
-  const facts = copiedFacts(wanted.facts ?? [], answer, source);
+  const facts = copiedFacts(wanted.facts ?? [], answer, source, backstop);
   return { ...FULL, facts: facts.length ? facts : null };
 }
 
 /** Every fact copied exactly is kept; the brief shows only when each required one is there, else the email is full. */
-function briefOf(wanted: MatchedTreatment, answer: ModelAnswer, source: string): Shaped {
-  const facts = copiedFacts(wanted.facts ?? [], answer, source);
+function briefOf(
+  wanted: MatchedTreatment,
+  answer: ModelAnswer,
+  source: string,
+  backstop: Readonly<Record<string, string>>,
+): Shaped {
+  const facts = copiedFacts(wanted.facts ?? [], answer, source, backstop);
   const copied = new Set(facts.map(f => f.name));
   const required = wanted.required ?? wanted.facts ?? [];
   if (required.every(name => copied.has(name)))
@@ -94,17 +105,20 @@ function shapeOf(
   answer: ModelAnswer,
   sure: boolean,
   wanted: MatchedTreatment,
+  extracted: StructuredExtractResult,
 ): Shaped {
   if (!sure) return FULL;
   if (wanted.shape === 'hidden') return { treatment: 'hidden', short: null, facts: null };
   if (wanted.shape === 'full') return FULL;
-  const source = newText(item);
-  if (fromPerson(item.input) && source.length < SHORT_PERSON_CHARS)
-    return fullKeeping(wanted, answer, source);
+  const body = newText(item);
+  const source = verificationSource(item, body, extracted);
+  const backstop = backstopFacts(extracted);
+  if (fromPerson(item.input) && body.length < SHORT_PERSON_CHARS)
+    return fullKeeping(wanted, answer, source, backstop);
   if (!answer.short || !numbersCopied(answer.short, source))
-    return fullKeeping(wanted, answer, source);
+    return fullKeeping(wanted, answer, source, backstop);
   if (wanted.shape === 'line') return { treatment: 'line', short: answer.short, facts: null };
-  return briefOf(wanted, answer, source);
+  return briefOf(wanted, answer, source, backstop);
 }
 
 const MODEL_WHY = 'The model read it.';
@@ -122,7 +136,8 @@ export function modelRecord(item: DeciderItem, decided: Decided): RecordWrite {
   );
   const topics = asked.length ? asked : null;
   const placed = item.place?.({ job, mailKind, topics });
-  const shaped = shapeOf(item, answer, sure, wantedOf(item, job, placed));
+  const extracted = decided.extracted ?? extractItemFacts(item);
+  const shaped = shapeOf(item, answer, sure, wantedOf(item, job, placed), extracted);
   return {
     kind: 'record',
     accountId: item.accountId,

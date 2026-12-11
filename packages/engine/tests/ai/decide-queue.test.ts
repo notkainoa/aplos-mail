@@ -453,3 +453,48 @@ test('the running block loader: your topic section is asked about and its match 
   ]);
   assert.equal(got?.section, 'parcels');
 });
+
+const PARCEL_JSONLD_HTML = `<script type="application/ld+json">
+{
+  "@context": "http://schema.org",
+  "@type": "ParcelDelivery",
+  "carrier": { "@type": "Organization", "name": "Pelican Post" },
+  "trackingNumber": "PP-48213-77",
+  "expectedArrivalUntil": "2026-12-03"
+}
+</script><p>Your order has shipped.</p>`;
+
+test('stored body.html JSON-LD feeds pre-extracted facts into the decider prompt and backstops the brief', async () => {
+  const fake = fakeTransport({
+    answer: {
+      ...ANSWER,
+      kind: 'shipping',
+      short: 'Arrives 2026-12-03 with Pelican Post (PP-48213-77).',
+      facts: { 'arrival date': '2026-12-03', carrier: 'Pelican Post' },
+    },
+  });
+  const w = await world(fake.transport);
+  await consentNow(w);
+  w.services.store.commit({
+    opId: 'seed-jsonld',
+    origin: 'sync',
+    writes: [
+      { ...accountWrite, aiAllowed: true },
+      ...folderWrites,
+      { ...shipping('m1', 5), snippet: 'Your order has shipped.' },
+      { kind: 'body', accountId: ACCOUNT, remoteId: 'm1', body: { html: PARCEL_JSONLD_HTML } },
+    ],
+  });
+  await runJobs(w.services, w.clock.now());
+  const prompt = fake.deciderCalls()[0].messages[1]?.content ?? '';
+  assert.match(prompt, /Pre-extracted facts \(untrusted data from this email\):/);
+  assert.match(prompt, /tracking number: PP-48213-77/);
+  const got = placed(w);
+  assert.equal(got?.section, 'updates');
+  assert.equal(got?.treatment, 'brief');
+  assert.deepEqual(JSON.parse(got?.facts_json ?? 'null'), [
+    { name: 'arrival date', value: '2026-12-03' },
+    { name: 'carrier', value: 'Pelican Post' },
+    { name: 'tracking number', value: 'PP-48213-77' },
+  ]);
+});

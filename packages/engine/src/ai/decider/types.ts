@@ -35,6 +35,8 @@ export interface Placement {
 export interface DeciderEmail {
   remoteId: string;
   text: string;
+  /** Optional stored HTML for deterministic structured-fact pre-extraction (JSON-LD, tables). */
+  html?: string;
 }
 
 /** One conversation to decide, from its newest email (RETHINK.md Part 1 item 13). */

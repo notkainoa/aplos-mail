@@ -148,7 +148,9 @@ function emailsOf(q: StoreReader, accountId: string, threadId: number): DeciderE
   return rows.map(m => {
     const body = readBody(q, accountId, m.remote_id);
     const text = body?.text ?? (body?.html ? plain(body.html) : (m.snippet ?? ''));
-    return { remoteId: m.remote_id, text };
+    return body?.html
+      ? { remoteId: m.remote_id, text, html: body.html }
+      : { remoteId: m.remote_id, text };
   });
 }
 

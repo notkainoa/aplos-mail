@@ -1,6 +1,14 @@
 export { decide, decideMany, DEFAULT_DECIDER_CONFIG, sureJobOf } from './decide';
 export { memoryUsage } from './budget';
 export { DECIDER_SYSTEM, deciderPrompt } from './prompts';
+export { extractItemFacts, extractStructuredFacts } from './structured';
+export type {
+  ExtractedFact,
+  ExtractedKind,
+  FactSource,
+  StructuredExtractInput,
+  StructuredExtractResult,
+} from './structured';
 export type {
   DailyCap,
   DeciderConfig,

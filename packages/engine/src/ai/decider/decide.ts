@@ -7,6 +7,7 @@ import { parseAnswers, type ModelAnswer } from './answer';
 import { capOpen, spend, turnTokens } from './budget';
 import { DEFAULT_SHAPE, earlierNewText, modelRecord } from './build';
 import { DECIDER_SYSTEM, deciderPrompt, type PromptEmail } from './prompts';
+import { extractItemFacts, type StructuredExtractResult } from './structured';
 import type { DeciderConfig, DeciderDeps, DeciderItem } from './types';
 
 /**
@@ -30,6 +31,7 @@ const ANSWER_TOKENS = 600;
 interface Pending {
   index: number;
   item: DeciderItem;
+  extracted: StructuredExtractResult;
   pinned?: Job;
   first?: ModelAnswer;
 }
@@ -73,6 +75,7 @@ function promptEmail(p: Pending, id: string): PromptEmail {
     job: p.pinned,
     facts: p.item.treatment?.shape === 'brief' ? (p.item.treatment.facts ?? []) : [],
     topics: (p.item.topics ?? []).map(t => t.topic),
+    extracted: p.extracted.facts,
   };
 }
 
@@ -130,6 +133,7 @@ async function firstPass(
           by: 'decisions',
           pinned: p.pinned,
           sureAt: config.sureAt,
+          extracted: p.extracted,
         });
       else escalate.push({ ...p, first: answer });
     });
@@ -146,6 +150,7 @@ function fallback(p: Pending, config: DeciderConfig) {
     by: 'decisions',
     pinned: p.pinned,
     sureAt: config.sureAt,
+    extracted: p.extracted,
   });
 }
 
@@ -167,6 +172,7 @@ async function secondPass(
             by: 'thinking',
             pinned: p.pinned,
             sureAt: config.sureAt,
+            extracted: p.extracted,
           })
         : fallback(p, config);
     });
@@ -186,7 +192,7 @@ export async function decideMany(
     if (item.current?.decidedBy === 'you') return;
     const pinned = sureJobOf(item.input, item.newest.text);
     if (!aiOn || factsSuffice(item, pinned)) results[index] = facts(item);
-    else pending.push({ index, item, pinned });
+    else pending.push({ index, item, extracted: extractItemFacts(item), pinned });
   });
   const escalate = await firstPass(pending, results, config, deps);
   await secondPass(escalate, results, config, deps);
