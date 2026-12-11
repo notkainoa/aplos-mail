@@ -2,12 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PanelManifest, SectionName } from '../src/panels/manifest';
 import {
+  BlockOffer,
   CoreToPanel,
   PANEL_PROTOCOL_VERSION,
   PanelAction,
+  PanelGrant,
+  PanelOffer,
+  PanelRecord,
   PanelToCore,
   RecordChange,
-  type PanelRecord,
+  type RsvpAnswer,
 } from '../src/panels/protocol';
 import { PAPER_COLOR_TOKENS } from '../src/panels/kit';
 
@@ -93,7 +97,7 @@ const invited: PanelRecord = {
   conversationId: 'acct-1:t-2',
   job: 'ask',
   section: 'needsYou',
-  due: 1_764_100_000_000,
+  due: { date: '2025-11-26', source: 'structured' },
   back: 1_764_050_000_000,
   invite: {
     title: 'Design review',
@@ -157,6 +161,7 @@ const panelToCore = [
   { v, type: 'open', conversationId },
   { v, type: 'key', chord: 'c' },
   { v, type: 'key', chord: 'shift+r', conversationId },
+  { v, type: 'key', chord: '#', conversationId, selectedIds: [conversationId, 'acct-1:t-2'] },
 ];
 
 const coreToPanel = [
@@ -269,18 +274,70 @@ test('the home order names sections, and nothing else', () => {
 test('a panel answers an invitation only with Yes, Maybe or No, and holds it only by its manifest', () => {
   const rsvp = (answer: string) =>
     PanelAction.safeParse({ op: 'rsvp', conversationId, answer }).success;
-  assert.ok(rsvp('maybe'));
+  const answer: RsvpAnswer = 'maybe';
+  assert.ok(rsvp(answer));
   assert.ok(!rsvp('accepted'), "the calendar's words are the core's to map");
   assert.ok(PanelManifest.safeParse({ ...home, held: ['rsvp'] }).success);
   assert.ok(!PanelManifest.safeParse({ ...home, held: ['send'] }).success, 'send is irreversible');
 });
 
-test('an accepted offer is a block file the core sent, never more', () => {
+test('PanelRecord.due carries a LocalDate and DueSource, not an epoch number', () => {
+  for (const source of ['user', 'structured', 'ai', 'calendar']) {
+    const parsed = PanelRecord.safeParse({ ...record, due: { date: '2025-11-26', source } });
+    assert.ok(parsed.success, source);
+  }
+  assert.ok(!PanelRecord.safeParse({ ...record, due: 1_764_100_000_000 }).success);
+  assert.ok(
+    !PanelRecord.safeParse({ ...record, due: { date: '2025-02-30', source: 'user' } }).success,
+  );
+  assert.ok(!PanelRecord.safeParse({ ...record, due: { date: '2025-11-26' } }).success);
+});
+
+test('a handed-on key keeps both conversationId and selectedIds within bounds', () => {
+  const bulk = {
+    v,
+    type: 'key',
+    chord: '#',
+    conversationId,
+    selectedIds: [conversationId, 'acct-1:t-2'],
+  };
+  assert.deepEqual(PanelToCore.parse(bulk), bulk);
+  assert.ok(!PanelToCore.safeParse({ ...bulk, selectedIds: [''] }).success);
+  const tooMany = Array.from({ length: 10_001 }, (_, i) => `acct-1:t-${i}`);
+  assert.ok(!PanelToCore.safeParse({ ...bulk, selectedIds: tooMany }).success);
+});
+
+test('an accepted or confirmed panel offer is a non-empty treatment block, never a section move', () => {
   const accept = (o: unknown) => PanelAction.safeParse({ op: 'acceptOffer', offer: o }).success;
+  const confirmed = (offers: unknown) =>
+    CoreToPanel.safeParse({ v, type: 'confirmed', id, offers }).success;
+  const sectionOffer = {
+    scope: 'sender',
+    kind: 'section',
+    name: 'needsYou',
+    block: '{"match":{"from":"noor@team.example"}}',
+  };
   assert.ok(accept(offer));
+  assert.ok(PanelOffer.safeParse(offer).success);
+  assert.ok(confirmed([offer]));
+  assert.ok(BlockOffer.safeParse(sectionOffer).success, 'Record/correct keeps section offers');
+  assert.ok(!accept(sectionOffer), 'panels cannot accept section offers');
+  assert.ok(!confirmed([sectionOffer]), 'core never sends section offers over the panel wall');
   assert.ok(!accept({ ...offer, scope: 'everyone' }));
   assert.ok(!accept({ ...offer, name: '../keys' }));
+  assert.ok(!accept({ ...offer, block: '' }));
+  assert.ok(!BlockOffer.safeParse({ ...sectionOffer, block: '' }).success);
+  assert.ok(!confirmed([{ ...offer, block: '' }]));
   assert.ok(!accept({ ...offer, block: 'x'.repeat(10_001) }));
+  assert.ok(!confirmed(Array.from({ length: 21 }, () => offer)));
+});
+
+test('PanelGrant.held enforces the held action list and length bound', () => {
+  const base = { mail: 'all', depth: 'record', irreversible: [] };
+  assert.ok(PanelGrant.safeParse({ ...base, held: [] }).success);
+  assert.ok(PanelGrant.safeParse({ ...base, held: ['rsvp'] }).success);
+  assert.ok(!PanelGrant.safeParse({ ...base, held: ['rsvp', 'rsvp'] }).success);
+  assert.ok(!PanelGrant.safeParse({ ...base, held: ['send'] }).success);
 });
 
 test('a newer core may add a status state, and a panel still reads it', () => {

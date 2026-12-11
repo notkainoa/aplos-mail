@@ -7,13 +7,16 @@ import {
   EpochMs,
   Id,
   line,
+  LocalDate,
   OpId,
   openEnum,
   text,
 } from '../schemas/common';
 import { Attendee, EventTime } from '../schemas/calendar';
+import { DueSource } from '../schemas/mail';
 import { PAPER_COLOR_TOKENS } from './kit';
 import {
+  HELD_ACTIONS,
   HeldAction,
   IrreversibleAction,
   PanelDepth,
@@ -46,6 +49,11 @@ export const PanelTopicMatch = z.object({ topic: line(200), sure: z.boolean() })
 
 /** An answer to an invitation, in the words Home's buttons use. */
 export const RsvpAnswer = choice(['yes', 'maybe', 'no']);
+export type RsvpAnswer = z.infer<typeof RsvpAnswer>;
+
+/** When a conversation is due and where that date came from (DESIGN.md §7.2). */
+export const PanelRecordDue = z.object({ date: LocalDate, source: DueSource });
+export type PanelRecordDue = z.infer<typeof PanelRecordDue>;
 
 /**
  * The invitation a conversation carries, as the reader's invitation card shows it (DESIGN.md §7.5): enough for the
@@ -66,6 +74,8 @@ export const PanelInvite = z.object({
 });
 export type PanelInvite = z.infer<typeof PanelInvite>;
 
+const BlockText = text(10_000).check(z.minLength(1));
+
 /**
  * "Do this for all from this sender / of this kind" (RETHINK.md Part 3 item 32, Part 1 item 8): the block file a yes
  * would write, as JSON text. A correction's and a learning offer's shape alike.
@@ -74,9 +84,21 @@ export const BlockOffer = z.object({
   scope: choice(['sender', 'kind']),
   kind: choice(['section', 'treatment']),
   name: SectionName,
-  block: text(10_000),
+  block: BlockText,
 });
 export type BlockOffer = z.infer<typeof BlockOffer>;
+
+/**
+ * A block offer that crosses the panel wall: only treatment blocks, so a panel can offer and accept changes to how mail
+ * is shown and never where it goes.
+ */
+export const PanelOffer = z.object({
+  scope: choice(['sender', 'kind']),
+  kind: z.literal('treatment'),
+  name: SectionName,
+  block: BlockText,
+});
+export type PanelOffer = z.infer<typeof PanelOffer>;
 
 /** Where first sync stands, for "Your first mail is on its way." over an empty Home (DESIGN.md §7.2, §7.12). */
 export const PanelStatus = z.object({
@@ -115,7 +137,7 @@ export const PanelRecord = z.object({
   model: z.optional(line(200)),
   decidedAt: EpochMs,
   /** When it's due (a bill, a reply someone asked for by a date); the core orders Needs you by it. */
-  due: z.optional(EpochMs),
+  due: z.optional(PanelRecordDue),
   /** When it came back from Later, until you act on it. */
   back: z.optional(EpochMs),
   invite: z.optional(PanelInvite),
@@ -154,7 +176,7 @@ export const PanelGrant = z.object({
   mail: PanelMail,
   depth: PanelDepth,
   irreversible: z.array(IrreversibleAction),
-  held: z.optional(z.array(HeldAction)),
+  held: z.optional(z.array(HeldAction).check(z.maxLength(HELD_ACTIONS.length))),
 });
 export type PanelGrant = z.infer<typeof PanelGrant>;
 
@@ -187,8 +209,8 @@ export const PanelAction = z.discriminatedUnion('op', [
     section: z.optional(SectionName),
     treatment: z.optional(choice(['line', 'brief', 'full', 'hidden'])),
   }),
-  /** Yes to an offer the core sent with `confirmed`: it writes that block file, with history and Undo, and no other. */
-  z.object({ op: z.literal('acceptOffer'), offer: BlockOffer }),
+  /** Yes to an offer the core sent with `confirmed`: it writes that treatment block file, with history and Undo, and no other. */
+  z.object({ op: z.literal('acceptOffer'), offer: PanelOffer }),
   z.object({ op: z.literal('rsvp'), ...Conversation, answer: RsvpAnswer }),
   z.object({ op: z.literal('send'), draftId: Id }),
   z.object({
@@ -224,9 +246,16 @@ export const PanelToCore = z.discriminatedUnion('type', [
   z.object({ v, type: z.literal('open'), ...Conversation }),
   /**
    * A key the panel has no binding for, handed on so the core's own keys (C, /, ⌃1) still work. `conversationId` is the
-   * one under the panel's cursor, for the keys about it (R, F, D, B, Space).
+   * one under the panel's cursor, for the keys about it (R, F, D, B, Space); `selectedIds` is the checked selection for
+   * bulk keys such as Trash.
    */
-  z.object({ v, type: z.literal('key'), chord: line(40), conversationId: z.optional(Id) }),
+  z.object({
+    v,
+    type: z.literal('key'),
+    chord: line(40),
+    conversationId: z.optional(Id),
+    selectedIds: z.optional(z.array(Id).check(z.maxLength(10_000))),
+  }),
 ]);
 export type PanelToCore = z.infer<typeof PanelToCore>;
 
@@ -278,7 +307,12 @@ export const CoreToPanel = z.discriminatedUnion('type', [
   /** A read outside the grant, or one that failed. `reason` is a plain sentence. */
   z.object({ v, type: z.literal('readRefused'), req: Req, reason: line(300) }),
   /** `offers`: after a correction, what a yes would do for all such mail (only offers that change how mail is shown). */
-  z.object({ v, type: z.literal('confirmed'), id: OpId, offers: z.optional(z.array(BlockOffer)) }),
+  z.object({
+    v,
+    type: z.literal('confirmed'),
+    id: OpId,
+    offers: z.optional(z.array(PanelOffer).check(z.maxLength(20))),
+  }),
   /** The panel puts its copy back and shows `reason` with Retry ("Couldn't mark Done."). */
   z.object({ v, type: z.literal('refused'), id: OpId, reason: line(300) }),
   z.object({ v, type: z.literal('changed'), changes: z.array(RecordChange) }),

@@ -12843,6 +12843,7 @@
                 },
                 "block": {
                   "type": "string",
+                  "minLength": 1,
                   "maxLength": 10000
                 }
               },
@@ -12989,7 +12990,16 @@
                 "$ref": "#/components/schemas/EpochMs"
               },
               "due": {
-                "$ref": "#/components/schemas/EpochMs"
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "$ref": "#/components/schemas/LocalDate"
+                  },
+                  "source": {
+                    "$ref": "#/components/schemas/DueSource"
+                  }
+                },
+                "required": ["date", "source"]
               },
               "back": {
                 "$ref": "#/components/schemas/EpochMs"
@@ -13269,7 +13279,16 @@
                   "$ref": "#/components/schemas/EpochMs"
                 },
                 "due": {
-                  "$ref": "#/components/schemas/EpochMs"
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "$ref": "#/components/schemas/LocalDate"
+                    },
+                    "source": {
+                      "$ref": "#/components/schemas/DueSource"
+                    }
+                  },
+                  "required": ["date", "source"]
                 },
                 "back": {
                   "$ref": "#/components/schemas/EpochMs"
@@ -13444,6 +13463,7 @@
                 },
                 "block": {
                   "type": "string",
+                  "minLength": 1,
                   "maxLength": 10000
                 }
               },
