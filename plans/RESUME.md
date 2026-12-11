@@ -1,4 +1,6 @@
-# Resuming the revamp in lean mode (started early, on 2026-10-28 at the owner's request)
+# Resuming the revamp in lean mode (historical — 2026-10-28, superseded)
+
+> **Superseded (2026-12-11):** This file was the 2026-10-28 pause/resume note for the pre-0.0.1 revamp on `revamp`. Do **not** launch the old threads or follow the Claude Sonnet/Opus instructions below. For the current active plan on `next` (multi-machine + Gemini 4 Neon / SWE 2.1 routing), read [RETHINK.md](RETHINK.md), [next/README.md](next/README.md) and [next/EXECUTION.md](next/EXECUTION.md).
 
 > **What this means:** tomorrow the revamp restarts with fresh, cheaper threads. There are three building threads plus the Integrator, Sonnet by default, and every rule in roadmap §5.1a applies. Everything paused tonight is either pushed, or still on disk in its worktree, so nothing is lost.
 
