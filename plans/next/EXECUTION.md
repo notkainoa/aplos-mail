@@ -12,7 +12,7 @@ Updated 2026-12-11. This is the operational playbook for clearing the `next` int
 |---|---|---|---|
 | **This Mac** (local) | macOS, full-access | **Main Chat (Master / Integrator)**, Lead A (CI/budgets), merge waves into `next`, `verify:release:real`, Electron E2E | Keep 1 clean `next` verification worktree (`npm ci`) |
 | **Kainoa's MacBook Pro** | Linked (`reachable`, full-access) | **Lead C** — Visual / UI / Paper / Electron / Security lanes (`#707`, `#704`, `S2f`, `#687`, deny-by-default scope gate, `Settings` login switch; UI conflict escalations from Lead A's `#693`/`#697`/`#698`/`#699`) | Ready immediately |
-| **`kainoas-linux-mba`** | Linked (currently `expired` since 2026-12-03) | **Lead B** — Headless engine/blocks/contract/AI lanes (`#700`, `#705`, `#703`, `#695`, `#701`, `#702`, `#661`, **B6f**, **S1 invite-link**, structured facts, migration CI, `retention.ts` body-cache hardening) | **Re-link first** via `t3_environment_link` before Wave 1 |
+| **`kainoas-linux-mba`** | Linked (currently `expired` since 2026-12-03) | **Lead B** — Headless engine/blocks/contract/AI lanes (`#695`, `#701`, `#702`, **B6f**, **S1 invite-link**, structured facts, `retention.ts` body-cache hardening); plus **Lead A**'s Linux headless refreshes/CI (`#700`, `#705`, `#703`, `#661`, migration CI) | **Re-link first** via `t3_environment_link` before Wave 1 |
 
 > **Worktree rule:** Never symlink `node_modules` across worktrees (breaks workspace typecheck). Run `npm ci` once per worktree. Do not exceed ~5 simultaneous full `npm run check` runs on one host or CPU contention triggers timeouts/flakes (`record-api.test.ts`, `blocks/live.test.ts`, `host-files.test.ts`).
 
