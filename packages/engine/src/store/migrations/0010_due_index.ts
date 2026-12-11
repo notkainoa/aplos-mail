@@ -6,7 +6,7 @@ import type { Migration } from '../migrate';
  * Home order, so neither page sorts the whole section.
  */
 const statements: string[] = [
-  `CREATE INDEX thread_workflow_due_home ON thread_workflow(due_date, last_date DESC, thread_id DESC)
+  `CREATE INDEX IF NOT EXISTS thread_workflow_due_home ON thread_workflow(due_date, last_date DESC, thread_id DESC)
    WHERE due_date IS NOT NULL`,
 ];
 

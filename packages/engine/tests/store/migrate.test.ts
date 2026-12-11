@@ -367,6 +367,19 @@ test('v9 to v10 indexes dated workflow rows in due order without a sort step', (
   try {
     const db = file.open();
     migrate(db, MIGRATIONS.slice(0, 9));
+    db.prepare(
+      `INSERT INTO accounts(id, provider, address, capabilities, status, created_at, updated_at)
+       VALUES('acct-1', 'google', 'a@b.c', '{}', 'ok', 0, 0)`,
+    ).run();
+    db.prepare(
+      `INSERT INTO threads(id, account_id, remote_id, last_date, msg_count, unread_count, flagged, has_attach, rev)
+       VALUES(7, 'acct-1', 'T-1', 4200, 1, 0, 0, 0, 1), (8, 'acct-1', 'T-2', 5000, 1, 0, 0, 0, 1)`,
+    ).run();
+    db.prepare(
+      `INSERT INTO thread_workflow(thread_id, account_id, sync_key, status, due_date, due_source, last_date)
+       VALUES(7, 'acct-1', 'T-1', 'new', '2026-12-10', 'user', 4200),
+             (8, 'acct-1', 'T-2', 'new', NULL, NULL, 5000)`,
+    ).run();
     db.close();
 
     const db2 = file.open();
@@ -375,6 +388,14 @@ test('v9 to v10 indexes dated workflow rows in due order without a sort step', (
       .prepare("SELECT sql FROM sqlite_master WHERE name = 'thread_workflow_due_home'")
       .get<{ sql: string }>()!;
     assert.ok(index.sql.includes('WHERE due_date IS NOT NULL'), index.sql);
+    const dated = db2
+      .prepare(
+        `SELECT thread_id FROM thread_workflow WHERE due_date IS NOT NULL
+         ORDER BY due_date, last_date DESC, thread_id DESC`,
+      )
+      .all()
+      .map(r => r.thread_id);
+    assert.deepEqual(dated, [7]);
     const plan = db2
       .prepare(
         `EXPLAIN QUERY PLAN SELECT thread_id FROM thread_workflow WHERE due_date IS NOT NULL

@@ -69,6 +69,7 @@ interface Row {
   status: string | null;
   later_until: number | null;
   hidden_from_home: number | null;
+  sort_date: number;
 }
 
 const COLUMNS = `SELECT r.thread_id, t.account_id, t.remote_id, r.decided_from, r.seen_upto, r.job, r.kind, r.section,
@@ -76,15 +77,34 @@ const COLUMNS = `SELECT r.thread_id, t.account_id, t.remote_id, r.decided_from, 
   t.subject, t.last_date, t.unread_count, t.msg_count, m.from_name, m.from_addr,
   w.due_date, w.due_source, w.status, w.later_until, w.hidden_from_home`;
 
-const SELECT = `${COLUMNS}
+const SELECT = `${COLUMNS}, r.last_date AS sort_date
 FROM thread_record r JOIN threads t ON t.id = r.thread_id
 LEFT JOIN thread_workflow w ON w.thread_id = r.thread_id
 LEFT JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from`;
 
-const DATED_SELECT = `${COLUMNS}
-FROM thread_workflow w JOIN thread_record r ON r.thread_id = w.thread_id
+/**
+ * Drives from `thread_workflow_due_home` via `CROSS JOIN` so SQLite cannot flip to `thread_record_home` and sort
+ * the whole section in a temporary B-tree.
+ */
+const DATED_SELECT = `${COLUMNS}, w.last_date AS sort_date
+FROM thread_workflow w INDEXED BY thread_workflow_due_home
+CROSS JOIN thread_record r ON r.thread_id = w.thread_id
 JOIN threads t ON t.id = r.thread_id
 LEFT JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from`;
+
+const DATED_WHERE = 'WHERE r.section = ? AND w.due_date IS NOT NULL';
+const DATED_ORDER = 'ORDER BY w.due_date, w.last_date DESC, w.thread_id DESC LIMIT ?';
+const HOME_ORDER = 'ORDER BY r.last_date DESC, r.thread_id DESC LIMIT ?';
+
+/** The exact SQL `Record/home` runs for each page shape, exported so tests assert their query plans. */
+export const HOME_QUERIES = {
+  datedFirst: `${DATED_SELECT} ${DATED_WHERE} ${DATED_ORDER}`,
+  datedNext: `${DATED_SELECT} ${DATED_WHERE} AND w.due_date >= ? AND (w.due_date > ? OR (w.due_date = ? AND (w.last_date, w.thread_id) < (?, ?))) ${DATED_ORDER}`,
+  undatedFirst: `${SELECT} WHERE r.section = ? AND w.due_date IS NULL ${HOME_ORDER}`,
+  undatedNext: `${SELECT} WHERE r.section = ? AND w.due_date IS NULL AND (r.last_date, r.thread_id) < (?, ?) ${HOME_ORDER}`,
+  sectionFirst: `${SELECT} WHERE r.section = ? ${HOME_ORDER}`,
+  sectionNext: `${SELECT} WHERE r.section = ? AND (r.last_date, r.thread_id) < (?, ?) ${HOME_ORDER}`,
+} as const;
 
 const parsed = <T>(json: string | null): T | undefined =>
   json ? (JSON.parse(json) as T) : undefined;
@@ -212,10 +232,21 @@ const cursorText = (c: Cursor) => `${c.section}|${c.date}|${c.threadId}|${c.due}
 
 function cursorOf(text: string | undefined): Cursor | undefined {
   if (text === undefined) return undefined;
-  const [section, date, threadId, due = UNDATED] = text.split('|');
-  if (!section || !Number.isSafeInteger(Number(date)) || !Number.isSafeInteger(Number(threadId)))
+  const parts = text.split('|');
+  const [section, date, threadId, due = UNDATED] = parts;
+  const valid =
+    (parts.length === 3 || parts.length === 4) &&
+    Boolean(section) &&
+    date !== undefined &&
+    /^-?\d+$/.test(date) &&
+    threadId !== undefined &&
+    /^\d+$/.test(threadId) &&
+    due.length > 0 &&
+    Number.isSafeInteger(Number(date)) &&
+    Number.isSafeInteger(Number(threadId));
+  if (!valid)
     throw new ContractError({ type: 'invalid', message: 'That page of Home is not valid.' });
-  return { section, date: Number(date), threadId: Number(threadId), due };
+  return { section: section!, date: Number(date), threadId: Number(threadId), due };
 }
 
 /**
@@ -224,30 +255,19 @@ function cursorOf(text: string | undefined): Cursor | undefined {
  */
 function sectionPage(q: StoreReader, section: string, after: Cursor | undefined, limit: number) {
   if (section === DUE_SECTION) return duePage(q, after, limit);
-  const order = 'ORDER BY r.last_date DESC, r.thread_id DESC LIMIT ?';
-  if (!after) return q.all<Row>(`${SELECT} WHERE r.section = ? ${order}`, section, limit);
-  return q.all<Row>(
-    `${SELECT} WHERE r.section = ? AND (r.last_date < ? OR (r.last_date = ? AND r.thread_id < ?)) ${order}`,
-    section,
-    after.date,
-    after.date,
-    after.threadId,
-    limit,
-  );
+  if (!after) return q.all<Row>(HOME_QUERIES.sectionFirst, section, limit);
+  return q.all<Row>(HOME_QUERIES.sectionNext, section, after.date, after.threadId, limit);
 }
 
 /** Needs you's dated conversations in `thread_workflow_due_home` order, after the cursor when it is dated. */
 function datedPage(q: StoreReader, after: Cursor | undefined, limit: number) {
-  const where = 'WHERE r.section = ? AND w.due_date IS NOT NULL';
-  const order = 'ORDER BY w.due_date, w.last_date DESC, w.thread_id DESC LIMIT ?';
-  if (!after) return q.all<Row>(`${DATED_SELECT} ${where} ${order}`, DUE_SECTION, limit);
-  const newer = `(w.last_date < ? OR (w.last_date = ? AND w.thread_id < ?))`;
+  if (!after) return q.all<Row>(HOME_QUERIES.datedFirst, DUE_SECTION, limit);
   return q.all<Row>(
-    `${DATED_SELECT} ${where} AND (w.due_date > ? OR (w.due_date = ? AND ${newer})) ${order}`,
+    HOME_QUERIES.datedNext,
     DUE_SECTION,
     after.due,
     after.due,
-    after.date,
+    after.due,
     after.date,
     after.threadId,
     limit,
@@ -256,17 +276,8 @@ function datedPage(q: StoreReader, after: Cursor | undefined, limit: number) {
 
 /** Needs you's undated conversations in `thread_record_home` order: Home's newest-first order, after the cursor. */
 function undatedPage(q: StoreReader, after: Cursor | undefined, limit: number) {
-  const where = 'WHERE r.section = ? AND w.due_date IS NULL';
-  const order = 'ORDER BY r.last_date DESC, r.thread_id DESC LIMIT ?';
-  if (!after) return q.all<Row>(`${SELECT} ${where} ${order}`, DUE_SECTION, limit);
-  return q.all<Row>(
-    `${SELECT} ${where} AND (r.last_date < ? OR (r.last_date = ? AND r.thread_id < ?)) ${order}`,
-    DUE_SECTION,
-    after.date,
-    after.date,
-    after.threadId,
-    limit,
-  );
+  if (!after) return q.all<Row>(HOME_QUERIES.undatedFirst, DUE_SECTION, limit);
+  return q.all<Row>(HOME_QUERIES.undatedNext, DUE_SECTION, after.date, after.threadId, limit);
 }
 
 /** Needs you: every dated conversation before the undated rest, so one page is the dated index then Home order. */
@@ -318,7 +329,7 @@ export async function recordHome(
     if (rows.length > limit && last)
       out.next = cursorText({
         section: last.section,
-        date: last.last_date,
+        date: last.sort_date,
         threadId: last.thread_id,
         due: last.due_date ?? UNDATED,
       });
