@@ -5,7 +5,7 @@ import { createThemeDriver, type ThemeDriverRoot } from '../ui/themeBlocks/drive
 import { HARBOR, LOW_INK_REASON } from '../ui/themeBlocks/fixtures';
 import type { ThemeBlockView, ThemeSnapshot } from '../ui/themeBlocks/port';
 import { panelGone, panelGreeted, themePanels } from '../shell/panels/open';
-import { connectThemeBlocks, type ThemeSource } from './theme-blocks';
+import { connectThemeBlocks, startThemeBlocks, type ThemeSource } from './theme-blocks';
 import type { PanelWall } from '../shell/panels/wall';
 
 // Made-up theme blocks only: Harbor from the stories, Zinc here.
@@ -250,4 +250,109 @@ test('every panel that said hello gets the new theme through its wall', () => {
   panelGone('theme-reader', readerWall);
   assert.deepEqual(boardGot, [first]);
   assert.deepEqual(readerGot, [first, second]);
+});
+
+test('connectThemeBlocks stop is idempotent on double invocation', async () => {
+  const { driver } = makeDriver();
+  let unsubCalls = 0;
+  const stop = connectThemeBlocks(
+    driver,
+    {
+      read: async () => snapshot(HARBOR),
+      subscribe: () => () => {
+        unsubCalls += 1;
+      },
+    },
+    () => undefined,
+  );
+  stop();
+  stop();
+  assert.equal(unsubCalls, 1);
+});
+
+test('startThemeBlocks returns null without a source, is idempotent, and dispose stops and clears running', async () => {
+  assert.equal(
+    startThemeBlocks(() => undefined, undefined),
+    null,
+  );
+
+  let unsubCalls = 0;
+  let listener: ((snap: ThemeSnapshot) => void) | undefined;
+  const source: ThemeSource = {
+    read: async () => snapshot(HARBOR),
+    subscribe(onChange) {
+      listener = onChange;
+      return () => {
+        unsubCalls += 1;
+        listener = undefined;
+      };
+    },
+  };
+  const firstBuilt = makeDriver();
+  const pushed: PanelTheme[] = [];
+  const handle = startThemeBlocks(
+    theme => pushed.push(theme),
+    source,
+    () => firstBuilt.driver,
+  );
+  assert.ok(handle);
+  assert.equal(
+    startThemeBlocks(
+      () => undefined,
+      source,
+      () => makeDriver().driver,
+    ),
+    handle,
+    'second start returns the live handle',
+  );
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(firstBuilt.props.get('--paper'), HARBOR.light['--paper']);
+  const countBeforeDispose = pushed.length;
+
+  handle.dispose();
+  handle.dispose();
+  assert.equal(unsubCalls, 1, 'dispose unsubscribes from BlocksSource once');
+  listener?.(snapshot(ZINC));
+  assert.equal(firstBuilt.props.get('--paper'), HARBOR.light['--paper']);
+  assert.equal(pushed.length, countBeforeDispose);
+
+  const secondBuilt = makeDriver();
+  const restarted = startThemeBlocks(
+    theme => pushed.push(theme),
+    source,
+    () => secondBuilt.driver,
+  );
+  assert.ok(restarted);
+  assert.notEqual(restarted, handle, 'after dispose, a new start creates a fresh driver');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(secondBuilt.props.get('--paper'), HARBOR.light['--paper']);
+  restarted.dispose();
+});
+
+test('startThemeBlocks disposes the created driver if source.subscribe throws', () => {
+  let disposed = 0;
+  const built = makeDriver();
+  const tracked = {
+    ...built.driver,
+    dispose() {
+      disposed += 1;
+      built.driver.dispose();
+    },
+  };
+  const brokenSource: ThemeSource = {
+    read: async () => snapshot(),
+    subscribe() {
+      throw new Error('subscribe failed');
+    },
+  };
+  assert.throws(
+    () =>
+      startThemeBlocks(
+        () => undefined,
+        brokenSource,
+        () => tracked,
+      ),
+    /subscribe failed/,
+  );
+  assert.equal(disposed, 1);
 });

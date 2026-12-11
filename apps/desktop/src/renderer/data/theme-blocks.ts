@@ -48,6 +48,7 @@ export function connectThemeBlocks(
     () => undefined,
   );
   return () => {
+    if (!live) return;
     live = false;
     unsubscribe();
     unpush();
@@ -63,16 +64,29 @@ let running: ThemeDriver | null = null;
 export function startThemeBlocks(
   push: (theme: PanelTheme) => void,
   source: ThemeSource | undefined = blocksSource(),
+  createDriver: () => ThemeDriver = createDocumentThemeDriver,
 ): ThemeDriver | null {
   if (running) return running;
   if (!source) return null;
-  const driver = createDocumentThemeDriver();
+  const driver = createDriver();
+  let stop: () => void;
   try {
-    connectThemeBlocks(driver, source, push);
+    stop = connectThemeBlocks(driver, source, push);
   } catch (error) {
     driver.dispose();
     throw error;
   }
-  running = driver;
-  return running;
+  let disposed = false;
+  const handle: ThemeDriver = {
+    ...driver,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      stop();
+      driver.dispose();
+      if (running === handle) running = null;
+    },
+  };
+  running = handle;
+  return handle;
 }

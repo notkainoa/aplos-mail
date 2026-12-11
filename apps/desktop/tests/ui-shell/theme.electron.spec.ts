@@ -73,15 +73,28 @@ async function useTheme(page: Page, name: string) {
 const carryOver = (from: string) => (to: string) =>
   cp(from, to, { recursive: true, filter: path => !basename(path).startsWith('Singleton') });
 
+/** Captures pageerror events on already-open and future windows before awaiting `firstWindow()`. */
+function collectPageErrors(aplos: AplosApp): string[] {
+  const failures: string[] = [];
+  const seen = new WeakSet<Page>();
+  const attach = (page: Page) => {
+    if (seen.has(page)) return;
+    seen.add(page);
+    page.on('pageerror', error => failures.push(error.message));
+  };
+  for (const existing of aplos.app.windows()) attach(existing);
+  aplos.app.on('window', attach);
+  return failures;
+}
+
 test.setTimeout(180_000);
 
 test('the theme Settings picks is on screen: start, switch, light and night, delete and broken fall back to Paper', async () => {
   const first = await launchAplos({ env: { APLOS_ONBOARDING_WINDOW: '0' } });
   let second: AplosApp | undefined;
   try {
+    const failures = collectPageErrors(first);
     const page = await first.app.firstWindow();
-    const failures: string[] = [];
-    page.on('pageerror', error => failures.push(error.message));
     await page.getByRole('button', { name: 'Try demo mail' }).click();
     await expect(page.getByRole('navigation', { name: 'Places' })).toBeVisible();
     await page.getByRole('button', { name: 'Settings' }).first().click();
@@ -141,9 +154,8 @@ test('the theme Settings picks is on screen: start, switch, light and night, del
       env: { APLOS_ONBOARDING_WINDOW: '0' },
       seed: carryOver(first.dataDir),
     });
+    const restartedFailures = collectPageErrors(second);
     const restarted = await second.app.firstWindow();
-    const restartedFailures: string[] = [];
-    restarted.on('pageerror', error => restartedFailures.push(error.message));
     await expect(restarted.locator('html')).toHaveAttribute('data-theme', 'light');
     await expectToken(restarted, '--paper', HARBOR.light['--paper']);
     await expectToken(restarted, '--accent', HARBOR.light['--accent']);
