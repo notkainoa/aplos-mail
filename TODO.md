@@ -52,3 +52,7 @@ Read SPEC.md, DECISIONS.md, PROGRESS.md and this checklist at the start of each 
 - [ ] ui-onboard live acceptance (owner-run): real Google account through onboarding; first real weekly reconnect inside the daily-use week; traffic-light/drag-region hands-on check.
 
 - [ ] ui-onboard: after ui-shell routes `window=onboarding` in `main.tsx`, eng-host removes the `APLOS_ONBOARDING_WINDOW` gate in `windows.ts`; then check the window numbers and the close-at-any-moment matrix against the real controller (eng-host owns it).
+
+---
+
+**Note (2026-12-11):** The milestones above cover the original `0.0.1` app and pre-rethink revamp. Active `0.1` work on `next` is tracked in `plans/next/README.md` and `plans/next/EXECUTION.md`. Of M11, only live Gmail/Google Calendar OAuth and signed/notarized macOS verification gate `0.1`; Outlook/IMAP/JMAP/CalDAV provider parity and cross-device sync are post-`0.1`.
