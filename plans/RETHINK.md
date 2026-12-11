@@ -1,6 +1,6 @@
 # Rethink: what Aplos shows you, and how it is built
 
-Written 2026-11-19 from a conversation with the owner, the day after 0.0.1 shipped. This is the active product direction for `next` and the `0.1` invite release. As of 2026-12-11, Jobs 1–4, the settings-block system, the AI decider, the sandboxed panel wall, the Paper kit, the default panels and the sidebar agent are merged on `next`; live integration, calibration and release hardening are tracked in [next/README.md](next/README.md) and [next/EXECUTION.md](next/EXECUTION.md).
+Written 2026-11-19 from a conversation with the owner, the day after 0.0.1 shipped. This is the active product direction for `next` and the `0.1` invite release. As of 2026-12-11, Jobs 1–3, Job 4's core record/corrections/two-speed redo (follow-ups J4f `#687` and J4g `#705` open), the settings-block system, the AI decider, the sandboxed panel wall, the Paper kit, the default panels and the sidebar agent are merged on `next`; live integration, calibration and release hardening are tracked in [next/README.md](next/README.md) and [next/EXECUTION.md](next/EXECUTION.md).
 
 ## In plain English
 
@@ -158,7 +158,8 @@ The jobs that can start now are in [next/README.md](next/README.md).
 3. **Providers after `0.1`.** `0.1` remains Gmail-on-Mac only. After `0.1`, port Aplos's own preserved adapters from `legacy-final` (`plans/next/legacy-providers.md`) behind the provider conformance bar after fixing the 37 Gmail-leak files (`plans/next/provider-leaks.md`):
    - **Outlook / Microsoft 365:** Microsoft Graph (mail + calendar + delta sync), not Outlook-over-IMAP.
    - **Fastmail:** native JMAP.
-   - **iCloud, Yahoo, generic hosts & Proton Mail Bridge:** `imapflow`/SMTP + CalDAV, adding RFC 6186 SRV discovery (`_imaps._tcp`, `_submission._tcp`), a local Proton Mail Bridge preset, observed `Sent`-filing detection, IDLE/CONDSTORE/QRESYNC catch-up, and `COPYUID` move handling.
+   - **iCloud, Yahoo & generic hosts:** `imapflow`/SMTP + CalDAV, adding RFC 6186 SRV discovery (`_imaps._tcp`, `_submission._tcp`), observed `Sent`-filing detection, IDLE/CONDSTORE/QRESYNC catch-up, and `COPYUID` move handling.
+   - **Proton Mail Bridge:** local loopback IMAP/SMTP preset on top of generic IMAP (mail only; Proton Mail Bridge does not provide CalDAV).
 
 ## Things I assumed without a clear yes
 

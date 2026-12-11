@@ -55,4 +55,4 @@ Read SPEC.md, DECISIONS.md, PROGRESS.md and this checklist at the start of each 
 
 ---
 
-**Note (2026-12-11):** The milestones above cover the original `0.0.1` app and pre-rethink revamp. Active `0.1` work on `next` is tracked in `plans/next/README.md` and `plans/next/EXECUTION.md`; M11 (live Gmail/Calendar OAuth, signed/notarized Mac release, and post-`0.1` providers) remains the open live-acceptance bar.
+**Note (2026-12-11):** The milestones above cover the original `0.0.1` app and pre-rethink revamp. Active `0.1` work on `next` is tracked in `plans/next/README.md` and `plans/next/EXECUTION.md`. Of M11, only live Gmail/Google Calendar OAuth and signed/notarized macOS verification gate `0.1`; Outlook/IMAP/JMAP/CalDAV provider parity and cross-device sync are post-`0.1`.

@@ -57,7 +57,7 @@ We have **no Claude usage left** — do not dispatch `claudeAgent` / Anthropic m
 | **Re-link Linux box** | Main Chat | This Mac | Call `t3_environment_link` for `kainoas-linux-mba` so Lead B can launch on Linux |
 | **Land docs refresh PR** | Main Chat (Neon `high`) | This Mac | Run full `npm run check`, push & open PR for `next-docs-plan-refresh`, merge into `next` |
 | **Refresh stale idle budgets** (`next-ci-budgets-refresh`) | Lead A → Neon `medium` | This Mac | Re-measure `idle.engine-rss`, `idle.cpu-10min`, `idle.wakeups` in `budgets.json` so `slots` CI passes on every PR |
-| **Fast-track `#700` & `#705`** | Lead A → SWE 2.1 `low` + `ultrafast` | Linux / MBP | Merge `origin/next` into `#700` (macOS watch flake fix) and `#705` (clean J4g), run `npm run check`, push, and merge first so downstream PRs stop hitting the macOS `host-files.test.ts` flake |
+| **Fast-track `#700` & `#705`** | Lead A → SWE 2.1 `low` + `ultrafast` | Linux / MBP | Merge `origin/next` into `#700` (macOS watch flake fix) and `#705` (clean J4g), run `npm run check`, push, and notify Main Chat so Main Chat merges them first and downstream PRs stop hitting the macOS `host-files.test.ts` flake |
 
 ---
 
