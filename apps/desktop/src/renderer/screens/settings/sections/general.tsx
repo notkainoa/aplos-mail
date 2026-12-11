@@ -97,7 +97,7 @@ export function General({ data, actions }: SectionProps) {
                 label="Open Aplos when you log in"
                 labelledBy={id}
                 checked={host.openAtLogin}
-                onChange={on => void actions.set({ host: { openAtLogin: on } })}
+                onChange={on => void actions.setOpenAtLogin(on)}
               />
             )}
           />

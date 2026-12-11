@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { createController } from './controller';
 import type { SettingsApiPort, SettingsData, SettingsHost, WriteFailure } from './ports';
-import { actThenList } from './settings.model';
+import { actThenList, mergePatch } from './settings.model';
 import { INITIAL_VIEW, type SettingsView } from './view';
 import {
   ALEX,
@@ -63,6 +63,44 @@ function harness(
     fail: failure => void failures.push(failure),
   });
   return { actions, view: () => view, data: () => data, overlays, failures };
+}
+
+function loginHarness(
+  systemLogin: (enabled: boolean) => Promise<{ enabled: boolean }>,
+  openAtLogin = false,
+) {
+  let view: SettingsView = { ...INITIAL_VIEW };
+  const initial = baseSettings();
+  let data: SettingsData = dataAt({
+    settings: {
+      ...initial,
+      host: { ...initial.host, openAtLogin },
+    },
+  });
+  const settingsWrites: SettingsPatch[] = [];
+  const failures: (WriteFailure | null)[] = [];
+  const actions = createController({
+    ports: {
+      systemLogin,
+      settingsSet: async (patch: SettingsPatch) => {
+        settingsWrites.push(patch);
+        data = { ...data, settings: mergePatch(data.settings, patch) };
+      },
+    } as unknown as SettingsApiPort,
+    host: {},
+    data: () => data,
+    view: () => view,
+    setView: patch => {
+      view = { ...view, ...patch };
+    },
+    setData: patch => {
+      data = { ...data, ...patch };
+    },
+    overlay: () => {},
+    accountOverlay: () => {},
+    fail: failure => void failures.push(failure),
+  });
+  return { actions, data: () => data, failures, settingsWrites };
 }
 
 describe('ui-settings: third review fixes', () => {
@@ -154,5 +192,41 @@ describe('ui-settings: third review fixes', () => {
     assert.equal(h.overlays.at(-1), null);
     assert.equal(h.failures.at(-1), null, 'the retry cleared the line');
     assert.equal(h.failures.length, lines + 1);
+  });
+
+  test('general.openAtLogin – the switch calls System/login and saves its answer on and off', async () => {
+    const calls: boolean[] = [];
+    const h = loginHarness(async enabled => {
+      calls.push(enabled);
+      return { enabled };
+    });
+    assert.equal(await h.actions.setOpenAtLogin(true), true);
+    assert.equal(h.data().settings.host.openAtLogin, true);
+    assert.equal(await h.actions.setOpenAtLogin(false), true);
+    assert.equal(h.data().settings.host.openAtLogin, false);
+    assert.deepEqual(calls, [true, false]);
+    assert.deepEqual(h.settingsWrites, [
+      { host: { openAtLogin: true } },
+      { host: { openAtLogin: false } },
+    ]);
+  });
+
+  test('general.openAtLogin.rejected – a rejected System/login writes nothing and offers Retry', async () => {
+    const h = loginHarness(async () => {
+      throw new Error('macOS refused');
+    });
+    assert.equal(await h.actions.setOpenAtLogin(true), false);
+    assert.deepEqual(h.settingsWrites, []);
+    assert.equal(h.data().settings.host.openAtLogin, false);
+    assert.equal(h.failures.at(-1)?.op, 'change open at login');
+    assert.ok(h.failures.at(-1)?.retry);
+  });
+
+  test('general.openAtLogin.refused – an OS answer of off is saved instead of the requested on', async () => {
+    const h = loginHarness(async () => ({ enabled: false }));
+    assert.equal(await h.actions.setOpenAtLogin(true), true);
+    assert.deepEqual(h.settingsWrites, [{ host: { openAtLogin: false } }]);
+    assert.equal(h.data().settings.host.openAtLogin, false);
+    assert.equal(h.failures.at(-1), null, 'the write succeeded; the switch simply stays off');
   });
 });

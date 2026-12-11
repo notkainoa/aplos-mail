@@ -106,6 +106,7 @@ export function createController(deps: ControllerDeps) {
   type OwnFailure = ReturnType<typeof ownFailure>;
 
   const setFail = ownFailure();
+  const loginFail = ownFailure();
   const accountFail = ownFailure();
   const featureFail = ownFailure();
   const keyFail = ownFailure();
@@ -338,6 +339,20 @@ export function createController(deps: ControllerDeps) {
     /* ───────────── General, Mail, Notifications ───────────── */
     setUi(patch: NonNullable<SettingsPatch['ui']>) {
       return set({ ui: patch });
+    },
+    async setOpenAtLogin(enabled: boolean) {
+      let answered: boolean;
+      try {
+        answered = (await ports.systemLogin(enabled)).enabled;
+      } catch {
+        loginFail.write({
+          op: 'change open at login',
+          retry: () => void self.setOpenAtLogin(enabled),
+          dismiss: () => deps.fail(null),
+        });
+        return false;
+      }
+      return set({ host: { openAtLogin: answered } }, 'change open at login', loginFail);
     },
 
     /* ───────────── Accounts ───────────── */
