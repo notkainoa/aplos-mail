@@ -2327,3 +2327,13 @@ From the owner's review of the UI council. A failed send ("Couldn’t send to Jo
 - **Rejected:** a public download (support load before sorting is proven); only the owner (we never learn whether the defaults fit anyone else); no automatic numbers (fewer, vaguer answers); Aplos paying for AI through its own server (a server, abuse limits and a bill before anyone wants it); free and open source for good, or paid from 0.1; shipping coding agents in 0.1 (the most to support at once) or no agent at all (can't test "make a section for my kid's soccer").
 - **Why:** the cheapest way to learn whether the default version fits people who are not the owner.
 - **Where:** `plans/RETHINK.md` Part 5 (new). Nothing is built yet.
+
+## 2026-12-11: resident-mode idle budget rows re-measured on next (plat-ci)
+
+Re-ran `scripts/audit/measure-idle.mjs` against a freshly packaged ad-hoc macOS build of `next` (`5bcc8813f`, `apps/desktop/release/mac-arm64/Aplos Mail.app`) on a fresh empty data directory in resident mode (60 s settle, 600 s window, 120 samples, 0 engine restarts, 30 s `top` wake-up sample, `node.mojom.NodeService` marker):
+
+- `idle.engine-rss` (eng-host): 90.1 MB median (99 MB max; was 123.1 MB on 2026-11-10).
+- `idle.cpu-10min` (eng-host): 1.02 percent over 600 s (was 0.74 percent on 2026-11-10).
+- `idle.wakeups` (eng-host): 1161 per second median (1191 max; was 4 per second on 2026-11-10).
+
+All three rows stay on gate `record` as baselines from one run on one Mac, not limits. The wake-up rise (`4/s` -> `1161/s`) is unverified and may be a measurement artifact; `eng-host` should confirm it with repeated runs before any `tighten-only` decision.
