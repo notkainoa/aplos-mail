@@ -377,13 +377,18 @@ export function mail(fx: Fixture) {
     },
 
     'Thread/get': ({ ids }) => getRows(fx.store, 'Thread', ids),
-    'Thread/act': ({ opId, ids, selector, action }) => {
-      const targets = selector ? resolveSelector(fx, selector) : ids!;
+    'Thread/act': ({ opId, ids, selector, action }, cx) => {
+      const targets = selector ? resolveSelector(fx, selector) : [...new Set(ids!)];
       for (const id of targets)
         must(fx.store, 'Thread', id, 'This conversation is no longer available.');
-      return fx.write({ opId, kind: 'Thread/act', targets, provider: true }, tx =>
+      const clearedUnread =
+        action.type === 'done' && cx.caller.scopes.includes('read')
+          ? targets.filter(id => fx.store.get('Thread', id)?.unread)
+          : undefined;
+      const receipt = fx.write({ opId, kind: 'Thread/act', targets, provider: true }, tx =>
         actOn(fx, tx, targets, action),
       ).receipt;
+      return clearedUnread !== undefined ? { ...receipt, clearedUnread } : receipt;
     },
     'Thread/why': ({ threadId }) => {
       const t = must(fx.store, 'Thread', threadId, 'This conversation is no longer available.');

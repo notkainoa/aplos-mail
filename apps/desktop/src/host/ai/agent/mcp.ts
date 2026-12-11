@@ -60,7 +60,11 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function isValidRpcId(value: unknown): value is string | number | null {
-  return value === null || typeof value === 'string' || typeof value === 'number';
+  return (
+    value === null ||
+    typeof value === 'string' ||
+    (typeof value === 'number' && Number.isFinite(value))
+  );
 }
 
 function isValidRpcEnvelope(value: unknown): value is RpcRequest {
@@ -68,6 +72,8 @@ function isValidRpcEnvelope(value: unknown): value is RpcRequest {
   if (!Object.hasOwn(value, 'jsonrpc') || value.jsonrpc !== '2.0') return false;
   if (!Object.hasOwn(value, 'method') || typeof value.method !== 'string') return false;
   if (Object.hasOwn(value, 'id') && !isValidRpcId(value.id)) return false;
+  if (Object.hasOwn(value, 'params') && value.params !== undefined && !isPlainObject(value.params))
+    return false;
   return true;
 }
 

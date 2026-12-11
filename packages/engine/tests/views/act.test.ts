@@ -16,7 +16,7 @@ import { facts, inboxIds, nextOp, openOps, rowOf, settle } from './acts';
  * `receipts/natural-order`, `act/selector`, `envelope/not-found` and `envelope/idempotent-opId`.
  */
 
-const stateOf = (t: Awaited<ReturnType<typeof worldEngine>>) => ({
+const stateOf = (t: { store: StorePort }) => ({
   dbEpoch: t.store.dbEpoch,
   seq: t.store.seq(),
 });
@@ -593,5 +593,112 @@ test('a selector from a state this database has not reached yet is refused', asy
     assert.deepEqual(openOps(t.store), []);
   } finally {
     await t.close();
+  }
+});
+
+test('Done reports pre-Done unread targets for paged and Low selectors even when doneAction marks read', async () => {
+  const world = makeWorld(7, BIG_NOW, 600);
+  const t = await openEngine(world.store);
+  const unreadOf = async (ids: readonly string[]) => {
+    const out: string[] = [];
+    for (let i = 0; i < ids.length; i += 500) {
+      const batch = await t.call('Thread/get', { ids: ids.slice(i, i + 500) });
+      for (const r of batch.list) if (r.unread) out.push(r.id);
+    }
+    return out;
+  };
+  try {
+    // Switch doneAction to `read` so Done itself clears unread in the same commit.
+    await t.call('Settings/set', { opId: nextOp(), patch: { mail: { doneAction: 'read' } } });
+
+    const allLow = await t.call('View/query', {
+      spec: { kind: 'homeSection', section: 'low', accountId: 'acct-1' },
+      limit: 500,
+    });
+    const expectedLowUnread = await unreadOf(allLow.ids);
+    assert.ok(expectedLowUnread.length > 0, 'world has unread Low-importance threads');
+
+    const lowOp = nextOp();
+    const lowReceipt = await t.call('Thread/act', {
+      opId: lowOp,
+      selector: {
+        spec: { kind: 'homeSection', section: 'low', accountId: 'acct-1' },
+        atState: stateOf(t),
+      },
+      action: { type: 'done' },
+    });
+    assert.deepEqual(
+      [...(lowReceipt.clearedUnread ?? [])].sort(),
+      [...expectedLowUnread].sort(),
+      'Low selector reports every pre-Done unread target even when doneAction is read',
+    );
+    const replayedLow = await t.call('Thread/act', {
+      opId: lowOp,
+      selector: {
+        spec: { kind: 'homeSection', section: 'low', accountId: 'acct-1' },
+        atState: stateOf(t),
+      },
+      action: { type: 'done' },
+    });
+    assert.deepEqual(replayedLow, lowReceipt, 'replayed Done keeps identical clearedUnread');
+
+    // Paged Inbox selector spanning >200 threads across accounts.
+    const page1 = await t.call('View/watch', {
+      spec: { kind: 'mailbox', role: 'inbox' },
+      limit: 200,
+    });
+    assert.ok(page1.total > page1.ids.length, 'inbox spans past one 200-row window');
+    const allInbox: string[] = [];
+    for (let position = 0; position < page1.total; position += 200) {
+      const page = await t.call('View/query', {
+        spec: { kind: 'mailbox', role: 'inbox' },
+        anchor: { position },
+        limit: 200,
+      });
+      allInbox.push(...page.ids);
+    }
+    const expectedInboxUnread = await unreadOf(allInbox);
+    const offPageUnread = expectedInboxUnread.filter(id => !page1.ids.includes(id));
+    assert.ok(offPageUnread.length > 0, 'unread threads exist past page 1');
+
+    const inboxReceipt = await t.call('Thread/act', {
+      opId: nextOp(),
+      selector: {
+        spec: { kind: 'mailbox', role: 'inbox' },
+        atState: stateOf(t),
+      },
+      action: { type: 'done' },
+    });
+    assert.deepEqual(
+      [...(inboxReceipt.clearedUnread ?? [])].sort(),
+      [...expectedInboxUnread].sort(),
+      'paged selector captures off-page unread targets before Done marks them read',
+    );
+
+    // Non-done actions omit clearedUnread, and a triage-only caller without read scope never sees it.
+    const anyId = allInbox[0]!;
+    const later = await t.call('Thread/act', {
+      opId: nextOp(),
+      ids: [anyId],
+      action: { type: 'later' },
+    });
+    assert.equal('clearedUnread' in later, false);
+
+    const triageOnly = t.engine.connect({
+      kind: 'listener',
+      via: 'socket',
+      scopes: ['triage'],
+      clientId: 'c-triage',
+    });
+    const noRead = (await triageOnly.call('Thread/act', {
+      opId: nextOp(),
+      ids: [anyId],
+      action: { type: 'done' },
+    })) as { clearedUnread?: string[] };
+    assert.equal('clearedUnread' in noRead, false, 'triage-only caller gets no clearedUnread');
+    triageOnly.close();
+  } finally {
+    await t.close();
+    world.cleanup();
   }
 });

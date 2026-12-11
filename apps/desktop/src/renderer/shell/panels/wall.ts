@@ -381,8 +381,12 @@ export function createPanelWall(options: WallOptions): PanelWall {
       return send({ v, type: 'refused', id, reason: REFUSALS.failed });
     const entry: PendingProposal = { fingerprint, promise: judge(id, action) };
     pending.set(id, entry);
-    const result = await entry.promise;
-    if (pending.get(id) === entry) pending.delete(id);
+    let result: PanelAnswer;
+    try {
+      result = await entry.promise;
+    } finally {
+      if (pending.get(id) === entry) pending.delete(id);
+    }
     if (result.ok) {
       confirmed.set(id, fingerprint);
       return send({ v, type: 'confirmed', id });

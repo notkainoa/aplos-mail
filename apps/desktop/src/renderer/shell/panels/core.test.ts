@@ -455,6 +455,15 @@ test('too many or oversized attachments are bounded on the card and refused befo
   assert.match(copy.consequence, /and \d+ more\./);
   assert.equal(attachmentsFit(['roster.pdf']), true);
   assert.equal(attachmentsFit(Array.from({ length: 11 }, (_, i) => `f${i}.pdf`)), false);
+  const longNamesUnderCountCap = Array.from(
+    { length: 7 },
+    (_, i) => `long-attachment-${i}-${'x'.repeat(40)}.pdf`,
+  );
+  assert.equal(
+    attachmentsFit(longNamesUnderCountCap),
+    false,
+    'at most 10 attachments whose rendered names exceed the card-length limit must fail attachmentsFit',
+  );
 
   const ports = fakePorts();
   ports.records.set('c1', rec('c1', 'soccer'));
@@ -468,12 +477,26 @@ test('too many or oversized attachments are bounded on the card and refused befo
       size: 100,
     })),
   });
+  ports.drafts.set('d-long', {
+    ...draft('d-long'),
+    threadId: 'c1',
+    attachments: longNamesUnderCountCap.map((name, i) => ({
+      id: `l${i}`,
+      name,
+      mime: 'application/pdf',
+      size: 100,
+    })),
+  });
   const core = createAppPanelCore(ports, 'Soccer board', {
     grant: { mail: ['soccer'], depth: 'record', irreversible: ['send'] },
     panelId: 'soccer-board',
-    ownedDrafts: new Set(['d-many']),
+    ownedDrafts: new Set(['d-many', 'd-long']),
   });
   assert.deepEqual(await core.apply('op-attach', { op: 'send', draftId: 'd-many' }), {
+    ok: false,
+    reason: TOO_MANY_ATTACHMENTS,
+  });
+  assert.deepEqual(await core.apply('op-attach-long', { op: 'send', draftId: 'd-long' }), {
     ok: false,
     reason: TOO_MANY_ATTACHMENTS,
   });

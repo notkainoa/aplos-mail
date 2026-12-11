@@ -245,9 +245,16 @@ test('storeMail denies excluded accounts on search, read, describe, and drafts r
   );
   assert.equal(await mail.describe({ op: 'send', draftId: excludedDraft.draft.id }), null);
   assert.equal(await mail.describe({ op: 'send', draftId: crossThreadDraft.draft.id }), null);
-  // Unknown / unlisted irreversible op returns null instead of falling through.
+  // Unknown / unlisted irreversible op returns null on a real seeded conversation instead of falling through.
+  assert.notEqual(
+    await mail.describe({ op: 'deleteForever', conversationId: `${accountWrite.id}:T-thread` }),
+    null,
+  );
   assert.equal(
-    await mail.describe({ op: 'unknownOp', conversationId: `${accountWrite.id}:T1` } as never),
+    await mail.describe({
+      op: 'unknownOp',
+      conversationId: `${accountWrite.id}:T-thread`,
+    } as never),
     null,
   );
   await w.engine.close();
