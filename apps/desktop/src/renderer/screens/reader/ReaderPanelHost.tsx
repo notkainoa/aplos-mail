@@ -15,6 +15,7 @@ import {
   createApiCore,
   type ApiCore,
   type Correction,
+  type RecordPort,
   type Triage,
 } from '../../shell/panels/api-core';
 import { apiRecordPort, type Corrected } from '../../shell/panels/api-records';
@@ -189,17 +190,38 @@ function letterOf(root: HTMLElement | null, threadId: string): HTMLElement | nul
   );
 }
 
-/** What the core reads at call time: J / K changes the thread under one core, so one frame serves the reading. */
-interface Current extends ReaderPanelHostProps {
-  readonly registry: Pick<Registry, 'bindingsFor'>;
+/** Only our bundled reader opening the conversation currently on screen counts as an owner "See full email" press. */
+export function mayLearnOpen(
+  source: InstalledPanel['source'] | null | undefined,
+  shownId: string,
+  conversationId: string,
+): boolean {
+  return source === 'default' && conversationId === shownId;
 }
 
-function readerCore(current: { readonly current: Current }): ApiCore {
+/** What the core reads at call time: J / K changes the thread under one core, so one frame serves the reading. */
+export interface ReaderCoreCurrent extends ReaderPanelHostProps {
+  readonly registry: Pick<Registry, 'bindingsFor'>;
+  readonly source: InstalledPanel['source'] | null;
+}
+
+export interface ReaderCoreDeps {
+  readonly records?: RecordPort;
+  readonly learn?: SeeFullCalls['learn'];
+}
+
+export function createReaderCore(
+  current: { readonly current: ReaderCoreCurrent },
+  deps: ReaderCoreDeps = {},
+): ApiCore {
   const now = () => current.current;
-  const records = apiRecordPort({ calls: api.record, corrected: toastCorrection });
+  const records = deps.records ?? apiRecordPort({ calls: api.record, corrected: toastCorrection });
+  const tell = deps.learn ?? learn;
   const open = (id: string) => {
+    if (id !== now().threadId) return;
     letterOf(now().root.current, id)?.scrollIntoView({ block: 'start' });
-    void learnSeeFull({ record: records.record, learn }, id);
+    if (mayLearnOpen(now().source, now().threadId, id))
+      void learnSeeFull({ record: records.record, learn: tell }, id);
   };
   return createApiCore({
     records,
@@ -218,15 +240,15 @@ function readerCore(current: { readonly current: Current }): ApiCore {
 
 export function ReaderPanelHost(props: ReaderPanelHostProps) {
   const { registry } = useShellRegistry();
-  const latest = useRef<Current>({ ...props, registry });
-  latest.current = { ...props, registry };
-  const core = useMemo(() => readerCore(latest), []);
   const listed = loadablePanel(usePanels(), READER_PANEL_MANIFEST.name);
-  const key = listed ? JSON.stringify([listed.manifest, listed.grant]) : '';
-  // Same manifest and grant, same frame: a fresh list from main must not reconnect the panel.
+  const key = listed ? JSON.stringify([listed.source, listed.manifest, listed.grant]) : '';
+  // Same source, manifest and grant, same frame: a fresh list from main must not reconnect the panel.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const panel = useMemo(() => listed, [key]);
   const grant = readerGrantOf(panel);
+  const latest = useRef<ReaderCoreCurrent>({ ...props, registry, source: panel?.source ?? null });
+  latest.current = { ...props, registry, source: panel?.source ?? null };
+  const core = useMemo(() => createReaderCore(latest), []);
   const [up, setUp] = useState(false);
   const { threadId } = props;
   // A record that changed under the panel (a correction, a new decision) reaches it as a record change.

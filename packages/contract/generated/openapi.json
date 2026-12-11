@@ -999,7 +999,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Receipt"
+                  "$ref": "#/components/schemas/Thread_act_output"
                 }
               }
             }
@@ -15454,6 +15454,30 @@
           }
         },
         "required": ["opId", "action"]
+      },
+      "Thread_act_output": {
+        "type": "object",
+        "properties": {
+          "opId": {
+            "$ref": "#/components/schemas/OpId"
+          },
+          "appliedState": {
+            "$ref": "#/components/schemas/State"
+          },
+          "undoUntil": {
+            "$ref": "#/components/schemas/EpochMs"
+          },
+          "undoable": {
+            "type": "boolean"
+          },
+          "clearedUnread": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        },
+        "required": ["opId", "appliedState"]
       },
       "Thread_get_output": {
         "type": "object",

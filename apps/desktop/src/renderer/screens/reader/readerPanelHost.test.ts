@@ -7,17 +7,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseChord } from '../../commands/keys';
 import type { PanelGrant, PanelRecord } from '@aplos/contract/panels/protocol';
+import type { RecordPort } from '../../shell/panels/api-core';
 import type { InstalledPanel } from '../../shell/panels/installs';
+import { createPanelWall } from '../../shell/panels/wall';
 import {
   correctionLine,
+  createReaderCore,
   keyInitOf,
   learnSeeFull,
+  mayLearnOpen,
   panelKeysOf,
   panelShows,
   readerGrantOf,
   refusalOf,
   replayChord,
   runTriage,
+  type ReaderCoreCurrent,
   type SeeFullCalls,
 } from './ReaderPanelHost';
 import { BRIEF_RECORD, FULL_RECORD, LINE_RECORD } from './panel/fixtures';
@@ -171,4 +176,75 @@ test('a failed record read or learn call is dropped, never thrown', async () => 
   const failing = seeFullCalls(BRIEF_RECORD, true);
   await learnSeeFull(failing.calls, BRIEF_RECORD.conversationId);
   assert.equal(failing.learned.length, 1);
+});
+
+const tick = () => new Promise<void>(resolve => setImmediate(resolve));
+
+function panelWallSetup(source: InstalledPanel['source'] | null, threadId: string) {
+  const byId = new Map<string, PanelRecord>([
+    [BRIEF_RECORD.conversationId, BRIEF_RECORD],
+    [LINE_RECORD.conversationId, LINE_RECORD],
+    [FULL_RECORD.conversationId, FULL_RECORD],
+  ]);
+  const learned: string[] = [];
+  const records: RecordPort = {
+    record: async id => byId.get(id),
+    readSection: async () => ({ records: [] }),
+    text: async () => [],
+    correct: async () => ({ ok: true }),
+  };
+  const current: { current: ReaderCoreCurrent } = {
+    current: {
+      threadId,
+      actions: fakeActions([]),
+      root: { current: null },
+      registry: { bindingsFor: () => [] },
+      source,
+    },
+  };
+  const core = createReaderCore(current, {
+    records,
+    learn: async (id, signal) => {
+      learned.push(`${id}:${signal}`);
+    },
+  });
+  const wall = createPanelWall({
+    manifest: READER_PANEL_MANIFEST,
+    grant: { mail: 'all', depth: 'record', irreversible: [] },
+    core,
+    post: () => undefined,
+  });
+  return { wall, learned, current };
+}
+
+test('security: a custom reader panel invoking open cannot forge learning history', async () => {
+  assert.equal(
+    mayLearnOpen('user', BRIEF_RECORD.conversationId, BRIEF_RECORD.conversationId),
+    false,
+  );
+  assert.equal(mayLearnOpen(null, BRIEF_RECORD.conversationId, BRIEF_RECORD.conversationId), false);
+  const { wall, learned } = panelWallSetup('user', BRIEF_RECORD.conversationId);
+  await wall.receive({ v: 1, type: 'hello', panel: READER_PANEL_MANIFEST.name });
+  await wall.receive({ v: 1, type: 'open', conversationId: BRIEF_RECORD.conversationId });
+  await wall.receive({ v: 1, type: 'open', conversationId: LINE_RECORD.conversationId });
+  await tick();
+  assert.deepEqual(learned, []);
+});
+
+test('the default reader panel records See full only for the shown short-standing conversation', async () => {
+  const { wall, learned, current } = panelWallSetup('default', BRIEF_RECORD.conversationId);
+  await wall.receive({ v: 1, type: 'hello', panel: READER_PANEL_MANIFEST.name });
+  // Another visible conversation outside the one on screen never records a signal.
+  await wall.receive({ v: 1, type: 'open', conversationId: LINE_RECORD.conversationId });
+  await tick();
+  assert.deepEqual(learned, []);
+  // Genuine owner "See full email" on the currently shown short-standing record does record seeFull.
+  await wall.receive({ v: 1, type: 'open', conversationId: BRIEF_RECORD.conversationId });
+  await tick();
+  assert.deepEqual(learned, [`${BRIEF_RECORD.conversationId}:seeFull`]);
+  // Moving to a full-treatment record and auto-opening it records nothing.
+  current.current = { ...current.current, threadId: FULL_RECORD.conversationId };
+  await wall.receive({ v: 1, type: 'open', conversationId: FULL_RECORD.conversationId });
+  await tick();
+  assert.deepEqual(learned, [`${BRIEF_RECORD.conversationId}:seeFull`]);
 });
