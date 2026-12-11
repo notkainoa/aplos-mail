@@ -94,6 +94,33 @@ function jobsSource(services: EngineServices): DeadlineSource {
   };
 }
 
+/** The slow block redo's saved work (B6e, `impl/redo-saved.ts`), and when it is due again: the cap's next day. */
+export const BLOCKS_REDO_KEY = 'ai.blocks_redo';
+export const BLOCKS_REDO_AT_KEY = 'ai.blocks_redo_at';
+export const BLOCKS_REDO_SOURCE = 'blocksRedo';
+
+const metaValue = (services: EngineServices, key: string) =>
+  services.store.read(
+    q => q.get<{ value: string }>('SELECT value FROM meta WHERE key = ?', key)?.value,
+  );
+
+async function resumeRedo(services: EngineServices) {
+  const { resumeRedo: resume } = await import('./impl/blocks-redo');
+  await resume(services);
+}
+
+/** The block redo's work the daily cap stopped resumes once the cap's day turns. */
+function blocksRedoSource(services: EngineServices): DeadlineSource {
+  return {
+    id: BLOCKS_REDO_SOURCE,
+    next: () => {
+      const at = metaValue(services, BLOCKS_REDO_AT_KEY);
+      return Promise.resolve(at === undefined ? undefined : Number(at));
+    },
+    fire: () => resumeRedo(services),
+  };
+}
+
 /** The record's hook on a block change (RETHINK.md Part 3 item 33): the redo loads on the first change. */
 function blocksChangedHook(services: EngineServices): BlocksChanged {
   return {
@@ -115,9 +142,13 @@ export function createModule(services: EngineServices): LaneModule {
       // Stranded 'running' rows from a crash are reclaimed lazily on the first fire (impl/runner), so this stays a
       // register: nothing commits on a store that never ran jobs.
       services.deadlines.register(jobsSource(services));
+      services.deadlines.register(blocksRedoSource(services));
       // New mail is placed by the blocks from its first commit; without them the plain facts' own places stand.
       const { placeWithBlocks } = await import('./impl/blocks-place');
       await placeWithBlocks(services).catch(() => undefined);
+      // Block redo work saved before a restart resumes now if the day's cap allows; its calls never hold up start.
+      if (metaValue(services, BLOCKS_REDO_KEY) !== undefined)
+        void resumeRedo(services).catch(() => undefined);
     },
     async stop() {
       const { stopBlocks } = await import('./impl/blocks-place');

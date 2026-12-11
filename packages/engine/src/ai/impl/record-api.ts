@@ -7,7 +7,7 @@ import type { MethodContext } from '../../methods/types';
 import { StoreError, type StorePort, type StoreReader } from '../../store/port';
 import { splitId } from '../../views/compile';
 import { newestHistory, type DecidedBy, type RecordWrite, type Treatment } from '../record';
-import { correct } from './correct';
+import { correct, type BlockOffer } from './correct';
 
 /*
  * The record through the contract (lazy-loaded): `Record/get` for the reader, `Record/home` for Home's feed, and
@@ -144,7 +144,7 @@ export function panelRecord(r: Row, now: number): HomeRecord {
   });
 }
 
-function target(q: StoreReader, conversationId: string) {
+export function target(q: StoreReader, conversationId: string) {
   const parts = splitId(q, conversationId);
   if (!parts)
     throw new ContractError({ type: 'notFound', message: 'That conversation is not in Aplos.' });
@@ -293,7 +293,7 @@ export async function recordHome(
   });
 }
 
-function receiptOf(store: StorePort, opId: string, seq: number, undoable: boolean): Receipt {
+export function receiptOf(store: StorePort, opId: string, seq: number, undoable: boolean): Receipt {
   return { opId, appliedState: { dbEpoch: store.dbEpoch, seq }, undoable };
 }
 
@@ -326,20 +326,26 @@ export function recordCorrect(
     historyId: result.undo.historyId,
     newest: store.read(q => newestHistory(q, threadRow(q, accountId, remoteId))),
   };
-  // A sender offer names an address: only for a caller that may read mail.
-  const offers = ctx.caller?.scopes.includes('read')
-    ? result.offers
-    : result.offers.filter(o => o.scope !== 'sender');
   return {
     receipt: receiptOf(store, args.opId, result.seq, undo !== null),
     undo,
-    offers: offers.map(o => ({
+    offers: wireOffers(result.offers, ctx),
+  };
+}
+
+/** A sender offer names an address: only for a caller that may read mail. */
+export const mayNameSender = (ctx: MethodContext) => ctx.caller?.scopes.includes('read') === true;
+
+/** The offers as the contract carries them: each block file as JSON text. */
+export function wireOffers(offers: readonly BlockOffer[], ctx: MethodContext) {
+  return offers
+    .filter(o => o.scope !== 'sender' || mayNameSender(ctx))
+    .map(o => ({
       scope: o.scope,
       kind: o.file.kind as 'section' | 'treatment',
       name: o.file.name,
       block: JSON.stringify(o.file.block),
-    })),
-  };
+    }));
 }
 
 export function recordUndo(args: Input<'Record/undo'>, ctx: MethodContext): Output<'Record/undo'> {

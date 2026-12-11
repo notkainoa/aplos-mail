@@ -68,6 +68,11 @@ export interface WallOptions {
 export interface PanelWall {
   /** One raw message from the panel's port. Resolves once it is answered (or dropped). */
   receive(raw: unknown): Promise<void>;
+  /**
+   * Tells the panel which conversation to show (on open, and on every J / K). One outside the grant is never sent;
+   * one before hello waits for init.
+   */
+  show(conversationId: string): Promise<void>;
   /** A palette or key command of the panel's own, by its manifest id. */
   command(id: string): void;
   theme(theme: PanelTheme): void;
@@ -125,6 +130,7 @@ export function createPanelWall(options: WallOptions): PanelWall {
   let greeted = false;
   let closed = false;
   const unsubscribes: (() => void)[] = [];
+  let shown: string | undefined;
 
   function send(message: ToPanel) {
     if (closed) return;
@@ -167,7 +173,13 @@ export function createPanelWall(options: WallOptions): PanelWall {
       ...(order ? { sections: grantedOrder(order) } : {}),
     });
     options.onGreeted?.();
+    if (shown !== undefined) void showNow(shown);
     return undefined;
+  }
+
+  async function showNow(conversationId: string) {
+    const inside = await visible(conversationId);
+    if (inside && shown === conversationId) send({ v, type: 'show', conversationId });
   }
 
   async function readSection(
@@ -260,6 +272,10 @@ export function createPanelWall(options: WallOptions): PanelWall {
       if (!parsed.success) return drop('invalid');
       if (!greeted && parsed.data.type !== 'hello') return drop('beforeHello');
       await handle(parsed.data).catch(() => failRead(parsed.data));
+    },
+    async show(conversationId) {
+      shown = conversationId;
+      if (greeted) await showNow(conversationId);
     },
     command(id) {
       if (greeted && manifest.commands.some(command => command.id === id))
