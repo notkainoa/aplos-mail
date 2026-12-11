@@ -6,12 +6,8 @@
  */
 import type { PanelTheme } from '@aplos/contract/panels/protocol';
 import { blocksSource } from './index';
-import {
-  connectThemePort,
-  createDocumentThemeDriver,
-  type ThemeDriver,
-} from '../ui/themeBlocks/driver';
-import { themeBlockPort, type ThemeSnapshot } from '../ui/themeBlocks/port';
+import { createDocumentThemeDriver, type ThemeDriver } from '../ui/themeBlocks/driver';
+import { themeStateOf, type ThemeSnapshot } from '../ui/themeBlocks/port';
 
 /** Where theme snapshots come from: the data layer's blocks source. */
 export interface ThemeSource {
@@ -25,10 +21,35 @@ export function connectThemeBlocks(
   source: ThemeSource,
   push: (theme: PanelTheme) => void,
 ): () => void {
+  let live = true;
+  let changed = false;
   const unpush = driver.subscribe(push);
-  const unport = connectThemePort(driver, themeBlockPort(source));
+  let unsubscribe: () => void;
+  try {
+    unsubscribe = source.subscribe(snapshot => {
+      if (!live) return;
+      changed = true;
+      driver.offer(themeStateOf(snapshot));
+    });
+  } catch (error) {
+    unpush();
+    throw error;
+  }
+  let initial: Promise<ThemeSnapshot>;
+  try {
+    initial = source.read();
+  } catch {
+    initial = Promise.reject(new Error('theme read failed'));
+  }
+  void initial.then(
+    snapshot => {
+      if (live && !changed) driver.offer(themeStateOf(snapshot));
+    },
+    () => undefined,
+  );
   return () => {
-    unport();
+    live = false;
+    unsubscribe();
     unpush();
   };
 }
@@ -45,7 +66,13 @@ export function startThemeBlocks(
 ): ThemeDriver | null {
   if (running) return running;
   if (!source) return null;
-  running = createDocumentThemeDriver();
-  connectThemeBlocks(running, source, push);
+  const driver = createDocumentThemeDriver();
+  try {
+    connectThemeBlocks(driver, source, push);
+  } catch (error) {
+    driver.dispose();
+    throw error;
+  }
+  running = driver;
   return running;
 }

@@ -102,6 +102,7 @@ test('the theme Settings picks is on screen: start, switch, light and night, del
     // Switch to Zinc, then follow night and back.
     await useTheme(page, 'zinc');
     await expectToken(page, '--paper', ZINC.light['--paper']);
+    await expect.poll(() => token(page, '--selection')).not.toBe(HARBOR.light['--selection']);
     await setScheme(page, 'Dark');
     await expectToken(page, '--paper', ZINC.night['--paper']);
     await expectToken(page, '--accent', ZINC.night['--accent']);
@@ -141,10 +142,13 @@ test('the theme Settings picks is on screen: start, switch, light and night, del
       seed: carryOver(first.dataDir),
     });
     const restarted = await second.app.firstWindow();
+    const restartedFailures: string[] = [];
+    restarted.on('pageerror', error => restartedFailures.push(error.message));
     await expect(restarted.locator('html')).toHaveAttribute('data-theme', 'light');
     await expectToken(restarted, '--paper', HARBOR.light['--paper']);
     await expectToken(restarted, '--accent', HARBOR.light['--accent']);
     await shot(restarted, 'restart-harbor-light');
+    expect(restartedFailures, 'uncaught page errors after restart').toEqual([]);
     await second.assertNoVisibleWindows();
   } finally {
     await second?.cleanup();

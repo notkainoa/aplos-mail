@@ -58,5 +58,5 @@ export function panelGone(name: string, wall: PanelWall): void {
 
 /** The core re-themed (a theme block, a fallback to Paper, light or night): every panel that said hello gets it. */
 export function themePanels(theme: PanelTheme): void {
-  for (const wall of walls.values()) wall.theme(theme);
+  for (const wall of [...walls.values()]) wall.theme(theme);
 }

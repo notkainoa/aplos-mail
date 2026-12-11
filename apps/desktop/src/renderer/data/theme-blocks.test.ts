@@ -50,7 +50,7 @@ function fakeSource(first: ThemeSnapshot) {
 const snapshot = (theme?: ThemeBlockView, broken: ThemeSnapshot['broken'] = []): ThemeSnapshot =>
   theme ? { theme, broken } : { broken };
 
-async function setup(first: ThemeSnapshot) {
+function makeDriver() {
   const { root, attrs, props } = fakeRoot();
   let flip: (() => void) | undefined;
   const scheme = () => (attrs.get('data-theme') === 'dark' ? 'night' : 'light');
@@ -63,14 +63,19 @@ async function setup(first: ThemeSnapshot) {
       return () => (flip = undefined);
     },
   });
-  const pushed: PanelTheme[] = [];
-  const { source, change } = fakeSource(first);
-  const stop = connectThemeBlocks(driver, source, theme => pushed.push(theme));
-  await new Promise(resolve => setImmediate(resolve));
   const night = () => {
     attrs.set('data-theme', 'dark');
     flip?.();
   };
+  return { driver, props, night };
+}
+
+async function setup(first: ThemeSnapshot) {
+  const { driver, props, night } = makeDriver();
+  const pushed: PanelTheme[] = [];
+  const { source, change } = fakeSource(first);
+  const stop = connectThemeBlocks(driver, source, theme => pushed.push(theme));
+  await new Promise(resolve => setImmediate(resolve));
   return { driver, props, pushed, change, night, stop };
 }
 
@@ -126,18 +131,123 @@ test('after the stop, nothing reaches the core or the panels', async () => {
   assert.equal(pushed.length, sent);
 });
 
-test('every panel that said hello gets the new theme through its wall', () => {
-  const got: PanelTheme[] = [];
-  const wall: PanelWall = {
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function makeWall(got: PanelTheme[]): PanelWall {
+  return {
     receive: async () => undefined,
+    show: async () => undefined,
     command: () => undefined,
     theme: theme => void got.push(theme),
     close: () => undefined,
   };
-  const theme: PanelTheme = { scheme: 'night', colors: {} as PanelTheme['colors'] };
-  panelGreeted('theme-board', wall);
-  themePanels(theme);
-  panelGone('theme-board', wall);
-  themePanels(theme);
-  assert.deepEqual(got, [theme]);
+}
+
+test('a stale initial read resolving after a live change never overwrites the newer theme', async () => {
+  const { driver, props } = makeDriver();
+  const pending = deferred<ThemeSnapshot>();
+  let listener: ((snapshot: ThemeSnapshot) => void) | undefined;
+  const pushed: PanelTheme[] = [];
+  const stop = connectThemeBlocks(
+    driver,
+    {
+      read: () => pending.promise,
+      subscribe(onChange) {
+        listener = onChange;
+        return () => (listener = undefined);
+      },
+    },
+    theme => pushed.push(theme),
+  );
+  listener?.(snapshot(ZINC));
+  assert.equal(props.get('--paper'), ZINC.light['--paper']);
+  pending.resolve(snapshot(HARBOR));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(props.get('--paper'), ZINC.light['--paper']);
+  assert.equal(props.has('--selection'), false);
+  assert.equal(paper(pushed), ZINC.light['--paper']);
+  stop();
+});
+
+test('stopping before the initial read resolves leaves the core and panels untouched', async () => {
+  const { driver, props } = makeDriver();
+  const pending = deferred<ThemeSnapshot>();
+  const pushed: PanelTheme[] = [];
+  const stop = connectThemeBlocks(
+    driver,
+    {
+      read: () => pending.promise,
+      subscribe: () => () => undefined,
+    },
+    theme => pushed.push(theme),
+  );
+  stop();
+  pending.resolve(snapshot(HARBOR));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(props.size, 0);
+  assert.equal(pushed.length, 0);
+});
+
+test('a rejected initial read keeps Paper and still applies later live changes', async () => {
+  const { driver, props } = makeDriver();
+  let listener: ((snapshot: ThemeSnapshot) => void) | undefined;
+  const pushed: PanelTheme[] = [];
+  const stop = connectThemeBlocks(
+    driver,
+    {
+      read: () => Promise.reject(new Error('unavailable')),
+      subscribe(onChange) {
+        listener = onChange;
+        return () => (listener = undefined);
+      },
+    },
+    theme => pushed.push(theme),
+  );
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(props.size, 0);
+  assert.equal(pushed.length, 0);
+  listener?.(snapshot(ZINC));
+  assert.equal(props.get('--paper'), ZINC.light['--paper']);
+  assert.equal(paper(pushed), ZINC.light['--paper']);
+  stop();
+});
+
+test('editing the active theme in place updates changed tokens and clears removed ones', async () => {
+  const { props, pushed, change, stop } = await setup(snapshot(HARBOR));
+  const edited: ThemeBlockView = {
+    name: 'harbor',
+    light: { '--paper': '#f4f7fa', '--accent': '#174d73' },
+    night: { '--paper': '#141a21', '--accent': '#8ac0e6' },
+  };
+  change(snapshot(edited));
+  assert.equal(props.get('--paper'), '#f4f7fa');
+  assert.equal(props.get('--accent'), '#174d73');
+  assert.equal(props.has('--selection'), false, 'a dropped token reverts to Paper');
+  assert.equal(paper(pushed), '#f4f7fa');
+  stop();
+});
+
+test('every panel that said hello gets the new theme through its wall', () => {
+  const boardGot: PanelTheme[] = [];
+  const readerGot: PanelTheme[] = [];
+  const boardWall = makeWall(boardGot);
+  const readerWall = makeWall(readerGot);
+  const first: PanelTheme = { scheme: 'night', colors: {} as PanelTheme['colors'] };
+  const second: PanelTheme = { scheme: 'light', colors: {} as PanelTheme['colors'] };
+  panelGreeted('theme-board', boardWall);
+  panelGreeted('theme-reader', readerWall);
+  themePanels(first);
+  panelGone('theme-board', boardWall);
+  themePanels(second);
+  panelGone('theme-reader', readerWall);
+  assert.deepEqual(boardGot, [first]);
+  assert.deepEqual(readerGot, [first, second]);
 });
