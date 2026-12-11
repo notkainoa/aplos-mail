@@ -10,7 +10,7 @@ import type { PanelAction, PanelRecord } from '@aplos/contract/panels/protocol';
 import type { Draft, DraftFields, Message } from '../../data';
 import { forwardBody, forwardSubject } from '../../screens/compose/model/forwardSeed';
 import { textToHtml } from '../../screens/compose/model/fields';
-import { recipientsFit, type PanelAsk, type PanelAskOp } from './confirm';
+import { attachmentsFit, recipientsFit, type PanelAsk, type PanelAskOp } from './confirm';
 import type { PanelAnswer } from './wall';
 
 export type IrreversibleAction = Extract<PanelAction, { op: PanelAskOp }>;
@@ -32,6 +32,8 @@ export const NO_RECIPIENTS = 'That draft has no recipients. Nothing was sent.';
 export const DRAFT_CHANGED = 'That draft changed before you confirmed. Nothing was sent.';
 export const NO_MESSAGE = 'That conversation has no message to forward. Nothing was sent.';
 export const NO_DELETE_YET = "Aplos can't delete forever yet. Nothing was deleted.";
+export const TOO_MANY_ATTACHMENTS =
+  'Too many attachments to show on one card, so nothing was sent. Send it from the draft instead.';
 export const OUTSIDE_SCOPE = "That conversation isn't in this panel's mail.";
 export const UNSUPPORTED_IRREVERSIBLE = "This panel can't do that.";
 
@@ -148,6 +150,7 @@ async function send(
   if (to.length === 0) return { ok: false, reason: NO_RECIPIENTS };
   if (!recipientsFit(to)) return { ok: false, reason: TOO_MANY.send };
   const attachments = attachmentNamesOf(draft);
+  if (!attachmentsFit(attachments)) return { ok: false, reason: TOO_MANY_ATTACHMENTS };
   const attachFp = attachmentFingerprint(draft);
   const ask: PanelAsk = {
     op: 'send',

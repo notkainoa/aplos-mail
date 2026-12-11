@@ -21,6 +21,7 @@ export {
   agentStop,
   agentUndo,
   agentWrite,
+  MAX_UNDOS_PER_OWNER,
   NO_BLOCKS,
   useBlockTool,
   type AgentCliHost,

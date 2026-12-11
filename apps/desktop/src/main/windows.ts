@@ -162,10 +162,9 @@ function sendPanels(installs: PanelInstalls) {
   for (const win of BrowserWindow.getAllWindows())
     if (!win.isDestroyed()) win.webContents.send(PANELS_CHANNEL, installs);
 }
-/** The `aplos-panel://` handler, once, before the first window can frame a panel: yours load only once granted. */
+/** The `aplos-panel://` handler, once, before the first window can frame a panel: each panel resolves to one store-approved root. */
 function installPanels() {
-  if (!installPanelProtocol(session.defaultSession, panelRoots, name => panels().allowed(name)))
-    return;
+  if (!installPanelProtocol(session.defaultSession, name => panels().allowedRoot(name))) return;
   allowPanelFrames();
   attachPanelInstalls({ ipcMain, store: panels(), trusted: fromAppPage, broadcast: sendPanels });
 }

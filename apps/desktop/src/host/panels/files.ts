@@ -79,16 +79,25 @@ async function isFile(fs: PanelFs, path: string): Promise<boolean> {
   }
 }
 
-/** The first root that has the panel, as a real path. */
+/** Whether `child` stays strictly inside `root`. */
+function withinRoot(child: string, root: string): boolean {
+  const prefix = root.endsWith(sep) ? root : root + sep;
+  return child.startsWith(prefix);
+}
+
+/** The first root that has the panel, as a real path strictly inside that root's real path. */
 async function panelFolder(
   fs: PanelFs,
   roots: readonly string[],
   name: string,
 ): Promise<string | undefined> {
   for (const root of roots) {
-    const folder = join(root, name);
-    if (await isFile(fs, join(folder, PANEL_ENTRY)))
-      return fs.realpath(folder).catch(() => undefined);
+    const realRoot = await fs.realpath(root).catch(() => undefined);
+    if (!realRoot) continue;
+    const realFolder = await fs.realpath(join(realRoot, name)).catch(() => undefined);
+    if (!realFolder || !withinRoot(realFolder, realRoot)) continue;
+    const entry = await insidePath(fs, realFolder, [PANEL_ENTRY]);
+    if (entry && (await isFile(fs, entry))) return realFolder;
   }
   return undefined;
 }

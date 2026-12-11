@@ -5,9 +5,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  agentRun,
+  agentStop,
   askedAction,
   CONFIRM_REPLY,
   createToolbox,
+  MAX_UNDOS_PER_OWNER,
   storeMail,
   useBlockTool,
   type AgentCliHost,
@@ -16,7 +19,7 @@ import {
 } from '../../src/ai/impl/agent';
 import { parseCall, runBlockTool, type BlockToolDeps } from '../../src/ai/impl/block-tool/tool';
 import { openBlockLoader, type BlockFiles } from '../../src/blocks/loader';
-import type { Caller } from '../../src/methods/types';
+import type { Caller, MethodContext } from '../../src/methods/types';
 import { accountWrite, msg } from '../store/helpers';
 import { blockRig } from './block-rig';
 import { seedMail, stubTransport, world } from './harness';
@@ -242,15 +245,29 @@ test('storeMail denies excluded accounts on search, read, describe, and drafts r
   );
   assert.equal(await mail.describe({ op: 'send', draftId: excludedDraft.draft.id }), null);
   assert.equal(await mail.describe({ op: 'send', draftId: crossThreadDraft.draft.id }), null);
+  // Unknown / unlisted irreversible op returns null instead of falling through.
+  assert.equal(
+    await mail.describe({ op: 'unknownOp', conversationId: `${accountWrite.id}:T1` } as never),
+    null,
+  );
   await w.engine.close();
 });
 
 test('caller ownership: another principal cannot hijack Agent/undo or Agent/stop', async () => {
   let releaseCli!: () => void;
+  let markCliStarted!: () => void;
+  const cliStarted = new Promise<void>(resolve => {
+    markCliStarted = resolve;
+  });
   const host: AgentCliHost = {
     agentCli: (_kind, input) =>
       new Promise<void>(resolve => {
+        markCliStarted();
         releaseCli = resolve;
+        if (input.signal.aborted) {
+          resolve();
+          return;
+        }
         input.signal.addEventListener('abort', () => resolve(), { once: true });
       }),
   };
@@ -304,13 +321,86 @@ test('caller ownership: another principal cannot hijack Agent/undo or Agent/stop
   };
   assert.equal(aUndo.ok, true);
 
-  // Window starts a run; Client A cannot stop the window's run!
+  // Window starts a run; wait until CLI runner has started, then verify Client A cannot stop it.
   const { runId } = await w.call('Agent/run', { question: 'Hold open', power: 'codex' });
+  await cliStarted;
   const hijackStop = await connA.call('Agent/stop', { runId });
   assert.deepEqual(hijackStop, { stopped: false });
 
   const ownStop = await w.call('Agent/stop', { runId });
   assert.deepEqual(ownStop, { stopped: true });
   releaseCli?.();
+  await w.engine.close();
+});
+
+test('per-owner undo partitioning: one principal flooding writes cannot evict another principal undo token', async () => {
+  const w = await world(stubTransport({}));
+  const files = await blockRig();
+  useBlockTool(w.engine.services, files.deps);
+
+  const clientA: Caller = {
+    kind: 'listener',
+    via: 'socket',
+    clientId: 'flood-a',
+    scopes: ['read', 'ai'],
+  };
+  const connA = w.engine.connect(clientA);
+
+  // Window creates a section and holds onto its undoId.
+  const winWrite = await w.call('Agent/write', SOCCER as never);
+  assert.equal(winWrite.ok, true);
+  assert.ok(winWrite.undoId);
+
+  // Client A floods more than MAX_UNDOS_PER_OWNER writes of its own section.
+  let firstClientUndo: string | undefined;
+  let lastClientUndo: string | undefined;
+  for (let i = 0; i < MAX_UNDOS_PER_OWNER + 5; i++) {
+    const res = (await connA.call('Agent/write', {
+      action: i === 0 ? 'create' : 'edit',
+      kind: 'section',
+      name: 'flood',
+      block: { title: `Flood ${i}`, match: { topic: `flood-${i}` } },
+    } as never)) as { ok: boolean; undoId?: string };
+    assert.equal(res.ok, true);
+    assert.ok(res.undoId);
+    if (i === 0) firstClientUndo = res.undoId;
+    lastClientUndo = res.undoId;
+  }
+
+  // Client A's oldest token was evicted by its own per-owner bound, while its newest still works.
+  assert.deepEqual(await connA.call('Agent/undo', { undoId: firstClientUndo! }), {
+    ok: false,
+    reason: 'There is nothing to undo.',
+  });
+  const lastRes = (await connA.call('Agent/undo', { undoId: lastClientUndo! })) as { ok: boolean };
+  assert.equal(lastRes.ok, true);
+
+  // Window's undo token was NEVER evicted by Client A's flood!
+  const winUndo = await w.call('Agent/undo', { undoId: winWrite.undoId! });
+  assert.equal(winUndo.ok, true);
+  assert.ok(!files.has('sections/soccer.json'));
+  await w.engine.close();
+});
+
+test('Agent/stop while preparing run aborts after maskQuestion before launching agentCli', async () => {
+  let cliInvoked = 0;
+  const host: AgentCliHost = {
+    agentCli: async () => {
+      cliInvoked += 1;
+    },
+  };
+  const w = await world({ ...stubTransport({}), ...host } as never);
+  const ctx: MethodContext = {
+    caller: { kind: 'window', scopes: ['read', 'ai'] },
+    signal: new AbortController().signal,
+    services: w.engine.services,
+    connectionId: 'conn-1',
+    redispatch: () => Promise.reject(new Error('unused')),
+  };
+  const { runId } = agentRun({ question: 'Cancel fast', power: 'codex' }, ctx);
+  const stopped = agentStop({ runId }, ctx);
+  assert.deepEqual(stopped, { stopped: true });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(cliInvoked, 0, 'aborted run must not launch agentCli after maskQuestion');
   await w.engine.close();
 });

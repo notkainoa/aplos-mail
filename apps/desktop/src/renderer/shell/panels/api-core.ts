@@ -17,6 +17,7 @@ import type { z } from 'zod/mini';
 import { hasPendingAsk } from './confirm';
 import { sectionGranted } from './grant';
 import {
+  keepBounded,
   panelActionPolicy,
   REFUSALS,
   visibleChanges,
@@ -64,6 +65,8 @@ export interface ApiCore extends PanelCore {
 }
 
 const GONE = 'That conversation isn’t here anymore.';
+const MAX_KEPT_CURSORS = 1_000;
+const MAX_SEEN_SECTIONS = 2_000;
 
 /** Explicit allowlist of reversible triage ops ApiCore may dispatch (Map/Set avoids prototype lookups). */
 const ALLOWED_TRIAGE_OPS = new Set<string>(['done', 'later', 'home', 'read', 'label', 'trash']);
@@ -82,12 +85,26 @@ export function createApiCore(deps: ApiCoreDeps): ApiCore {
   const { grant } = deps;
   const listeners = new Set<(changes: RecordChange[]) => void>();
   const seenSections = new Map<string, string>();
+  const cursors = new Map<string, { readonly section: string; readonly cursor: string }>();
+  let minted = 0;
+
+  function mintCursor(section: string, cursor: string): string {
+    minted += 1;
+    const token = `api-page-${minted}`;
+    keepBounded(cursors, token, { section, cursor }, MAX_KEPT_CURSORS);
+    return token;
+  }
+
+  function resolveCursor(token: string, section: string): string | undefined {
+    const entry = cursors.get(token);
+    return entry && entry.section === section ? entry.cursor : undefined;
+  }
 
   async function readVisibleRecord(id: string): Promise<PanelRecord | undefined> {
     const found = await deps.records.record(id);
     if (!found) return undefined;
     if (grant && !sectionGranted(grant, found.section)) return undefined;
-    seenSections.set(found.conversationId, found.section);
+    keepBounded(seenSections, found.conversationId, found.section, MAX_SEEN_SECTIONS);
     return found;
   }
 
@@ -97,6 +114,13 @@ export function createApiCore(deps: ApiCoreDeps): ApiCore {
     // ApiCore only dispatches reversible triage & corrections; irreversible actions are always refused here.
     if (policy.kind !== 'reversible') return { ok: false, reason: REFUSALS.irreversible };
     if (grant) {
+      if (
+        action.op === 'correct' &&
+        action.section !== undefined &&
+        !sectionGranted(grant, action.section)
+      ) {
+        return { ok: false, reason: REFUSALS.section };
+      }
       if (!('conversationId' in action) || !(await readVisibleRecord(action.conversationId))) {
         return { ok: false, reason: REFUSALS.outside };
       }
@@ -109,12 +133,17 @@ export function createApiCore(deps: ApiCoreDeps): ApiCore {
   return {
     readSection: async (section, after, limit) => {
       if (grant && !sectionGranted(grant, section)) return { records: [] };
-      const page = await deps.records.readSection(section, after, limit);
+      const cursor = after === undefined ? undefined : resolveCursor(after, section);
+      if (after !== undefined && cursor === undefined) return { records: [] };
+      const page = await deps.records.readSection(section, cursor, limit);
       const records = grant
         ? page.records.filter(r => r.section === section && sectionGranted(grant, r.section))
         : page.records;
-      for (const record of records) seenSections.set(record.conversationId, record.section);
-      return page.next === undefined ? { records } : { records, next: page.next };
+      for (const record of records)
+        keepBounded(seenSections, record.conversationId, record.section, MAX_SEEN_SECTIONS);
+      return page.next === undefined
+        ? { records }
+        : { records, next: mintCursor(section, page.next) };
     },
     record: readVisibleRecord,
     text: async id => {

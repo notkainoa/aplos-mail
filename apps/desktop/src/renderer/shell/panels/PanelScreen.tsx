@@ -22,6 +22,7 @@ export function PanelScreen({ name }: { readonly name: string }) {
   const grant = useMemo(() => shown && (shown.grant ?? grantFor(shown.manifest)), [shown]);
   const title = shown?.manifest.title ?? name;
   const panelId = shown?.manifest.name ?? name;
+  // Panels cannot create drafts yet, so ownedDrafts is omitted and core/wall refuse `send` with NOT_YET.
   const core = usePanelCore(key, title, grant ? { grant, panelId } : { panelId });
   useEffect(() => {
     if (!panel) navigate('home');

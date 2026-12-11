@@ -7,12 +7,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseChord } from '../../commands/keys';
 import type { PanelGrant } from '@aplos/contract/panels/protocol';
+import type { RecordCalls } from '../../shell/panels/api-records';
 import type { InstalledPanel } from '../../shell/panels/installs';
+import { REFUSALS } from '../../shell/panels/wall';
 import {
   correctionLine,
   keyInitOf,
   panelKeysOf,
   panelShows,
+  readerCore,
   readerGrantOf,
   refusalOf,
   replayChord,
@@ -130,4 +133,54 @@ test('Space and Return on a focused button press the button, not the mail sugges
   assert.equal(leftToControl('Space', page as unknown as EventTarget), false);
   assert.equal(leftToControl('e', button as unknown as EventTarget), false);
   assert.equal(leftToControl('Space', null), false);
+});
+
+test('readerCore wires the panel grant into both apiRecordPort and createApiCore', async () => {
+  const updatesRecord = { ...BRIEF_RECORD, conversationId: 't-updates', section: 'updates' };
+  const secretRecord = { ...BRIEF_RECORD, conversationId: 't-secret', section: 'finance' };
+  let homeCalls = 0;
+  let correctCalls = 0;
+  const calls: RecordCalls = {
+    get: async ({ conversationId }) => ({
+      record: conversationId === 't-secret' ? secretRecord : updatesRecord,
+    }),
+    home: async () => {
+      homeCalls += 1;
+      return {
+        order: ['updates', 'finance'],
+        records: [updatesRecord, secretRecord],
+        next: 'finance|1700000000|1',
+      };
+    },
+    correct: async () => {
+      correctCalls += 1;
+      return { receipt: { opId: 'op-1' }, undo: null, offers: [] } as never;
+    },
+  };
+  const grant: PanelGrant = { mail: ['updates'], depth: 'record', irreversible: [] };
+  const core = readerCore(
+    {
+      current: {
+        threadId: 't-updates',
+        actions: fakeActions([]),
+        root: { current: null },
+        registry: { bindingsFor: () => [] },
+      },
+    },
+    grant,
+    calls,
+  );
+
+  // Out-of-grant record and section reads are blocked at the core/record port boundary.
+  assert.equal(await core.record('t-secret'), undefined);
+  assert.deepEqual(await core.record('t-updates'), updatesRecord);
+  assert.deepEqual(await core.readSection('finance', undefined, 20), { records: [] });
+  assert.equal(homeCalls, 0);
+
+  // Moving an in-grant conversation into an ungranted target section is refused.
+  assert.deepEqual(
+    await core.apply('op-1', { op: 'correct', conversationId: 't-updates', section: 'finance' }),
+    { ok: false, reason: REFUSALS.section },
+  );
+  assert.equal(correctCalls, 0);
 });

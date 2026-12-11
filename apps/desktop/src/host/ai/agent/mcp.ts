@@ -59,6 +59,18 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isValidRpcId(value: unknown): value is string | number | null {
+  return value === null || typeof value === 'string' || typeof value === 'number';
+}
+
+function isValidRpcEnvelope(value: unknown): value is RpcRequest {
+  if (!isPlainObject(value)) return false;
+  if (!Object.hasOwn(value, 'jsonrpc') || value.jsonrpc !== '2.0') return false;
+  if (!Object.hasOwn(value, 'method') || typeof value.method !== 'string') return false;
+  if (Object.hasOwn(value, 'id') && !isValidRpcId(value.id)) return false;
+  return true;
+}
+
 function own(obj: Record<string, unknown> | undefined, key: string): unknown {
   return obj && Object.hasOwn(obj, key) ? obj[key] : undefined;
 }
@@ -146,16 +158,15 @@ async function handle(
       error: { code: -32700, message: 'Parse error' },
     });
   }
-  if (!isPlainObject(parsed)) {
+  if (!isValidRpcEnvelope(parsed)) {
     return reply(res, 400, {
       jsonrpc: '2.0',
       id: null,
       error: { code: -32600, message: 'Invalid Request' },
     });
   }
-  const msg = parsed as RpcRequest;
-  if (!Object.hasOwn(msg, 'id') || msg.id === undefined) return reply(res, 202);
-  return reply(res, 200, await answer(toolbox, msg));
+  if (!Object.hasOwn(parsed, 'id') || parsed.id === undefined) return reply(res, 202);
+  return reply(res, 200, await answer(toolbox, parsed));
 }
 
 /** Starts the endpoint on 127.0.0.1 and a free port. */

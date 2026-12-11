@@ -44,8 +44,10 @@ const MAX_PAGES = 20;
 const MAX_SEEN = 200;
 /** `Record/home`'s largest page; a panel may ask for more and gets at most this many a page. */
 const HOME_LIMIT = 1_000;
-/** Cursors and operation ids remembered for one panel frame. */
+/** Cursors remembered for one panel frame. */
 const MAX_KEPT = 1_000;
+/** Proposal ids retained without eviction so retries never mint a second engine op id. */
+export const MAX_PANEL_OP_IDS = 2_000;
 /** A thread view's largest read; a panel gets the text of a conversation's newest messages up to this many. */
 const MAX_MESSAGES = 200;
 /** The contract's longest text for one message. */
@@ -175,14 +177,18 @@ export function sectionExhausted(section: string, page: HomePage, matchedCount: 
   return false;
 }
 
-/** A panel numbers its own proposals and starts again when it reloads, so each gets a fresh engine id (a retry keeps it). */
+/**
+ * A panel numbers its own proposals and starts again when it reloads, so each gets a fresh engine id (a retry keeps it).
+ * Entries are never evicted (overflow refuses) so an earlier proposal id can never lose idempotence.
+ */
 function engineOpIds() {
   const ids = new Map<string, string>();
-  return (id: string): string => {
+  return (id: string): string | undefined => {
     const known = ids.get(id);
     if (known) return known;
+    if (ids.size >= MAX_PANEL_OP_IDS) return undefined;
     const fresh = `panel-${crypto.randomUUID()}`;
-    keep(ids, id, fresh, MAX_KEPT);
+    ids.set(id, fresh);
     return fresh;
   };
 }
@@ -251,6 +257,7 @@ export function createAppPanelCore(
 ): PanelCore {
   const grant = options?.grant;
   const enforceDraftOwnership = options?.grant !== undefined || options?.ownedDrafts !== undefined;
+  const sendUnsupported = grant !== undefined && options?.ownedDrafts === undefined;
   const ownedDrafts = new Set<string>(options?.ownedDrafts);
   const { seen, remember } = seenRecords();
   const pages = pageTokens();
@@ -295,7 +302,8 @@ export function createAppPanelCore(
   }
 
   async function draftScope(draftId: string): Promise<PanelDraftScope | undefined> {
-    if (!ownedDrafts.has(draftId)) return undefined;
+    if (sendUnsupported) return { owned: false, unsupported: true };
+    if (enforceDraftOwnership && !ownedDrafts.has(draftId)) return undefined;
     const found = await ports.draft(draftId).catch(() => undefined);
     if (!found) return undefined;
     return found.threadId === undefined
@@ -312,14 +320,16 @@ export function createAppPanelCore(
     onDraftCreated: draftId => void ownedDrafts.add(draftId),
   };
 
-  async function correct(id: string, action: Extract<PanelAction, { op: 'correct' }>) {
+  async function correct(opId: string, action: Extract<PanelAction, { op: 'correct' }>) {
+    if (grant && action.section !== undefined && !sectionGranted(grant, action.section))
+      return { ok: false, reason: REFUSALS.section } as const;
     const current = await ports.get(action.conversationId);
     if (grant && !sectionGranted(grant, current.section))
       return { ok: false, reason: REFUSALS.outside } as const;
     const treatment = action.treatment ?? treatmentOf(current.treatment);
     if (!treatment) return { ok: false, reason: FAILED } as const;
     await ports.correct({
-      opId: opIdOf(id),
+      opId,
       conversationId: action.conversationId,
       section: action.section ?? current.section,
       treatment,
@@ -334,6 +344,15 @@ export function createAppPanelCore(
       if (grant && policy.kind === 'irreversible' && !irreversibleGranted(grant, policy.op)) {
         return { ok: false, reason: REFUSALS.irreversible };
       }
+      if (action.op === 'send' && sendUnsupported) return { ok: false, reason: NOT_YET };
+      if (
+        grant &&
+        action.op === 'correct' &&
+        action.section !== undefined &&
+        !sectionGranted(grant, action.section)
+      ) {
+        return { ok: false, reason: REFUSALS.section };
+      }
       if (
         grant &&
         policy.target === 'conversation' &&
@@ -341,12 +360,14 @@ export function createAppPanelCore(
       ) {
         return { ok: false, reason: REFUSALS.outside };
       }
-      if (action.op === 'correct') return await correct(id, action);
+      const opId = opIdOf(id);
+      if (!opId) return { ok: false, reason: FAILED };
+      if (action.op === 'correct') return await correct(opId, action);
       if (isIrreversible(action))
-        return await performIrreversible(ports, title, opIdOf(id), action, irreversibleScope);
+        return await performIrreversible(ports, title, opId, action, irreversibleScope);
       const thread = threadActionOf(action);
       if (!thread || !('conversationId' in action)) return { ok: false, reason: NOT_YET };
-      await ports.act(opIdOf(id), action.conversationId, thread);
+      await ports.act(opId, action.conversationId, thread);
       return { ok: true };
     } catch (error) {
       return { ok: false, reason: reasonOf(error) };
@@ -443,5 +464,18 @@ export function usePanelCore(
   title: string,
   options?: AppPanelCoreOptions,
 ): PanelCore {
-  return useMemo(() => createAppPanelCore(dataPanelPorts(), title, options), [frame, title]);
+  const grant = options?.grant;
+  const panelId = options?.panelId;
+  const ownedDrafts = options?.ownedDrafts;
+  return useMemo(() => {
+    const resolved: AppPanelCoreOptions | undefined =
+      grant === undefined && panelId === undefined && ownedDrafts === undefined
+        ? undefined
+        : {
+            ...(grant !== undefined ? { grant } : {}),
+            ...(panelId !== undefined ? { panelId } : {}),
+            ...(ownedDrafts !== undefined ? { ownedDrafts } : {}),
+          };
+    return createAppPanelCore(dataPanelPorts(), title, resolved);
+  }, [frame, title, grant, panelId, ownedDrafts]);
 }

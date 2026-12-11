@@ -107,10 +107,17 @@ function draftSummary(q: StoreReader, draftId: string, allowed: string[]): Actio
 
 function summary(q: StoreReader, action: IrreversibleOp, allowed: string[]): ActionSummary | null {
   if (action.op === 'send') return draftSummary(q, action.draftId, allowed);
-  const subject = subjectOf(q, action.conversationId, allowed);
-  if (subject === null) return null;
-  if (action.op === 'forward') return { target: subject, detail: `To ${addresses(action.to)}` };
-  return { target: subject, detail: 'Deleted for good, with every message in it' };
+  if (action.op === 'forward') {
+    const subject = subjectOf(q, action.conversationId, allowed);
+    return subject === null ? null : { target: subject, detail: `To ${addresses(action.to)}` };
+  }
+  if (action.op === 'deleteForever') {
+    const subject = subjectOf(q, action.conversationId, allowed);
+    return subject === null
+      ? null
+      : { target: subject, detail: 'Deleted for good, with every message in it' };
+  }
+  return null;
 }
 
 /** The question with the owner's own addresses swapped for their account labels, as Ask sends it. */

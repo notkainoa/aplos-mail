@@ -36,18 +36,13 @@ export interface AgentCliHost {
   ): Promise<void>;
 }
 
-interface UndoEntry {
-  readonly undo: string;
-  readonly owner: string;
-}
-
 interface AgentState {
   blocks?: BlockToolDeps;
-  undos: Map<string, UndoEntry>;
+  undos: Map<string, Map<string, string>>;
   runOwners: Map<string, string>;
 }
 
-const MAX_UNDOS = 500;
+export const MAX_UNDOS_PER_OWNER = 100;
 const states = new WeakMap<EngineServices, AgentState>();
 
 function stateOf(services: EngineServices): AgentState {
@@ -72,10 +67,15 @@ async function blocksOf(services: EngineServices): Promise<BlockToolDeps | undef
 function keepUndo(services: EngineServices, undo: string, owner: string): string {
   const id = hexId(services.randomBytes, 'undo');
   const { undos } = stateOf(services);
-  undos.set(id, { undo, owner });
-  for (const old of undos.keys()) {
-    if (undos.size <= MAX_UNDOS) break;
-    undos.delete(old);
+  let owned = undos.get(owner);
+  if (!owned) {
+    owned = new Map();
+    undos.set(owner, owned);
+  }
+  owned.set(id, undo);
+  for (const old of owned.keys()) {
+    if (owned.size <= MAX_UNDOS_PER_OWNER) break;
+    owned.delete(old);
   }
   return id;
 }
@@ -211,6 +211,7 @@ async function drive(
   try {
     const toolbox = runToolbox(services, await blocksOf(services), emit);
     const question = await maskQuestion(services, args.question);
+    if (signal.aborted) return;
     if (args.power === 'aplos') {
       const model = interactiveModel(services, 'ask', { withMail: true });
       const chat = (req: Parameters<typeof meteredChat>[2]) =>
@@ -272,11 +273,14 @@ export async function agentUndo(
 ): Promise<Output<'Agent/undo'>> {
   const owner = principalOf(ctx.caller);
   const state = stateOf(ctx.services);
-  const entry = state.undos.get(args.undoId);
-  const blocks = entry && entry.owner === owner ? await blocksOf(ctx.services) : undefined;
-  if (!entry || entry.owner !== owner || !blocks)
-    return { ok: false, reason: 'There is nothing to undo.' };
-  const result = await undoBlockWrite(entry.undo, blocks);
-  if (result.ok) state.undos.delete(args.undoId);
+  const owned = state.undos.get(owner);
+  const undo = owned?.get(args.undoId);
+  const blocks = undo !== undefined ? await blocksOf(ctx.services) : undefined;
+  if (undo === undefined || !blocks) return { ok: false, reason: 'There is nothing to undo.' };
+  const result = await undoBlockWrite(undo, blocks);
+  if (result.ok) {
+    owned?.delete(args.undoId);
+    if (owned && owned.size === 0) state.undos.delete(owner);
+  }
   return result.ok ? { ok: true, line: result.line } : { ok: false, reason: result.reason };
 }

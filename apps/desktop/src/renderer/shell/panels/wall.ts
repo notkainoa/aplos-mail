@@ -35,6 +35,8 @@ export interface PanelDraftScope {
   readonly owned: boolean;
   /** The conversation this draft belongs to (reply/forward), if any. */
   readonly conversationId?: string;
+  /** True when the core does not support panel-owned draft sending yet. */
+  readonly unsupported?: boolean;
 }
 
 /** What the wall needs from the core. Tests and the preview use a fake; the shell wires the engine. */
@@ -123,14 +125,16 @@ export const REFUSALS = {
   depth: "This panel can't read message text.",
   irreversible: "This panel can't do that.",
   unsupported: "This panel can't do that.",
+  notYet: "Panels can't do that yet. Nothing changed.",
   failed: "That didn't go through. Try again.",
 } as const;
 
 const v = PANEL_PROTOCOL_VERSION;
-const MAX_ANSWERS = 1_000;
+export const MAX_PENDING_PROPOSALS = 64;
+export const MAX_CONFIRMED_PROPOSALS = 2_000;
 const MAX_SEEN_SECTIONS = 2_000;
 
-function keepBounded<V>(map: Map<string, V>, key: string, value: V, max: number): void {
+export function keepBounded<V>(map: Map<string, V>, key: string, value: V, max: number): void {
   map.delete(key);
   map.set(key, value);
   for (const old of map.keys()) {
@@ -204,7 +208,7 @@ function orderKey(sections: readonly string[]): string {
   return sections.join('\0');
 }
 
-interface ProposalEntry {
+interface PendingProposal {
   readonly fingerprint: string;
   readonly promise: Promise<PanelAnswer>;
 }
@@ -212,7 +216,8 @@ interface ProposalEntry {
 export function createPanelWall(options: WallOptions): PanelWall {
   const { manifest, grant, core, post } = options;
   const drop = (reason: DropReason) => options.onDrop?.(reason);
-  const answers = new Map<string, ProposalEntry>();
+  const pending = new Map<string, PendingProposal>();
+  const confirmed = new Map<string, string>();
   const seenSections = new Map<string, string>();
   let greeted = false;
   let closed = false;
@@ -316,13 +321,17 @@ export function createPanelWall(options: WallOptions): PanelWall {
     return send({ v, type: 'text', req, conversationId, messages });
   }
 
-  async function draftVisible(draftId: string): Promise<boolean> {
-    if (!core.draftScope) return false;
+  type DraftCheck = 'allowed' | 'outside' | 'unsupported';
+
+  async function draftCheck(draftId: string): Promise<DraftCheck> {
+    if (!core.draftScope) return 'outside';
     const scope = await core.draftScope(draftId).catch(() => undefined);
-    if (!scope || !scope.owned) return false;
+    if (!scope) return 'outside';
+    if (scope.unsupported) return 'unsupported';
+    if (!scope.owned) return 'outside';
     if (scope.conversationId !== undefined)
-      return (await visible(scope.conversationId)) !== undefined;
-    return true;
+      return (await visible(scope.conversationId)) !== undefined ? 'allowed' : 'outside';
+    return 'allowed';
   }
 
   async function judge(id: string, action: PanelAction): Promise<PanelAnswer> {
@@ -330,9 +339,17 @@ export function createPanelWall(options: WallOptions): PanelWall {
     if (!policy) return { ok: false, reason: REFUSALS.unsupported };
     if (policy.kind === 'irreversible' && !irreversibleGranted(grant, policy.op))
       return { ok: false, reason: REFUSALS.irreversible };
+    if (
+      action.op === 'correct' &&
+      action.section !== undefined &&
+      !sectionGranted(grant, action.section)
+    )
+      return { ok: false, reason: REFUSALS.section };
     if (policy.target === 'draft') {
-      if (action.op !== 'send' || !(await draftVisible(action.draftId)))
-        return { ok: false, reason: REFUSALS.outside };
+      if (action.op !== 'send') return { ok: false, reason: REFUSALS.outside };
+      const check = await draftCheck(action.draftId);
+      if (check === 'unsupported') return { ok: false, reason: REFUSALS.notYet };
+      if (check !== 'allowed') return { ok: false, reason: REFUSALS.outside };
     } else {
       const conversationId = conversationOf(action);
       if (conversationId === undefined || !(await visible(conversationId)))
@@ -343,18 +360,34 @@ export function createPanelWall(options: WallOptions): PanelWall {
 
   async function propose(id: string, action: PanelAction) {
     const fingerprint = JSON.stringify(action);
-    const existing = answers.get(id);
-    if (existing && existing.fingerprint !== fingerprint)
-      return send({ v, type: 'refused', id, reason: REFUSALS.failed });
-    let entry = existing;
-    if (!entry) {
-      entry = { fingerprint, promise: judge(id, action) };
-      keepBounded(answers, id, entry, MAX_ANSWERS);
+    const done = confirmed.get(id);
+    if (done !== undefined) {
+      if (done !== fingerprint) return send({ v, type: 'refused', id, reason: REFUSALS.failed });
+      return send({ v, type: 'confirmed', id });
     }
+    const inFlight = pending.get(id);
+    if (inFlight) {
+      if (inFlight.fingerprint !== fingerprint)
+        return send({ v, type: 'refused', id, reason: REFUSALS.failed });
+      const result = await inFlight.promise;
+      return result.ok
+        ? send({ v, type: 'confirmed', id })
+        : send({ v, type: 'refused', id, reason: result.reason });
+    }
+    if (
+      pending.size >= MAX_PENDING_PROPOSALS ||
+      confirmed.size + pending.size >= MAX_CONFIRMED_PROPOSALS
+    )
+      return send({ v, type: 'refused', id, reason: REFUSALS.failed });
+    const entry: PendingProposal = { fingerprint, promise: judge(id, action) };
+    pending.set(id, entry);
     const result = await entry.promise;
-    if (result.ok) return send({ v, type: 'confirmed', id });
+    if (pending.get(id) === entry) pending.delete(id);
+    if (result.ok) {
+      confirmed.set(id, fingerprint);
+      return send({ v, type: 'confirmed', id });
+    }
     // Retry sends the same id, so a refused one may ask the engine again; a confirmed one never applies twice.
-    if (answers.get(id) === entry) answers.delete(id);
     return send({ v, type: 'refused', id, reason: result.reason });
   }
 

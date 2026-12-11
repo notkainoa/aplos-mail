@@ -65,4 +65,39 @@ test('MCP endpoint denies unlisted and prototype-key RPC methods and malformed p
   );
   assert.equal(protoCall.status, 200);
   assert.equal((protoCall.json.result as { isError?: boolean }).isError, true);
+  assert.deepEqual(
+    calls,
+    [['__proto__', '{}']],
+    'non-object arguments must be sanitized to an empty JSON object',
+  );
+
+  // Invalid JSON-RPC 2.0 envelopes (missing jsonrpc, wrong version, missing/non-string method, invalid id)
+  // are rejected with HTTP 400 -32600 rather than returning 202 or dispatching.
+  const badEnvelopes = [
+    {},
+    { method: 'ping', id: 1 },
+    { jsonrpc: '1.0', method: 'ping', id: 1 },
+    { jsonrpc: '2.0', id: 1 },
+    { jsonrpc: '2.0', method: 42, id: 1 },
+    { jsonrpc: '2.0', method: 'ping', id: { nested: true } },
+    { jsonrpc: '2.0', method: 'ping', id: ['bad'] },
+    { jsonrpc: '2.0', method: 'ping', id: true },
+  ];
+  for (const envelope of badEnvelopes) {
+    const { status, json } = await postJson(mcp.url, mcp.token, JSON.stringify(envelope));
+    assert.equal(status, 400, JSON.stringify(envelope));
+    assert.deepEqual(json.error, { code: -32600, message: 'Invalid Request' });
+  }
+  assert.equal(calls.length, 1, 'invalid envelopes must never reach toolbox.call');
+
+  // Valid JSON-RPC 2.0 notification (no id) returns 202.
+  const notification = await fetch(mcp.url, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${mcp.token}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+  });
+  assert.equal(notification.status, 202);
 });

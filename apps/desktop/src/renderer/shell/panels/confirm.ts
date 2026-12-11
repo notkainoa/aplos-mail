@@ -93,6 +93,9 @@ export function usePanelAsk(): { readonly id: number; readonly ask: PanelAsk } |
 
 const SUBJECT_SHOWN = 80;
 const RECIPIENTS_SHOWN = 600;
+const ATTACHMENT_NAME_SHOWN = 60;
+const ATTACHMENTS_SHOWN = 300;
+const MAX_ATTACHMENTS_SHOWN = 10;
 
 function quoted(subject: string, fallback: string): string {
   const trimmed = subject.trim();
@@ -112,9 +115,35 @@ export function recipients(to: readonly string[]): string {
   return to.join(', ');
 }
 
+function attachmentName(name: string): string {
+  const trimmed = name.trim();
+  if (trimmed === '') return '(unnamed)';
+  return trimmed.length > ATTACHMENT_NAME_SHOWN
+    ? `${trimmed.slice(0, ATTACHMENT_NAME_SHOWN - 1)}…`
+    : trimmed;
+}
+
+/** Whether every attachment fits on the card with its buttons still on screen. */
+export function attachmentsFit(attachments: readonly string[] | undefined): boolean {
+  if (!attachments || attachments.length === 0) return true;
+  if (attachments.length > MAX_ATTACHMENTS_SHOWN) return false;
+  return attachments.map(attachmentName).join(', ').length <= ATTACHMENTS_SHOWN;
+}
+
 function attachmentClause(attachments: readonly string[] | undefined): string {
   if (!attachments || attachments.length === 0) return '';
-  const shown = attachments.join(', ');
+  const formatted = attachments.map(attachmentName);
+  const kept: string[] = [];
+  let chars = 0;
+  for (const name of formatted) {
+    if (kept.length >= MAX_ATTACHMENTS_SHOWN) break;
+    const next = chars === 0 ? name.length : chars + 2 + name.length;
+    if (kept.length > 0 && next > ATTACHMENTS_SHOWN) break;
+    kept.push(name);
+    chars = next;
+  }
+  const omitted = attachments.length - kept.length;
+  const shown = omitted > 0 ? `${kept.join(', ')} and ${omitted} more` : kept.join(', ');
   return ` With ${attachments.length === 1 ? 'attachment' : `${attachments.length} attachments`}: ${shown}.`;
 }
 

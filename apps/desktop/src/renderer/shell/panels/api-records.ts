@@ -105,6 +105,9 @@ export function apiRecordPort(deps: ApiRecordDeps): RecordPort {
     // The contract has no plain-text call for panels yet; the email itself is the core's safe frame (`open`).
     text: async () => [],
     correct: async correction => {
+      if (grant && correction.section !== undefined && !sectionGranted(grant, correction.section)) {
+        return { ok: false, reason: REFUSALS.section };
+      }
       const { conversationId } = correction;
       try {
         const { record } = await calls.get({ conversationId });

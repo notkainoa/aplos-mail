@@ -5,6 +5,7 @@
  * node:test with fakes.
  */
 import type { IpcMain, IpcMainInvokeEvent } from 'electron';
+import { PanelName } from '@aplos/contract/panels/manifest';
 import {
   PANEL_GRANT_CHANNEL,
   PANEL_RESTORE_CHANNEL,
@@ -35,8 +36,9 @@ export function attachPanelInstalls(deps: PanelInstallDeps): () => void {
     return now;
   };
   const panelName = (name: unknown): string => {
-    if (typeof name !== 'string' || name.length === 0) throw new Error('Invalid panel name.');
-    return name;
+    const parsed = PanelName.safeParse(name);
+    if (!parsed.success) throw new Error('Invalid panel name.');
+    return parsed.data;
   };
   deps.ipcMain.handle(PANELS_LIST_CHANNEL, async event => {
     guard(event);
