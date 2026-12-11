@@ -28,8 +28,24 @@ export const DECLINED: Readonly<Record<PanelAskOp, string>> = {
   deleteForever: 'You said no. Nothing was deleted.',
 };
 export const NO_DRAFT = "That draft isn't in Aplos. Nothing was sent.";
+export const NO_RECIPIENTS = 'That draft has no recipients. Nothing was sent.';
+export const DRAFT_CHANGED = 'That draft changed before you confirmed. Nothing was sent.';
 export const NO_MESSAGE = 'That conversation has no message to forward. Nothing was sent.';
 export const NO_DELETE_YET = "Aplos can't delete forever yet. Nothing was deleted.";
+export const OUTSIDE_SCOPE = "That conversation isn't in this panel's mail.";
+export const UNSUPPORTED_IRREVERSIBLE = "This panel can't do that.";
+
+/** Optional scope and ownership guards enforced before and after owner confirmation. */
+export interface IrreversibleScope {
+  /** Unique panel manifest name, so cancellation targets only this panel's cards. */
+  readonly panelId?: string;
+  /** Checks that a conversation is currently inside the panel's grant. */
+  readonly isConversationAllowed?: (conversationId: string) => Promise<boolean>;
+  /** Checks that a draft is owned by this panel/caller. */
+  readonly isDraftOwned?: (draftId: string) => boolean;
+  /** Called after a panel creates a draft (such as a forward draft) so ownership is recorded. */
+  readonly onDraftCreated?: (draftId: string) => void;
+}
 
 /** What the irreversible path needs from the data layer and the shell; tests pass fakes. */
 export interface IrreversiblePorts {
@@ -43,8 +59,10 @@ export interface IrreversiblePorts {
   send(opId: string, draftId: string, revision: number): Promise<unknown>;
 }
 
+const IRREVERSIBLE_OPS = new Set<string>(['send', 'forward', 'deleteForever']);
+
 export function isIrreversible(action: PanelAction): action is IrreversibleAction {
-  return action.op === 'send' || action.op === 'forward' || action.op === 'deleteForever';
+  return typeof action.op === 'string' && IRREVERSIBLE_OPS.has(action.op);
 }
 
 async function latestMessage(ports: IrreversiblePorts, conversationId: string) {
@@ -62,6 +80,35 @@ export async function approvalKey(...parts: readonly string[]): Promise<string> 
   return Array.from(digest.slice(0, 8), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+function recipientsOfDraft(draft: Draft): string[] {
+  return [...draft.to, ...draft.cc, ...draft.bcc].map(address => address.address);
+}
+
+function attachmentNamesOf(draft: Draft): string[] {
+  return (draft.attachments ?? []).map(attachment => attachment.name);
+}
+
+function attachmentFingerprint(draft: Draft): string {
+  const items = (draft.attachments ?? []).map(attachment => ({
+    id: attachment.id,
+    name: attachment.name,
+    size: attachment.size,
+    blobId: attachment.blobId ?? null,
+    source: attachment.source ?? null,
+  }));
+  return JSON.stringify(items);
+}
+
+function sanitizeAddresses(
+  list: Extract<IrreversibleAction, { op: 'forward' }>['to'],
+): DraftFields['to'] {
+  return list.map(entry =>
+    entry.name === undefined
+      ? { address: entry.address }
+      : { name: entry.name, address: entry.address },
+  );
+}
+
 function forwardFields(message: Message, text: string, to: DraftFields['to']): DraftFields {
   return {
     accountId: message.accountId,
@@ -77,19 +124,54 @@ function forwardFields(message: Message, text: string, to: DraftFields['to']): D
   };
 }
 
+async function draftInScope(draft: Draft, scope: IrreversibleScope | undefined): Promise<boolean> {
+  if (!scope) return true;
+  if (scope.isDraftOwned && !scope.isDraftOwned(draft.id)) return false;
+  if (draft.threadId !== undefined && scope.isConversationAllowed) {
+    return scope.isConversationAllowed(draft.threadId);
+  }
+  return true;
+}
+
 async function send(
   ports: IrreversiblePorts,
   panel: string,
   opId: string,
   draftId: string,
+  scope?: IrreversibleScope,
 ): Promise<PanelAnswer> {
+  if (scope?.isDraftOwned && !scope.isDraftOwned(draftId)) return { ok: false, reason: NO_DRAFT };
   const draft = await ports.draft(draftId);
   if (!draft) return { ok: false, reason: NO_DRAFT };
-  const to = [...draft.to, ...draft.cc, ...draft.bcc].map(address => address.address);
+  if (!(await draftInScope(draft, scope))) return { ok: false, reason: OUTSIDE_SCOPE };
+  const to = recipientsOfDraft(draft);
+  if (to.length === 0) return { ok: false, reason: NO_RECIPIENTS };
   if (!recipientsFit(to)) return { ok: false, reason: TOO_MANY.send };
-  if (!(await ports.ask({ op: 'send', panel, subject: draft.subject, to })))
-    return { ok: false, reason: DECLINED.send };
-  const key = await approvalKey(draft.id, String(draft.revision));
+  const attachments = attachmentNamesOf(draft);
+  const attachFp = attachmentFingerprint(draft);
+  const ask: PanelAsk = {
+    op: 'send',
+    panel,
+    subject: draft.subject,
+    to,
+    ...(scope?.panelId !== undefined ? { panelId: scope.panelId } : {}),
+    ...(attachments.length > 0 ? { attachments } : {}),
+  };
+  if (!(await ports.ask(ask))) return { ok: false, reason: DECLINED.send };
+  // Re-verify ownership, grant scope, revision, recipients and attachments after confirmation.
+  const current = await ports.draft(draftId);
+  if (!current || !(await draftInScope(current, scope)))
+    return { ok: false, reason: DRAFT_CHANGED };
+  const currentTo = recipientsOfDraft(current);
+  if (
+    current.revision !== draft.revision ||
+    current.subject !== draft.subject ||
+    JSON.stringify(currentTo) !== JSON.stringify(to) ||
+    attachmentFingerprint(current) !== attachFp
+  ) {
+    return { ok: false, reason: DRAFT_CHANGED };
+  }
+  const key = await approvalKey(draft.id, String(draft.revision), draft.subject, ...to, attachFp);
   await ports.send(`${opId}-send-${key}`, draft.id, draft.revision);
   return { ok: true };
 }
@@ -99,19 +181,36 @@ async function forward(
   panel: string,
   opId: string,
   action: Extract<IrreversibleAction, { op: 'forward' }>,
+  scope?: IrreversibleScope,
 ): Promise<PanelAnswer> {
+  if (scope?.isConversationAllowed && !(await scope.isConversationAllowed(action.conversationId))) {
+    return { ok: false, reason: OUTSIDE_SCOPE };
+  }
   const message = await latestMessage(ports, action.conversationId);
   if (!message) return { ok: false, reason: NO_MESSAGE };
-  const to = action.to.map(address => address.address);
+  const cleanTo = sanitizeAddresses(action.to);
+  const to = cleanTo.map(address => address.address);
+  if (to.length === 0) return { ok: false, reason: NO_RECIPIENTS };
   if (!recipientsFit(to)) return { ok: false, reason: TOO_MANY.forward };
-  if (!(await ports.ask({ op: 'forward', panel, subject: message.subject, to })))
-    return { ok: false, reason: DECLINED.forward };
+  const ask: PanelAsk = {
+    op: 'forward',
+    panel,
+    subject: message.subject,
+    to,
+    ...(scope?.panelId !== undefined ? { panelId: scope.panelId } : {}),
+  };
+  if (!(await ports.ask(ask))) return { ok: false, reason: DECLINED.forward };
+  // Re-verify the conversation is still inside this panel's grant after owner confirmation.
+  if (scope?.isConversationAllowed && !(await scope.isConversationAllowed(action.conversationId))) {
+    return { ok: false, reason: OUTSIDE_SCOPE };
+  }
   const text = await ports.body(message.id).catch(() => message.snippet);
   const key = await approvalKey(action.conversationId, message.id, ...to);
   const draft = await ports.saveDraft(
     `${opId}-draft-${key}`,
-    forwardFields(message, text, action.to),
+    forwardFields(message, text, cleanTo),
   );
+  scope?.onDraftCreated?.(draft.id);
   await ports.send(`${opId}-send-${key}`, draft.id, draft.revision);
   return { ok: true };
 }
@@ -120,13 +219,58 @@ async function deleteForever(
   ports: IrreversiblePorts,
   panel: string,
   conversationId: string,
+  scope?: IrreversibleScope,
 ): Promise<PanelAnswer> {
+  if (scope?.isConversationAllowed && !(await scope.isConversationAllowed(conversationId))) {
+    return { ok: false, reason: OUTSIDE_SCOPE };
+  }
   const record = await ports.get(conversationId);
   const subject = record.headers.subject;
-  if (!(await ports.ask({ op: 'deleteForever', panel, subject, to: [] })))
-    return { ok: false, reason: DECLINED.deleteForever };
+  const ask: PanelAsk = {
+    op: 'deleteForever',
+    panel,
+    subject,
+    to: [],
+    ...(scope?.panelId !== undefined ? { panelId: scope.panelId } : {}),
+  };
+  if (!(await ports.ask(ask))) return { ok: false, reason: DECLINED.deleteForever };
+  if (scope?.isConversationAllowed && !(await scope.isConversationAllowed(conversationId))) {
+    return { ok: false, reason: OUTSIDE_SCOPE };
+  }
   return { ok: false, reason: NO_DELETE_YET };
 }
+
+type IrreversibleRunner = (
+  ports: IrreversiblePorts,
+  panel: string,
+  opId: string,
+  action: IrreversibleAction,
+  scope?: IrreversibleScope,
+) => Promise<PanelAnswer>;
+
+const IRREVERSIBLE_HANDLERS = new Map<string, IrreversibleRunner>([
+  [
+    'send',
+    (ports, panel, opId, action, scope) =>
+      action.op === 'send'
+        ? send(ports, panel, opId, action.draftId, scope)
+        : Promise.resolve({ ok: false, reason: UNSUPPORTED_IRREVERSIBLE }),
+  ],
+  [
+    'forward',
+    (ports, panel, opId, action, scope) =>
+      action.op === 'forward'
+        ? forward(ports, panel, opId, action, scope)
+        : Promise.resolve({ ok: false, reason: UNSUPPORTED_IRREVERSIBLE }),
+  ],
+  [
+    'deleteForever',
+    (ports, panel, _opId, action, scope) =>
+      action.op === 'deleteForever'
+        ? deleteForever(ports, panel, action.conversationId, scope)
+        : Promise.resolve({ ok: false, reason: UNSUPPORTED_IRREVERSIBLE }),
+  ],
+]);
 
 /** Asks you, then performs. `opId` is the engine id for this proposal (a retry keeps it). */
 export function performIrreversible(
@@ -134,8 +278,9 @@ export function performIrreversible(
   panel: string,
   opId: string,
   action: IrreversibleAction,
+  scope?: IrreversibleScope,
 ): Promise<PanelAnswer> {
-  if (action.op === 'send') return send(ports, panel, opId, action.draftId);
-  if (action.op === 'forward') return forward(ports, panel, opId, action);
-  return deleteForever(ports, panel, action.conversationId);
+  const runner = typeof action.op === 'string' ? IRREVERSIBLE_HANDLERS.get(action.op) : undefined;
+  if (!runner) return Promise.resolve({ ok: false, reason: UNSUPPORTED_IRREVERSIBLE });
+  return runner(ports, panel, opId, action, scope);
 }

@@ -34,23 +34,27 @@ export function attachPanelInstalls(deps: PanelInstallDeps): () => void {
     deps.broadcast(now);
     return now;
   };
+  const panelName = (name: unknown): string => {
+    if (typeof name !== 'string' || name.length === 0) throw new Error('Invalid panel name.');
+    return name;
+  };
   deps.ipcMain.handle(PANELS_LIST_CHANNEL, async event => {
     guard(event);
     return installs();
   });
   deps.ipcMain.handle(PANEL_GRANT_CHANNEL, async (event, name: unknown, grant: unknown) => {
     guard(event);
-    await deps.store.grant(String(name), grant);
+    await deps.store.grant(panelName(name), grant);
     return changed();
   });
   deps.ipcMain.handle(PANEL_REVOKE_CHANNEL, async (event, name: unknown) => {
     guard(event);
-    await deps.store.revoke(String(name));
+    await deps.store.revoke(panelName(name));
     return changed();
   });
   deps.ipcMain.handle(PANEL_RESTORE_CHANNEL, async (event, name: unknown, grant: unknown) => {
     guard(event);
-    await deps.store.restore(String(name), grant);
+    await deps.store.restore(panelName(name), grant);
     return changed();
   });
   return deps.store.watch(() => void changed().catch(() => undefined));

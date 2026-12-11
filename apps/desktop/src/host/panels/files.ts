@@ -22,16 +22,16 @@ export interface PanelServed {
 export const nodePanelFs: PanelFs = { realpath, stat, readFile };
 
 /** The only file types served; anything else is a 404. */
-const TYPES: Readonly<Record<string, string>> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.woff2': 'font/woff2',
-};
+const TYPES: ReadonlyMap<string, string> = new Map<string, string>([
+  ['.html', 'text/html; charset=utf-8'],
+  ['.js', 'text/javascript; charset=utf-8'],
+  ['.mjs', 'text/javascript; charset=utf-8'],
+  ['.css', 'text/css; charset=utf-8'],
+  ['.json', 'application/json; charset=utf-8'],
+  ['.svg', 'image/svg+xml'],
+  ['.png', 'image/png'],
+  ['.woff2', 'font/woff2'],
+]);
 
 /** A panel is small; a bigger file is refused rather than read. */
 export const MAX_PANEL_FILE = 8 * 1024 * 1024;
@@ -118,7 +118,9 @@ export async function servePanelFile(
   const name = panelNameOf(url);
   if (!name) return NOT_FOUND('none');
   const segments = panelSegments(url.pathname);
-  const type = segments && TYPES[extname(segments[segments.length - 1]).toLowerCase()];
+  const type = segments
+    ? TYPES.get(extname(segments[segments.length - 1]).toLowerCase())
+    : undefined;
   const folder = type ? await panelFolder(fs, roots, name) : undefined;
   const path = folder && segments ? await insidePath(fs, folder, segments) : undefined;
   if (!path || !type) return NOT_FOUND(name);

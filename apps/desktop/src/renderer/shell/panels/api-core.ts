@@ -6,6 +6,7 @@
  */
 import type {
   PanelAction,
+  PanelGrant,
   PanelKeys,
   PanelMessageText,
   PanelRecord,
@@ -13,7 +14,15 @@ import type {
   RecordChange,
 } from '@aplos/contract/panels/protocol';
 import type { z } from 'zod/mini';
-import type { PanelAnswer, PanelCore } from './wall';
+import { hasPendingAsk } from './confirm';
+import { sectionGranted } from './grant';
+import {
+  panelActionPolicy,
+  REFUSALS,
+  visibleChanges,
+  type PanelAnswer,
+  type PanelCore,
+} from './wall';
 
 type MessageText = z.infer<typeof PanelMessageText>;
 type Density = ReturnType<PanelCore['density']>;
@@ -36,6 +45,8 @@ export type Triage = Exclude<PanelAction, Correction>;
 
 export interface ApiCoreDeps {
   readonly records: RecordPort;
+  /** Optional grant enforced directly inside ApiCore as defense in depth. */
+  readonly grant?: PanelGrant;
   /** Runs the change, or returns null when the screen has nothing to run it on (the reader already moved on). */
   act(action: Triage): Promise<unknown> | null;
   /** Why a refused change failed, in the core's words ("Couldn’t mark it done."). */
@@ -54,6 +65,9 @@ export interface ApiCore extends PanelCore {
 
 const GONE = 'That conversation isn’t here anymore.';
 
+/** Explicit allowlist of reversible triage ops ApiCore may dispatch (Map/Set avoids prototype lookups). */
+const ALLOWED_TRIAGE_OPS = new Set<string>(['done', 'later', 'home', 'read', 'label', 'trash']);
+
 async function settle(running: Promise<unknown> | null, reason: string): Promise<PanelAnswer> {
   if (!running) return { ok: false, reason: GONE };
   try {
@@ -65,17 +79,68 @@ async function settle(running: Promise<unknown> | null, reason: string): Promise
 }
 
 export function createApiCore(deps: ApiCoreDeps): ApiCore {
+  const { grant } = deps;
   const listeners = new Set<(changes: RecordChange[]) => void>();
+  const seenSections = new Map<string, string>();
+
+  async function readVisibleRecord(id: string): Promise<PanelRecord | undefined> {
+    const found = await deps.records.record(id);
+    if (!found) return undefined;
+    if (grant && !sectionGranted(grant, found.section)) return undefined;
+    seenSections.set(found.conversationId, found.section);
+    return found;
+  }
+
+  async function apply(_id: string, action: PanelAction): Promise<PanelAnswer> {
+    const policy = panelActionPolicy(action.op);
+    if (!policy) return { ok: false, reason: REFUSALS.unsupported };
+    // ApiCore only dispatches reversible triage & corrections; irreversible actions are always refused here.
+    if (policy.kind !== 'reversible') return { ok: false, reason: REFUSALS.irreversible };
+    if (grant) {
+      if (!('conversationId' in action) || !(await readVisibleRecord(action.conversationId))) {
+        return { ok: false, reason: REFUSALS.outside };
+      }
+    }
+    if (action.op === 'correct') return deps.records.correct(action);
+    if (!ALLOWED_TRIAGE_OPS.has(action.op)) return { ok: false, reason: REFUSALS.unsupported };
+    return settle(deps.act(action), deps.refusal(action));
+  }
+
   return {
-    readSection: (section, after, limit) => deps.records.readSection(section, after, limit),
-    record: id => deps.records.record(id),
-    text: id => deps.records.text(id),
-    apply: (_id, action) => {
-      if (action.op === 'correct') return deps.records.correct(action);
-      return settle(deps.act(action), deps.refusal(action));
+    readSection: async (section, after, limit) => {
+      if (grant && !sectionGranted(grant, section)) return { records: [] };
+      const page = await deps.records.readSection(section, after, limit);
+      const records = grant
+        ? page.records.filter(r => r.section === section && sectionGranted(grant, r.section))
+        : page.records;
+      for (const record of records) seenSections.set(record.conversationId, record.section);
+      return page.next === undefined ? { records } : { records, next: page.next };
     },
-    open: id => deps.open(id),
-    key: chord => deps.key(chord),
+    record: readVisibleRecord,
+    text: async id => {
+      if (grant) {
+        if (grant.depth !== 'fullText') throw new Error(REFUSALS.depth);
+        if (!(await readVisibleRecord(id))) throw new Error(REFUSALS.outside);
+      }
+      const messages = await deps.records.text(id);
+      if (grant && !(await readVisibleRecord(id))) throw new Error(REFUSALS.outside);
+      return messages;
+    },
+    draftScope: async () => undefined,
+    apply,
+    open: id => {
+      if (!grant) {
+        deps.open(id);
+        return;
+      }
+      void readVisibleRecord(id).then(found => {
+        if (found) deps.open(id);
+      });
+    },
+    key: chord => {
+      if (hasPendingAsk()) return;
+      deps.key(chord);
+    },
     keys: () => deps.keys(),
     theme: () => deps.theme(),
     density: () => deps.density(),
@@ -84,7 +149,9 @@ export function createApiCore(deps: ApiCoreDeps): ApiCore {
       return () => listeners.delete(listener);
     },
     emit: changes => {
-      for (const listener of listeners) listener(changes);
+      const out = grant ? visibleChanges(grant, changes, seenSections) : changes;
+      if (out.length === 0) return;
+      for (const listener of listeners) listener(out);
     },
   };
 }

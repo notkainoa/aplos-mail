@@ -257,6 +257,7 @@ test('refusal: a refused id is judged again on Retry, so an irreversible change 
     depth: 'record',
     irreversible: ['send'],
   });
+  core.drafts.set('d1', { owned: true, conversationId: 'c1' });
   let answers = 0;
   core.apply = async () => {
     answers += 1;

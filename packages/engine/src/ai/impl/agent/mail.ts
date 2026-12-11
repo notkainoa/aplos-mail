@@ -1,5 +1,6 @@
 import type { EngineServices } from '../../../runtime/services';
 import type { StoreReader } from '../../../store/port';
+import { splitId } from '../../../views/compile';
 import { accountLabels, findSources, maskOwners, quoteText, type AccountRow } from '../ask';
 import { allowedAccounts } from '../gate';
 import type { IrreversibleOp } from './events';
@@ -38,6 +39,7 @@ function hits(
   threadId: string | undefined,
   allowed: string[],
 ): MailHit[] {
+  if (allowed.length === 0) return [];
   const sources = findSources(q, query, allowed, threadId, undefined);
   const { byAddress } = accountLabels(q.all<AccountRow>(ACCOUNTS), allowed);
   return sources.map(s => ({
@@ -56,13 +58,12 @@ function addresses(list: { address: string }[]): string {
 }
 
 function subjectOf(q: StoreReader, wire: string, allowed: string[]): string | null {
-  const colon = wire.indexOf(':');
-  const account = wire.slice(0, colon);
-  if (colon < 1 || !allowed.includes(account)) return null;
+  const parts = splitId(q, wire);
+  if (!parts || !allowed.includes(parts.accountId)) return null;
   const row = q.get<{ subject: string | null }>(
     'SELECT subject FROM threads WHERE account_id = ? AND remote_id = ?',
-    account,
-    wire.slice(colon + 1),
+    parts.accountId,
+    parts.remoteId,
   );
   return row ? row.subject || '(no subject)' : null;
 }
@@ -93,7 +94,11 @@ function draftSummary(q: StoreReader, draftId: string, allowed: string[]): Actio
   );
   if (!row || !allowed.includes(row.account_id)) return null;
   try {
-    const draft = JSON.parse(row.data) as Recipients & { subject?: string };
+    const draft = JSON.parse(row.data) as Recipients & { subject?: string; threadId?: string };
+    if (typeof draft.threadId === 'string') {
+      const threadParts = splitId(q, draft.threadId);
+      if (!threadParts || !allowed.includes(threadParts.accountId)) return null;
+    }
     return { target: draft.subject || '(no subject)', detail: draftRecipients(draft) };
   } catch {
     return null;

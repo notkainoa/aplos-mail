@@ -141,12 +141,13 @@ test('the record is the engine’s, and a conversation with none yet reads as mi
   assert.deepEqual(await core.text('t1'), []);
 });
 
-test('a section page keeps that section’s records and the feed’s cursor', async () => {
+test('a section page keeps that section’s records behind an opaque section-bound cursor', async () => {
   const core = coreWith(() => Promise.resolve());
-  assert.deepEqual(await core.readSection('updates', undefined, 10), {
-    records: [LATER],
-    next: 'p2',
-  });
+  const updates = await core.readSection('updates', undefined, 10);
+  assert.deepEqual(updates.records, [LATER]);
+  assert.ok(updates.next !== undefined && updates.next !== 'p2', 'raw cursor never leaks');
+  assert.deepEqual(await core.readSection('needsYou', updates.next, 10), { records: [] });
+  assert.deepEqual(await core.readSection('needsYou', undefined, 10), { records: [RECORD] });
 });
 
 test('emit reaches every listener until it unsubscribes', () => {

@@ -208,11 +208,23 @@ export function ReaderPanelHost(props: ReaderPanelHostProps) {
   // A record that changed under the panel (a correction, a new decision) reaches it as a record change.
   useEffect(() => {
     let live = true;
+    let previousSection: string | undefined;
     const check = (changed: boolean) =>
       void core.record(threadId).then(record => {
         if (!live) return;
         setUp(panelShows(record, grant));
-        if (record && changed) core.emit([{ change: 'moved', record }]);
+        if (changed) {
+          if (record) {
+            core.emit([
+              previousSection && previousSection !== record.section
+                ? { change: 'moved', record, from: previousSection }
+                : { change: 'moved', record },
+            ]);
+          } else if (previousSection) {
+            core.emit([{ change: 'removed', conversationId: threadId, section: previousSection }]);
+          }
+        }
+        previousSection = record?.section;
       });
     check(false);
     const unsubscribe = subscribeRecords(() => check(true));

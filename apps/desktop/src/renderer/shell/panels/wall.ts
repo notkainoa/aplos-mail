@@ -18,7 +18,8 @@ import {
   type RecordChange,
 } from '@aplos/contract/panels/protocol';
 import type { z } from 'zod/mini';
-import { sectionGranted } from './grant';
+import { hasPendingAsk } from './confirm';
+import { irreversibleGranted, sectionGranted } from './grant';
 
 export type MessageText = z.infer<typeof PanelMessageText>;
 type FromPanel = PanelToCore;
@@ -27,6 +28,14 @@ type Density = 'roomy' | 'comfortable' | 'compact';
 
 /** The engine's answer to a proposed change. */
 export type PanelAnswer = { readonly ok: true } | { readonly ok: false; readonly reason: string };
+
+/** Ownership and conversation scope of a draft a panel asks to send. */
+export interface PanelDraftScope {
+  /** True only when this panel/caller owns the draft. */
+  readonly owned: boolean;
+  /** The conversation this draft belongs to (reply/forward), if any. */
+  readonly conversationId?: string;
+}
 
 /** What the wall needs from the core. Tests and the preview use a fake; the shell wires the engine. */
 export interface PanelCore {
@@ -37,6 +46,8 @@ export interface PanelCore {
   ): Promise<{ records: PanelRecord[]; next?: string }>;
   record(conversationId: string): Promise<PanelRecord | undefined>;
   text(conversationId: string): Promise<MessageText[]>;
+  /** Ownership and conversation scope for `send`; absent denies `send` by default. */
+  draftScope?(draftId: string): Promise<PanelDraftScope | undefined>;
   /** Applies the change through the engine; an irreversible one asks the owner first. Same `id`, same change. */
   apply(id: string, action: PanelAction): Promise<PanelAnswer>;
   /** Shows the conversation in the core's safe mail frame. */
@@ -79,29 +90,92 @@ export interface PanelWall {
   close(): void;
 }
 
-const IRREVERSIBLE = new Set<string>(['send', 'forward', 'deleteForever']);
+export type PanelActionPolicy =
+  | { readonly kind: 'reversible'; readonly target: 'conversation' }
+  | {
+      readonly kind: 'irreversible';
+      readonly op: 'send' | 'forward' | 'deleteForever';
+      readonly target: 'conversation' | 'draft';
+    };
+
+/** Single deny-by-default policy table for every panel action op (Map avoids prototype lookups). */
+const ACTION_POLICIES: ReadonlyMap<string, PanelActionPolicy> = new Map<string, PanelActionPolicy>([
+  ['done', { kind: 'reversible', target: 'conversation' }],
+  ['later', { kind: 'reversible', target: 'conversation' }],
+  ['home', { kind: 'reversible', target: 'conversation' }],
+  ['read', { kind: 'reversible', target: 'conversation' }],
+  ['label', { kind: 'reversible', target: 'conversation' }],
+  ['trash', { kind: 'reversible', target: 'conversation' }],
+  ['correct', { kind: 'reversible', target: 'conversation' }],
+  ['send', { kind: 'irreversible', op: 'send', target: 'draft' }],
+  ['forward', { kind: 'irreversible', op: 'forward', target: 'conversation' }],
+  ['deleteForever', { kind: 'irreversible', op: 'deleteForever', target: 'conversation' }],
+]);
+
+/** Looks up the policy for an action op; unlisted or prototype keys return undefined (denied). */
+export function panelActionPolicy(op: unknown): PanelActionPolicy | undefined {
+  return typeof op === 'string' ? ACTION_POLICIES.get(op) : undefined;
+}
 
 export const REFUSALS = {
   outside: "That conversation isn't in this panel's mail.",
   section: "That section isn't in this panel's mail.",
   depth: "This panel can't read message text.",
   irreversible: "This panel can't do that.",
+  unsupported: "This panel can't do that.",
   failed: "That didn't go through. Try again.",
 } as const;
 
 const v = PANEL_PROTOCOL_VERSION;
+const MAX_ANSWERS = 1_000;
+const MAX_SEEN_SECTIONS = 2_000;
 
-function visibleChange(grant: PanelGrant, change: RecordChange): RecordChange | undefined {
-  if (change.change === 'removed')
+function keepBounded<V>(map: Map<string, V>, key: string, value: V, max: number): void {
+  map.delete(key);
+  map.set(key, value);
+  for (const old of map.keys()) {
+    if (map.size <= max) break;
+    map.delete(old);
+  }
+}
+
+function visibleChange(
+  grant: PanelGrant,
+  change: RecordChange,
+  seenSections?: Map<string, string>,
+): RecordChange | undefined {
+  if (change.change === 'removed') {
+    seenSections?.delete(change.conversationId);
     return sectionGranted(grant, change.section) ? change : undefined;
+  }
   const inside = sectionGranted(grant, change.record.section);
-  if (change.change === 'added') return inside ? change : undefined;
-  const from = change.from;
+  if (change.change === 'added') {
+    if (!inside) return undefined;
+    if (seenSections)
+      keepBounded(
+        seenSections,
+        change.record.conversationId,
+        change.record.section,
+        MAX_SEEN_SECTIONS,
+      );
+    return change;
+  }
+  const tracked = seenSections?.get(change.record.conversationId);
+  const from = change.from ?? tracked;
   const cameFromInside = from !== undefined && sectionGranted(grant, from);
-  if (inside)
-    return from !== undefined && !cameFromInside
+  if (inside) {
+    if (seenSections)
+      keepBounded(
+        seenSections,
+        change.record.conversationId,
+        change.record.section,
+        MAX_SEEN_SECTIONS,
+      );
+    return change.from !== undefined && !sectionGranted(grant, change.from)
       ? { change: 'added', record: change.record }
       : change;
+  }
+  seenSections?.delete(change.record.conversationId);
   if (!cameFromInside) return undefined;
   return { change: 'removed', conversationId: change.record.conversationId, section: from };
 }
@@ -110,27 +184,41 @@ function visibleChange(grant: PanelGrant, change: RecordChange): RecordChange | 
 export function visibleChanges(
   grant: PanelGrant,
   changes: readonly RecordChange[],
+  seenSections?: Map<string, string>,
 ): RecordChange[] {
   const out: RecordChange[] = [];
   for (const change of changes) {
-    const seen = visibleChange(grant, change);
+    const seen = visibleChange(grant, change, seenSections);
     if (seen) out.push(seen);
   }
   return out;
 }
 
 function conversationOf(action: PanelAction): string | undefined {
-  return 'conversationId' in action ? action.conversationId : undefined;
+  return 'conversationId' in action && typeof action.conversationId === 'string'
+    ? action.conversationId
+    : undefined;
+}
+
+function orderKey(sections: readonly string[]): string {
+  return sections.join('\0');
+}
+
+interface ProposalEntry {
+  readonly fingerprint: string;
+  readonly promise: Promise<PanelAnswer>;
 }
 
 export function createPanelWall(options: WallOptions): PanelWall {
   const { manifest, grant, core, post } = options;
   const drop = (reason: DropReason) => options.onDrop?.(reason);
-  const answers = new Map<string, Promise<PanelAnswer>>();
+  const answers = new Map<string, ProposalEntry>();
+  const seenSections = new Map<string, string>();
   let greeted = false;
   let closed = false;
   const unsubscribes: (() => void)[] = [];
   let shown: string | undefined;
+  let lastSectionsKey: string | undefined;
 
   function send(message: ToPanel) {
     if (closed) return;
@@ -143,9 +231,15 @@ export function createPanelWall(options: WallOptions): PanelWall {
     return order.filter(section => sectionGranted(grant, section));
   }
 
+  function rememberVisible(record: PanelRecord): void {
+    keepBounded(seenSections, record.conversationId, record.section, MAX_SEEN_SECTIONS);
+  }
+
   async function visible(conversationId: string): Promise<PanelRecord | undefined> {
     const record = await core.record(conversationId);
-    return record && sectionGranted(grant, record.section) ? record : undefined;
+    if (!record || !sectionGranted(grant, record.section)) return undefined;
+    rememberVisible(record);
+    return record;
   }
 
   function hello(panel: string) {
@@ -154,15 +248,21 @@ export function createPanelWall(options: WallOptions): PanelWall {
     greeted = true;
     unsubscribes.push(
       core.onChange(changes => {
-        const seen = visibleChanges(grant, changes);
+        const seen = visibleChanges(grant, changes, seenSections);
         if (seen.length > 0) send({ v, type: 'changed', changes: seen });
       }),
     );
     const onSections = core.onSections?.(order => {
-      send({ v, type: 'sections', sections: grantedOrder(order) });
+      const visibleOrder = grantedOrder(order);
+      const nextKey = orderKey(visibleOrder);
+      if (nextKey === lastSectionsKey) return;
+      lastSectionsKey = nextKey;
+      send({ v, type: 'sections', sections: visibleOrder });
     });
     if (onSections) unsubscribes.push(onSections);
     const order = core.sections?.();
+    const initialOrder = order ? grantedOrder(order) : undefined;
+    if (initialOrder) lastSectionsKey = orderKey(initialOrder);
     send({
       v,
       type: 'init',
@@ -170,7 +270,7 @@ export function createPanelWall(options: WallOptions): PanelWall {
       keys: core.keys(),
       theme: core.theme(),
       density: core.density(),
-      ...(order ? { sections: grantedOrder(order) } : {}),
+      ...(initialOrder ? { sections: initialOrder } : {}),
     });
     options.onGreeted?.();
     if (shown !== undefined) void showNow(shown);
@@ -191,7 +291,10 @@ export function createPanelWall(options: WallOptions): PanelWall {
     if (!sectionGranted(grant, section))
       return send({ v, type: 'readRefused', req, reason: REFUSALS.section });
     const page = await core.readSection(section, after, limit);
-    const records = page.records.filter(record => sectionGranted(grant, record.section));
+    const records = page.records.filter(
+      record => record.section === section && sectionGranted(grant, record.section),
+    );
+    for (const record of records) rememberVisible(record);
     return send({ v, type: 'section', req, section, records, next: page.next });
   }
 
@@ -208,28 +311,50 @@ export function createPanelWall(options: WallOptions): PanelWall {
       return send({ v, type: 'readRefused', req, reason: REFUSALS.outside });
     const messages = await core.text(conversationId).catch(() => undefined);
     if (!messages) return send({ v, type: 'readRefused', req, reason: REFUSALS.failed });
+    if (!(await visible(conversationId)))
+      return send({ v, type: 'readRefused', req, reason: REFUSALS.outside });
     return send({ v, type: 'text', req, conversationId, messages });
   }
 
+  async function draftVisible(draftId: string): Promise<boolean> {
+    if (!core.draftScope) return false;
+    const scope = await core.draftScope(draftId).catch(() => undefined);
+    if (!scope || !scope.owned) return false;
+    if (scope.conversationId !== undefined)
+      return (await visible(scope.conversationId)) !== undefined;
+    return true;
+  }
+
   async function judge(id: string, action: PanelAction): Promise<PanelAnswer> {
-    if (IRREVERSIBLE.has(action.op) && !grant.irreversible.some(op => op === action.op))
+    const policy = panelActionPolicy(action.op);
+    if (!policy) return { ok: false, reason: REFUSALS.unsupported };
+    if (policy.kind === 'irreversible' && !irreversibleGranted(grant, policy.op))
       return { ok: false, reason: REFUSALS.irreversible };
-    const conversationId = conversationOf(action);
-    if (conversationId !== undefined && !(await visible(conversationId)))
-      return { ok: false, reason: REFUSALS.outside };
+    if (policy.target === 'draft') {
+      if (action.op !== 'send' || !(await draftVisible(action.draftId)))
+        return { ok: false, reason: REFUSALS.outside };
+    } else {
+      const conversationId = conversationOf(action);
+      if (conversationId === undefined || !(await visible(conversationId)))
+        return { ok: false, reason: REFUSALS.outside };
+    }
     return core.apply(id, action).catch(() => ({ ok: false, reason: REFUSALS.failed }) as const);
   }
 
   async function propose(id: string, action: PanelAction) {
-    let answer = answers.get(id);
-    if (!answer) {
-      answer = judge(id, action);
-      answers.set(id, answer);
+    const fingerprint = JSON.stringify(action);
+    const existing = answers.get(id);
+    if (existing && existing.fingerprint !== fingerprint)
+      return send({ v, type: 'refused', id, reason: REFUSALS.failed });
+    let entry = existing;
+    if (!entry) {
+      entry = { fingerprint, promise: judge(id, action) };
+      keepBounded(answers, id, entry, MAX_ANSWERS);
     }
-    const result = await answer;
+    const result = await entry.promise;
     if (result.ok) return send({ v, type: 'confirmed', id });
     // Retry sends the same id, so a refused one may ask the engine again; a confirmed one never applies twice.
-    answers.delete(id);
+    if (answers.get(id) === entry) answers.delete(id);
     return send({ v, type: 'refused', id, reason: result.reason });
   }
 
@@ -237,27 +362,60 @@ export function createPanelWall(options: WallOptions): PanelWall {
     if (await visible(conversationId)) core.open(conversationId);
   }
 
+  function handKey(chord: string) {
+    // Never replay a panel's synthetic key while an irreversible confirmation card is open.
+    if (hasPendingAsk()) return;
+    core.key(chord);
+  }
+
+  /** Single deny-by-default message chokepoint: unlisted or prototype types are dropped. */
+  const messageHandlers = new Map<FromPanel['type'], (message: FromPanel) => Promise<void> | void>([
+    ['hello', message => (message.type === 'hello' ? hello(message.panel) : undefined)],
+    [
+      'readSection',
+      message =>
+        message.type === 'readSection'
+          ? readSection(message.req, message.section, message.after, message.limit)
+          : undefined,
+    ],
+    [
+      'readConversation',
+      message =>
+        message.type === 'readConversation'
+          ? readConversation(message.req, message.conversationId)
+          : undefined,
+    ],
+    [
+      'readKeys',
+      message =>
+        message.type === 'readKeys'
+          ? send({ v, type: 'keys', req: message.req, keys: core.keys() })
+          : undefined,
+    ],
+    [
+      'readTheme',
+      message =>
+        message.type === 'readTheme'
+          ? send({ v, type: 'theme', req: message.req, theme: core.theme() })
+          : undefined,
+    ],
+    [
+      'readText',
+      message =>
+        message.type === 'readText' ? readText(message.req, message.conversationId) : undefined,
+    ],
+    [
+      'propose',
+      message => (message.type === 'propose' ? propose(message.id, message.action) : undefined),
+    ],
+    ['open', message => (message.type === 'open' ? open(message.conversationId) : undefined)],
+    ['key', message => (message.type === 'key' ? handKey(message.chord) : undefined)],
+  ]);
+
   async function handle(message: FromPanel): Promise<void> {
-    switch (message.type) {
-      case 'hello':
-        return hello(message.panel);
-      case 'readSection':
-        return readSection(message.req, message.section, message.after, message.limit);
-      case 'readConversation':
-        return readConversation(message.req, message.conversationId);
-      case 'readKeys':
-        return send({ v, type: 'keys', req: message.req, keys: core.keys() });
-      case 'readTheme':
-        return send({ v, type: 'theme', req: message.req, theme: core.theme() });
-      case 'readText':
-        return readText(message.req, message.conversationId);
-      case 'propose':
-        return propose(message.id, message.action);
-      case 'open':
-        return open(message.conversationId);
-      case 'key':
-        return core.key(message.chord);
-    }
+    const handler = messageHandlers.get(message.type);
+    if (!handler) return drop('invalid');
+    await handler(message);
   }
 
   async function failRead(message: FromPanel) {
@@ -270,6 +428,7 @@ export function createPanelWall(options: WallOptions): PanelWall {
       if (closed) return;
       const parsed = PanelToCore.safeParse(raw);
       if (!parsed.success) return drop('invalid');
+      if (!messageHandlers.has(parsed.data.type)) return drop('invalid');
       if (!greeted && parsed.data.type !== 'hello') return drop('beforeHello');
       await handle(parsed.data).catch(() => failRead(parsed.data));
     },

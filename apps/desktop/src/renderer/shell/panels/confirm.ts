@@ -12,9 +12,13 @@ export interface PanelAsk {
   readonly op: PanelAskOp;
   /** The panel's title. */
   readonly panel: string;
+  /** The panel's unique manifest name, used to cancel only that panel's cards. */
+  readonly panelId?: string;
   readonly subject: string;
   /** Every address a send or forward goes to (To, Cc and Bcc). */
   readonly to: readonly string[];
+  /** Every attachment name on a send, when the draft has attachments. */
+  readonly attachments?: readonly string[];
 }
 
 interface Pending {
@@ -49,20 +53,28 @@ export function askOwner(ask: PanelAsk): Promise<boolean> {
   });
 }
 
-/** Answers the card on top. */
-export function answerOwner(yes: boolean): void {
+/** Answers the card on top; when `expectedId` is given, only that card is answered. */
+export function answerOwner(yes: boolean, expectedId?: number): void {
   const [head, ...rest] = queue;
   if (!head) return;
+  if (expectedId !== undefined && head.id !== expectedId) return;
   changed(rest);
   head.resolve(yes);
 }
 
 /** Answers no to every card a panel has open (its frame went away). */
 export function cancelAsks(panel: string): void {
-  const gone = queue.filter(pending => pending.ask.panel === panel);
+  const matches = (pending: Pending) =>
+    pending.ask.panelId !== undefined ? pending.ask.panelId === panel : pending.ask.panel === panel;
+  const gone = queue.filter(matches);
   if (gone.length === 0) return;
-  changed(queue.filter(pending => pending.ask.panel !== panel));
+  changed(queue.filter(pending => !matches(pending)));
   for (const pending of gone) pending.resolve(false);
+}
+
+/** Whether any confirmation card is currently open above the panel frame. */
+export function hasPendingAsk(): boolean {
+  return queue.length > 0;
 }
 
 function subscribe(listener: () => void): () => void {
@@ -100,12 +112,19 @@ export function recipients(to: readonly string[]): string {
   return to.join(', ');
 }
 
+function attachmentClause(attachments: readonly string[] | undefined): string {
+  if (!attachments || attachments.length === 0) return '';
+  const shown = attachments.join(', ');
+  return ` With ${attachments.length === 1 ? 'attachment' : `${attachments.length} attachments`}: ${shown}.`;
+}
+
 export function panelAskCopy(ask: PanelAsk): PanelAskCopy {
   const tail = "This can't be undone.";
   if (ask.op === 'send') {
+    const files = attachmentClause(ask.attachments);
     return {
       question: `Send ${quoted(ask.subject, 'this draft')}?`,
-      consequence: `${ask.panel} asks to send it to ${recipients(ask.to)}. ${tail}`,
+      consequence: `${ask.panel} asks to send it to ${recipients(ask.to)}.${files} ${tail}`,
       confirmLabel: 'Send',
       cancelLabel: "Don't send",
       destructive: false,
