@@ -1,6 +1,6 @@
 # Rethink: what Aplos shows you, and how it is built
 
-Written 2026-11-19 from a conversation with the owner, the day after 0.0.1 shipped. This is a draft for the owner to check. Nothing here is built, and no architecture has been designed yet.
+Written 2026-11-19 from a conversation with the owner, the day after 0.0.1 shipped. This is the active product direction for `next` and the `0.1` invite release. As of 2026-12-11, Jobs 1–4, the settings-block system, the AI decider, the sandboxed panel wall, the Paper kit, the default panels and the sidebar agent are merged on `next`; live integration, calibration and release hardening are tracked in [next/README.md](next/README.md) and [next/EXECUTION.md](next/EXECUTION.md).
 
 ## In plain English
 
@@ -146,14 +146,28 @@ The jobs that can start now are in [next/README.md](next/README.md).
 4. **Money (owner, 2026-11-30).** Free during the invite release. Pricing is decided once sorting meets its targets on other people's mail.
 5. **What is in it (owner, 2026-11-30).** The default version, plus the sidebar agent writing settings blocks. Coding agents and custom panels come later, in the order Part 3 already sets.
 
+## Part 6: architecture and provider choices confirmed (owner, 2026-12-11)
+
+1. **Stay on Aplos's stack for `0.1`.** Keep Electron + React + TypeScript + SQLite/FTS5 + the sandboxed panel frame rather than switching to a Rust/Rune base. Revisit a native rewrite only after `0.1` proves sorting and blocks with real users, and only if Electron's footprint becomes a real blocker and a mature native UI substrate exists.
+2. **Engine and quality hardening folded into `0.1` / post-`0.1` (ideas adopted independently, never copied code):**
+   - **Deterministic structured-fact extraction before AI** for shipping, travel, bills and sign-in codes, feeding exact-fact briefs and reducing model calls on the 980-email set.
+   - **Single-chokepoint, deny-by-default scope gate** for panels and agents (unlisted methods default to denied; counts stripped where mail is excluded; draft/undo actions restricted to the caller's own work).
+   - **Previous-revision SQLite migration check in CI** (run the previous revision on a fixture DB, then migrate with the PR's code).
+   - **Bounded local body cache with LRU eviction** so large mailboxes stay within a disk/memory cap.
+   - **Agent-verifiable UI tooling** (accessibility/element tree dump, scripted key replay, per-frame JSON timing log) and Paper-compatible density, text-zoom, Increase Contrast, single-notice toast and rule-preview polish.
+3. **Providers after `0.1`.** `0.1` remains Gmail-on-Mac only. After `0.1`, port Aplos's own preserved adapters from `legacy-final` (`plans/next/legacy-providers.md`) behind the provider conformance bar after fixing the 37 Gmail-leak files (`plans/next/provider-leaks.md`):
+   - **Outlook / Microsoft 365:** Microsoft Graph (mail + calendar + delta sync), not Outlook-over-IMAP.
+   - **Fastmail:** native JMAP.
+   - **iCloud, Yahoo, generic hosts & Proton Mail Bridge:** `imapflow`/SMTP + CalDAV, adding RFC 6186 SRV discovery (`_imaps._tcp`, `_submission._tcp`), a local Proton Mail Bridge preset, observed `Sent`-filing detection, IDLE/CONDSTORE/QRESYNC catch-up, and `COPYUID` move handling.
+
 ## Things I assumed without a clear yes
 
 Nothing right now. The last three (the shape names, unsure mail shown in full, confidence checked before we rely on it) were confirmed on 2026-11-28.
 
 ## Still open
 
-Nothing right now. Onboarding, the Powermove difference and the confidence rate were decided on 2026-11-29.
+Nothing right now. Onboarding, the Powermove difference and the confidence rate were decided on 2026-11-29; architecture and provider choices were confirmed on 2026-12-11.
 
-## To check before building
+## Checked before building
 
-- Whether Anthropic's and OpenAI's terms allow an app to drive the user's own installed Claude Code or Codex this way. T3 Code does it by running the installed program as a one-off command with tools off (`apps/server/src/textGeneration/` in its source).
+- **Claude Code and Codex terms (Job 5):** checked on 2026-11-30 in [next/05-terms-check.md](next/05-terms-check.md). Codex is allowed via Sign in with ChatGPT + `codex app-server`; Claude is allowed only by running the user's own installed `claude` binary unmodified. Recheck before Job 5 starts after `0.1`.

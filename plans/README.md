@@ -1,6 +1,8 @@
-# Aplos revamp: start here
+# Aplos revamp: start here (historical — superseded by `plans/RETHINK.md`)
 
-This folder is the plan for rebuilding Aplos Mail. Nothing in it is built yet. Six AI coding threads will follow it in parallel, one of them an Integrator that keeps the shared branch healthy and reports to you. Expect a build you can use every day in about two and a half weeks, and a finished redesigned version in about three and a half. Nothing in the plan costs money.
+> **Superseded (2026-11-20, updated 2026-12-11):** The revamp below shipped as `v0.0.1` on `main`/`revamp`. Active work now lives on branch `next` under [RETHINK.md](RETHINK.md), [next/README.md](next/README.md) and [next/EXECUTION.md](next/EXECUTION.md). [DESIGN.md](DESIGN.md), [ARCHITECTURE.md](ARCHITECTURE.md) and [OWNERS.md](OWNERS.md) remain binding engineering references.
+
+This folder is the original plan for rebuilding Aplos Mail. Kept as historical context:
 
 ## Read this first (about 8 minutes)
 
