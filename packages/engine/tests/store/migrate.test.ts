@@ -340,7 +340,7 @@ test("v8 to v9 copies each record its thread's last date and indexes Home by sec
     db.close();
 
     const db2 = file.open();
-    assert.deepEqual(migrate(db2, MIGRATIONS).applied, [9]);
+    assert.deepEqual(migrate(db2, MIGRATIONS.slice(0, 9)).applied, [9]);
     assert.equal(
       db2.prepare('SELECT last_date FROM thread_record WHERE thread_id = 7').get()!.last_date,
       4200,
@@ -353,6 +353,37 @@ test("v8 to v9 copies each record its thread's last date and indexes Home by sec
       .map(r => String(r.detail));
     assert.ok(
       plan.some(d => d.includes('thread_record_home')),
+      plan.join('; '),
+    );
+    assert.ok(!plan.some(d => d.includes('TEMP B-TREE')), plan.join('; '));
+    db2.close();
+  } finally {
+    file.cleanup();
+  }
+});
+
+test('v9 to v10 indexes dated workflow rows in due order without a sort step', () => {
+  const file = tempDb();
+  try {
+    const db = file.open();
+    migrate(db, MIGRATIONS.slice(0, 9));
+    db.close();
+
+    const db2 = file.open();
+    assert.deepEqual(migrate(db2, MIGRATIONS).applied, [10]);
+    const index = db2
+      .prepare("SELECT sql FROM sqlite_master WHERE name = 'thread_workflow_due_home'")
+      .get<{ sql: string }>()!;
+    assert.ok(index.sql.includes('WHERE due_date IS NOT NULL'), index.sql);
+    const plan = db2
+      .prepare(
+        `EXPLAIN QUERY PLAN SELECT thread_id FROM thread_workflow WHERE due_date IS NOT NULL
+         ORDER BY due_date, last_date DESC, thread_id DESC LIMIT 5`,
+      )
+      .all()
+      .map(r => String(r.detail));
+    assert.ok(
+      plan.some(d => d.includes('thread_workflow_due_home')),
       plan.join('; '),
     );
     assert.ok(!plan.some(d => d.includes('TEMP B-TREE')), plan.join('; '));

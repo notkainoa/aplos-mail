@@ -27,7 +27,6 @@ const PAGE = 200;
 const DUE_SECTION = 'needsYou';
 /** Sorts after every `YYYY-MM-DD`, so undated conversations come last. */
 const UNDATED = '~';
-const DUE_KEY = `coalesce(w.due_date, '${UNDATED}')`;
 
 /** A due date and who set it (DESIGN §7.2: you, structured data, or a date the AI found). */
 export interface RecordDue {
@@ -72,12 +71,19 @@ interface Row {
   hidden_from_home: number | null;
 }
 
-const SELECT = `SELECT r.thread_id, t.account_id, t.remote_id, r.decided_from, r.seen_upto, r.job, r.kind, r.section,
+const COLUMNS = `SELECT r.thread_id, t.account_id, t.remote_id, r.decided_from, r.seen_upto, r.job, r.kind, r.section,
   r.treatment, r.short, r.facts_json, r.why, r.topics_json, r.confidence, r.sure, r.decided_by, r.model, r.decided_at,
   t.subject, t.last_date, t.unread_count, t.msg_count, m.from_name, m.from_addr,
-  w.due_date, w.due_source, w.status, w.later_until, w.hidden_from_home
+  w.due_date, w.due_source, w.status, w.later_until, w.hidden_from_home`;
+
+const SELECT = `${COLUMNS}
 FROM thread_record r JOIN threads t ON t.id = r.thread_id
 LEFT JOIN thread_workflow w ON w.thread_id = r.thread_id
+LEFT JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from`;
+
+const DATED_SELECT = `${COLUMNS}
+FROM thread_workflow w JOIN thread_record r ON r.thread_id = w.thread_id
+JOIN threads t ON t.id = r.thread_id
 LEFT JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from`;
 
 const parsed = <T>(json: string | null): T | undefined =>
@@ -230,13 +236,14 @@ function sectionPage(q: StoreReader, section: string, after: Cursor | undefined,
   );
 }
 
-/** Needs you: the soonest due first, undated last, then newest; the cursor carries the due key, so pages never skip. */
-function duePage(q: StoreReader, after: Cursor | undefined, limit: number) {
-  const order = `ORDER BY ${DUE_KEY}, r.last_date DESC, r.thread_id DESC LIMIT ?`;
-  if (!after) return q.all<Row>(`${SELECT} WHERE r.section = ? ${order}`, DUE_SECTION, limit);
-  const newer = `(r.last_date < ? OR (r.last_date = ? AND r.thread_id < ?))`;
+/** Needs you's dated conversations in `thread_workflow_due_home` order, after the cursor when it is dated. */
+function datedPage(q: StoreReader, after: Cursor | undefined, limit: number) {
+  const where = 'WHERE r.section = ? AND w.due_date IS NOT NULL';
+  const order = 'ORDER BY w.due_date, w.last_date DESC, w.thread_id DESC LIMIT ?';
+  if (!after) return q.all<Row>(`${DATED_SELECT} ${where} ${order}`, DUE_SECTION, limit);
+  const newer = `(w.last_date < ? OR (w.last_date = ? AND w.thread_id < ?))`;
   return q.all<Row>(
-    `${SELECT} WHERE r.section = ? AND (${DUE_KEY} > ? OR (${DUE_KEY} = ? AND ${newer})) ${order}`,
+    `${DATED_SELECT} ${where} AND (w.due_date > ? OR (w.due_date = ? AND ${newer})) ${order}`,
     DUE_SECTION,
     after.due,
     after.due,
@@ -245,6 +252,32 @@ function duePage(q: StoreReader, after: Cursor | undefined, limit: number) {
     after.threadId,
     limit,
   );
+}
+
+/** Needs you's undated conversations in `thread_record_home` order: Home's newest-first order, after the cursor. */
+function undatedPage(q: StoreReader, after: Cursor | undefined, limit: number) {
+  const where = 'WHERE r.section = ? AND w.due_date IS NULL';
+  const order = 'ORDER BY r.last_date DESC, r.thread_id DESC LIMIT ?';
+  if (!after) return q.all<Row>(`${SELECT} ${where} ${order}`, DUE_SECTION, limit);
+  return q.all<Row>(
+    `${SELECT} ${where} AND (r.last_date < ? OR (r.last_date = ? AND r.thread_id < ?)) ${order}`,
+    DUE_SECTION,
+    after.date,
+    after.date,
+    after.threadId,
+    limit,
+  );
+}
+
+/** Needs you: every dated conversation before the undated rest, so one page is the dated index then Home order. */
+function duePage(q: StoreReader, after: Cursor | undefined, limit: number) {
+  const rows: Row[] = [];
+  if (!after || after.due !== UNDATED) rows.push(...datedPage(q, after, limit));
+  if (rows.length < limit) {
+    const undatedAfter = after?.due === UNDATED ? after : undefined;
+    rows.push(...undatedPage(q, undatedAfter, limit - rows.length));
+  }
+  return rows;
 }
 
 function feedPage(
