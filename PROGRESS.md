@@ -715,3 +715,8 @@ Not verified: a live provider accepting a real key from the Settings field (Test
 - `sharedOpen` (lazy `sync/host-read.ts`): a thread whose last open left a body part behind is not read again by a prefetch, only by an open (cleared once an open comes back complete); the join key adds `knownCount` and the actor generation.
 - `real-ports.test.ts` pins the real `mailHtml` (identity and `MAIL_HTML_VERSION`) and that desktop's copies of the sanitiser's packages match its exact pins.
 - Engine core 468,277 → 467,904 B. 4 new engine tests (2 mail, 2 sync), all failing on the merged code.
+
+## 2026-12-11 — eng-ai: confidence line scorer (B6f)
+
+- `packages/engine/src/ai/decider/confidence-line.ts` holds the portable checked-in measurement reader and the pure scorer; `confidence-line.json` starts unmeasured (`sureAt: null`, corpus version `980:1fe33099f751070d`), so the decider falls back to 0.8. `packages/engine/tests/ai/confidence-line-eval.ts` is the manual Groq measurement script and is never a test.
+- Deterministic tests run a fake model over the full 980-case corpus, record every email's decision and human label, sweep the line, prove the no-worse bar, receipts-and-records hiding and the fallback, and never touch the network. The full-corpus fake run also exposes three sure plain-facts growth-update mistakes that hide visible mail before any model confidence is involved; the scorer answers "no safe line" there rather than picking an unsafe number.
