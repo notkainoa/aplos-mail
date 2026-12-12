@@ -13026,6 +13026,32 @@
                   "required": ["name", "value"]
                 }
               },
+              "action": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["reply", "nudge", "done", "link", "attachment", "calendar"]
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "url": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                },
+                "required": ["kind", "label"]
+              },
               "why": {
                 "type": "string",
                 "maxLength": 500
@@ -13333,6 +13359,32 @@
                     },
                     "required": ["name", "value"]
                   }
+                },
+                "action": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["reply", "nudge", "done", "link", "attachment", "calendar"]
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 60,
+                      "pattern": "^[^\\r\\n]*$"
+                    },
+                    "url": {
+                      "type": "string",
+                      "maxLength": 2000
+                    }
+                  },
+                  "required": ["kind", "label"]
                 },
                 "why": {
                   "type": "string",
