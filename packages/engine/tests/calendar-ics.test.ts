@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isIcsAttachment, MAX_ICS_BYTES, parseIcsInvite } from '../src/calendar/ics';
+import {
+  isIcsAttachment,
+  MAX_ICS_BYTES,
+  MAX_ICS_DEPTH,
+  MAX_UID_LENGTH,
+  parseIcsInvite,
+} from '../src/calendar/ics';
 import { fromCalendarRsvp, toCalendarRsvp } from '../src/calendar/invite';
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -8,6 +14,7 @@ const enc = (s: string) => new TextEncoder().encode(s);
 function icsFixture(opts: {
   uid: string;
   method?: string;
+  recurrenceIdLine?: string;
   fold?: boolean;
   withAlarm?: boolean;
 }): string {
@@ -24,6 +31,7 @@ function icsFixture(opts: {
       ? ['BEGIN:VALARM', 'ACTION:DISPLAY', 'UID:alarm-should-be-ignored@cal.example', 'END:VALARM']
       : []),
     uidLine,
+    ...(opts.recurrenceIdLine ? [opts.recurrenceIdLine] : []),
     'SUMMARY:Design review',
     'DTSTART:20261110T170000Z',
     'DTEND:20261110T174500Z',
@@ -111,6 +119,165 @@ test('parseIcsInvite rejects empty, malformed, missing-UID, and oversized inputs
     undefined,
   );
   assert.equal(parseIcsInvite(new Uint8Array(MAX_ICS_BYTES + 1)), undefined);
+});
+
+test('parseIcsInvite rejects misnested, over-deep, and truncated/unclosed components in O(1) per line', () => {
+  // Misnested END tags
+  assert.equal(
+    parseIcsInvite(
+      'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:bad-nest@cal.example\r\nEND:VCALENDAR\r\nEND:VEVENT\r\n',
+    ),
+    undefined,
+  );
+  assert.equal(
+    parseIcsInvite(
+      'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:bad-alarm@cal.example\r\nBEGIN:VALARM\r\nEND:VEVENT\r\nEND:VALARM\r\nEND:VCALENDAR\r\n',
+    ),
+    undefined,
+  );
+  assert.equal(
+    parseIcsInvite(
+      'END:VCALENDAR\r\nBEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:stray-end@cal.example\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n',
+    ),
+    undefined,
+  );
+
+  // Truncated / unclosed VEVENT or VCALENDAR
+  assert.equal(
+    parseIcsInvite('BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:trunc-1@cal.example'),
+    undefined,
+  );
+  assert.equal(
+    parseIcsInvite(
+      'BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:trunc-2@cal.example\r\nEND:VEVENT\r\n',
+    ),
+    undefined,
+  );
+
+  // Nesting depth cap: depth === MAX_ICS_DEPTH succeeds, depth === MAX_ICS_DEPTH + 1 rejects.
+  const nestedAt = (depth: number) => {
+    const extra = depth - 2; // VCALENDAR + VEVENT take 2 levels
+    const opens = Array.from({ length: extra }, (_, i) => `BEGIN:X${i}`);
+    const closes = Array.from({ length: extra }, (_, i) => `END:X${extra - 1 - i}`);
+    return [
+      'BEGIN:VCALENDAR',
+      'BEGIN:VEVENT',
+      'UID:depth-ok@cal.example',
+      ...opens,
+      ...closes,
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+  };
+  assert.deepEqual(parseIcsInvite(nestedAt(MAX_ICS_DEPTH)), { uid: 'depth-ok@cal.example' });
+  assert.equal(parseIcsInvite(nestedAt(MAX_ICS_DEPTH + 1)), undefined);
+
+  // Pathological attacker-sized payload with deep BEGIN flood rejects immediately.
+  const hostile = 'BEGIN:X\n'.repeat(100_000) + 'END:Y\n'.repeat(100_000);
+  assert.equal(parseIcsInvite(hostile), undefined);
+});
+
+test('parseIcsInvite unescapes RFC 5545 TEXT escapes on UID and enforces the UID length cap', () => {
+  assert.deepEqual(
+    parseIcsInvite(
+      icsFixture({
+        uid: String.raw`team\,sync\;1\\2\nline2\Nline3\\n-lit@cal.example`,
+        method: 'REQUEST',
+      }),
+    ),
+    {
+      uid: 'team,sync;1\\2\nline2\nline3\\n-lit@cal.example',
+      method: 'REQUEST',
+    },
+  );
+  const exact = 'u'.repeat(MAX_UID_LENGTH);
+  assert.deepEqual(parseIcsInvite(icsFixture({ uid: exact })), { uid: exact });
+  assert.equal(parseIcsInvite(icsFixture({ uid: 'u'.repeat(MAX_UID_LENGTH + 1) })), undefined);
+});
+
+test('parseIcsInvite extracts and normalizes RECURRENCE-ID across UTC, TZID, DATE, and floating forms', () => {
+  assert.deepEqual(
+    parseIcsInvite(
+      icsFixture({
+        uid: 'series-1@cal.example',
+        method: 'REQUEST',
+        recurrenceIdLine: 'RECURRENCE-ID:20261110T170000Z',
+      }),
+    ),
+    {
+      uid: 'series-1@cal.example',
+      method: 'REQUEST',
+      recurrenceId: '20261110T170000Z',
+    },
+  );
+  // Winter EST (UTC-5)
+  assert.deepEqual(
+    parseIcsInvite(
+      icsFixture({
+        uid: 'series-1@cal.example',
+        method: 'REQUEST',
+        recurrenceIdLine: 'RECURRENCE-ID;TZID=America/New_York:20261110T120000',
+      }),
+    ),
+    {
+      uid: 'series-1@cal.example',
+      method: 'REQUEST',
+      recurrenceId: '20261110T170000Z',
+    },
+  );
+  // Summer PDT (UTC-7) with quoted TZID and extra quoted parameter containing `;`
+  assert.deepEqual(
+    parseIcsInvite(
+      icsFixture({
+        uid: 'series-1@cal.example',
+        method: 'CANCEL',
+        recurrenceIdLine: 'RECURRENCE-ID;X-NOTE="a;b:c";TZID="America/Los_Angeles":20260710T090000',
+      }),
+    ),
+    {
+      uid: 'series-1@cal.example',
+      method: 'CANCEL',
+      recurrenceId: '20260710T160000Z',
+    },
+  );
+  // All-day DATE and floating local time
+  assert.deepEqual(
+    parseIcsInvite(
+      icsFixture({
+        uid: 'allday-1@cal.example',
+        recurrenceIdLine: 'RECURRENCE-ID;VALUE=DATE:20261110',
+      }),
+    ),
+    { uid: 'allday-1@cal.example', recurrenceId: '20261110' },
+  );
+  assert.deepEqual(
+    parseIcsInvite(
+      icsFixture({
+        uid: 'float-1@cal.example',
+        recurrenceIdLine: 'RECURRENCE-ID:20261110T090000',
+      }),
+    ),
+    { uid: 'float-1@cal.example', recurrenceId: '20261110T090000' },
+  );
+  // Unresolvable TZID or malformed RECURRENCE-ID rejects instead of falling back to master/series.
+  assert.equal(
+    parseIcsInvite(
+      icsFixture({
+        uid: 'series-1@cal.example',
+        recurrenceIdLine: 'RECURRENCE-ID;TZID=Mars/Olympus:20261110T120000',
+      }),
+    ),
+    undefined,
+  );
+  assert.equal(
+    parseIcsInvite(
+      icsFixture({
+        uid: 'series-1@cal.example',
+        recurrenceIdLine: 'RECURRENCE-ID:20261399T000000Z',
+      }),
+    ),
+    undefined,
+  );
 });
 
 test('isIcsAttachment identifies iCalendar MIME types and .ics filenames', () => {

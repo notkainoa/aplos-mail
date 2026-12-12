@@ -7,8 +7,12 @@ import type { Migration } from '../migrate';
  */
 const statements: string[] = [
   `ALTER TABLE events ADD COLUMN ical_uid TEXT`,
-  `UPDATE events SET ical_uid = json_extract(data, '$.iCalUID')
-   WHERE json_valid(data) AND typeof(json_extract(data, '$.iCalUID')) = 'text' AND json_extract(data, '$.iCalUID') <> ''`,
+  `UPDATE events
+   SET ical_uid = CASE WHEN json_valid(data) THEN json_extract(data, '$.iCalUID') END
+   WHERE CASE
+     WHEN json_valid(data) THEN typeof(json_extract(data, '$.iCalUID')) = 'text' AND json_extract(data, '$.iCalUID') <> ''
+     ELSE 0
+   END`,
   `CREATE INDEX events_ical_uid ON events(calendar_id, ical_uid) WHERE ical_uid IS NOT NULL`,
 ];
 

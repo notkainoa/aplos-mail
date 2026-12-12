@@ -114,7 +114,7 @@ export function event(s: WriteScope, w: EventWrite) {
       status = excluded.status, etag = excluded.etag, recurrence = excluded.recurrence, start_utc = excluded.start_utc,
       end_utc = excluded.end_utc, all_day = excluded.all_day, data = excluded.data, ics = excluded.ics,
       seen_gen = CASE WHEN seen_gen IS NULL THEN excluded.seen_gen ELSE max(seen_gen, COALESCE(excluded.seen_gen, seen_gen)) END,
-      ical_uid = excluded.ical_uid`,
+      ical_uid = COALESCE(excluded.ical_uid, ical_uid)`,
   );
   w.rows.forEach((r, i) =>
     upsert.run(

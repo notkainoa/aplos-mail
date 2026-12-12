@@ -177,5 +177,22 @@ test('events persist and update ical_uid for invite lookup', () => {
       { remote_id: 'ev-1', ical_uid: 'design-review-v2@cal.example' },
       { remote_id: 'ev-2', ical_uid: null },
     ]);
+    // A sparse cancelled tombstone from Google arrives without iCalUID: keep the stored ical_uid.
+    store.commit({
+      opId: 'u3-tombstone',
+      origin: 'sync',
+      writes: [event('ev-1', [{ ...row(), status: 'cancelled' }])],
+    });
+    assert.deepEqual(
+      store.read(q =>
+        q
+          .all<{ remote_id: string; status: string; ical_uid: string | null }>(
+            'SELECT remote_id, status, ical_uid FROM events WHERE remote_id = ?',
+            'ev-1',
+          )
+          .map(r => ({ ...r })),
+      ),
+      [{ remote_id: 'ev-1', status: 'cancelled', ical_uid: 'design-review-v2@cal.example' }],
+    );
   });
 });

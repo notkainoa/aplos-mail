@@ -364,13 +364,30 @@ function assertAnswerable(linked: LinkedInvite): void {
   }
 }
 
+function liveThreadRow(q: StoreReader, accountId: string, remoteId: string): number {
+  const row = q.get<{ id: number }>(
+    `SELECT t.id
+     FROM threads t
+     JOIN accounts a ON a.id = t.account_id AND a.status <> 'removing'
+     WHERE t.account_id = ? AND t.remote_id = ?`,
+    accountId,
+    remoteId,
+  );
+  if (!row)
+    throw new ContractError({ type: 'notFound', message: 'That conversation is not in Aplos.' });
+  return row.id;
+}
+
 export async function recordRsvp(
   args: Input<'Record/rsvp'>,
   ctx: MethodContext,
 ): Promise<Output<'Record/rsvp'>> {
   const { accountId, threadId } = ctx.services.store.read(q => {
     const parts = target(q, args.conversationId);
-    return { accountId: parts.accountId, threadId: threadRow(q, parts.accountId, parts.remoteId) };
+    return {
+      accountId: parts.accountId,
+      threadId: liveThreadRow(q, parts.accountId, parts.remoteId),
+    };
   });
   const linked = await resolveThreadInvite(ctx.services, accountId, threadId);
   if (!linked) {

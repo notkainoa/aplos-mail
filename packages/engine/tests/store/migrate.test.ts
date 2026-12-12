@@ -387,6 +387,18 @@ test('v9 to v10 adds events.ical_uid, backfills Google iCalUID, and indexes (cal
       `INSERT INTO events(calendar_id, remote_id, recurrence_id, status, all_day, data)
        VALUES(1, 'ev-raw', '', 'confirmed', 0, 'not-json')`,
     ).run();
+    db.prepare(
+      `INSERT INTO events(calendar_id, remote_id, recurrence_id, status, all_day, data)
+       VALUES(1, 'ev-badjson', '', 'confirmed', 0, '{"iCalUID":')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO events(calendar_id, remote_id, recurrence_id, status, all_day, data)
+       VALUES(1, 'ev-numuid', '', 'confirmed', 0, '{"iCalUID":123}')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO events(calendar_id, remote_id, recurrence_id, status, all_day, data)
+       VALUES(1, 'ev-emptyuid', '', 'confirmed', 0, '{"iCalUID":""}')`,
+    ).run();
     db.close();
 
     const db2 = file.open();
@@ -398,8 +410,11 @@ test('v9 to v10 adds events.ical_uid, backfills Google iCalUID, and indexes (cal
       }[]
     ).map(r => ({ ...r }));
     assert.deepEqual(rows, [
+      { remote_id: 'ev-badjson', ical_uid: null },
+      { remote_id: 'ev-emptyuid', ical_uid: null },
       { remote_id: 'ev-google', ical_uid: 'sync-1@cal.example' },
       { remote_id: 'ev-nouid', ical_uid: null },
+      { remote_id: 'ev-numuid', ical_uid: null },
       { remote_id: 'ev-raw', ical_uid: null },
     ]);
     const plan = db2

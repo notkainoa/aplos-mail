@@ -1,7 +1,7 @@
 import type { Event } from '@aplos/contract';
 import type { PanelInvite, RsvpAnswer } from '@aplos/contract/panels/protocol';
 import type { AttachmentFiles, StorePort, StoreReader } from '../store/port';
-import { isIcsAttachment, parseIcsInvite, type IcsInvite } from './ics';
+import { isIcsAttachment, MAX_ICS_BYTES, parseIcsInvite, type IcsInvite } from './ics';
 import { eventFromRow, type CalRow, type EvtRow } from './project';
 
 /**
@@ -24,8 +24,13 @@ const FROM_CALENDAR: Readonly<Record<string, RsvpAnswer>> = {
   declined: 'no',
 };
 
-/** iTIP methods that represent a response or scheduling chatter rather than an invitation/cancellation to the attendee. */
-const NON_INVITE_METHODS = new Set(['REPLY', 'COUNTER', 'DECLINECOUNTER', 'REFRESH']);
+/** iTIP methods that represent a response, broadcast publish, or scheduling chatter rather than an invitation/cancellation. */
+const NON_INVITE_METHODS = new Set(['PUBLISH', 'REPLY', 'COUNTER', 'DECLINECOUNTER', 'REFRESH']);
+
+/** Maximum local `.ics` attachment reads per conversation when resolving its invitation. */
+export const MAX_ICS_PER_THREAD = 8;
+/** Maximum total local `.ics` attachment reads across one `Record/home` batch. */
+export const MAX_ICS_PER_PAGE = 64;
 
 const EMPTY_HIDDEN = new Set<string>();
 
@@ -92,15 +97,27 @@ interface MatchedEventRow {
   change_tag: string | null;
 }
 
-const MATCH_EVENT_SQL = `SELECT e.id, e.calendar_id, e.remote_id, e.recurrence_id, e.master_remote_id, e.status, e.etag,
+const MATCH_EVENT_SELECT = `SELECT e.id, e.calendar_id, e.remote_id, e.recurrence_id, e.master_remote_id, e.status, e.etag,
   e.recurrence, e.start_utc, e.end_utc, e.all_day, e.data,
   c.id AS cal_id, c.account_id, c.remote_id AS cal_remote_id, c.name AS cal_name, c.color AS cal_color,
   c.is_primary, c.hidden AS cal_hidden, c.read_only, c.selected, c.time_zone, c.change_tag
 FROM events e
 JOIN calendars c ON c.id = e.calendar_id
+JOIN accounts a ON a.id = c.account_id AND a.status <> 'removing'`;
+
+const MATCH_EVENT_SQL = `${MATCH_EVENT_SELECT}
 WHERE c.account_id = ? AND e.ical_uid = ?
 ORDER BY c.is_primary DESC, CASE WHEN e.recurrence_id = '' THEN 0 ELSE 1 END, e.id ASC
 LIMIT 1`;
+
+const MATCH_OCCURRENCE_SQL = `${MATCH_EVENT_SELECT}
+WHERE c.account_id = ? AND e.ical_uid = ? AND e.recurrence_id = ?
+ORDER BY c.is_primary DESC, e.id ASC
+LIMIT 1`;
+
+interface ReadBudget {
+  remaining: number;
+}
 
 function usableFiles(files: AttachmentFiles | undefined): AttachmentFiles | undefined {
   // Absent host stand-ins are callable Proxy functions; real AttachmentFiles ports are objects with `.read`.
@@ -120,13 +137,19 @@ async function readLocalBytes(
   }
 }
 
-/** Reads the newest locally cached invitation ICS for a thread's candidate attachments. */
+/** Reads the newest locally cached invitation ICS for a thread's candidate attachments within read caps. */
 async function readInviteFromCandidates(
   files: AttachmentFiles,
   candidates: readonly AttachmentCandidate[],
+  budget?: ReadBudget,
 ): Promise<IcsInvite | undefined> {
+  let threadReads = 0;
   for (const row of candidates) {
     if (!isIcsAttachment(row.mime, row.name)) continue;
+    if (threadReads >= MAX_ICS_PER_THREAD) break;
+    if (budget && budget.remaining <= 0) break;
+    threadReads++;
+    if (budget) budget.remaining--;
     const bytes = await readLocalBytes(files, row.path);
     if (!bytes) continue;
     const parsed = parseIcsInvite(bytes);
@@ -224,12 +247,15 @@ function projectMatched(row: MatchedEventRow, ics: IcsInvite): LinkedInvite {
   };
 }
 
-function findEventByUid(
+function findEventForInvite(
   q: StoreReader,
   accountId: string,
-  uid: string,
+  ics: IcsInvite,
 ): MatchedEventRow | undefined {
-  return q.get<MatchedEventRow>(MATCH_EVENT_SQL, accountId, uid);
+  if (ics.recurrenceId !== undefined) {
+    return q.get<MatchedEventRow>(MATCH_OCCURRENCE_SQL, accountId, ics.uid, ics.recurrenceId);
+  }
+  return q.get<MatchedEventRow>(MATCH_EVENT_SQL, accountId, ics.uid);
 }
 
 /** Resolves one conversation's linked calendar invitation using only locally cached ICS bytes. */
@@ -244,16 +270,21 @@ export async function resolveThreadInvite(
     q.all<AttachmentCandidate>(
       `SELECT m.thread_id, a.mime, a.name, a.path
        FROM messages m
+       JOIN accounts ac ON ac.id = m.account_id AND ac.status <> 'removing'
        JOIN attachments a ON a.message_id = m.id
-       WHERE m.thread_id = ? AND a.state = 'present' AND a.path IS NOT NULL
+       WHERE m.thread_id = ?
+         AND a.state = 'present'
+         AND a.path IS NOT NULL
+         AND (a.size IS NULL OR a.size <= ?)
        ORDER BY m.date DESC, m.id DESC, a.id ASC`,
       threadId,
+      MAX_ICS_BYTES,
     ),
   );
   if (!candidates.length) return undefined;
   const ics = await readInviteFromCandidates(files, candidates);
   if (!ics) return undefined;
-  const matched = services.store.read(q => findEventByUid(q, accountId, ics.uid));
+  const matched = services.store.read(q => findEventForInvite(q, accountId, ics));
   return matched ? projectMatched(matched, ics) : undefined;
 }
 
@@ -271,11 +302,15 @@ export async function resolveThreadInvites(
     q.all<AttachmentCandidate>(
       `SELECT m.thread_id, a.mime, a.name, a.path
        FROM messages m
+       JOIN accounts ac ON ac.id = m.account_id AND ac.status <> 'removing'
        JOIN attachments a ON a.message_id = m.id
        WHERE m.thread_id IN (SELECT value FROM json_each(?))
-         AND a.state = 'present' AND a.path IS NOT NULL
+         AND a.state = 'present'
+         AND a.path IS NOT NULL
+         AND (a.size IS NULL OR a.size <= ?)
        ORDER BY m.thread_id, m.date DESC, m.id DESC, a.id ASC`,
       JSON.stringify(ids),
+      MAX_ICS_BYTES,
     ),
   );
   if (!rows.length) return out;
@@ -287,8 +322,13 @@ export async function resolveThreadInvites(
     byThread.set(row.thread_id, list);
   }
   const parsedByThread = new Map<number, IcsInvite>();
-  for (const [threadId, candidates] of byThread) {
-    const ics = await readInviteFromCandidates(files, candidates);
+  const budget: ReadBudget = { remaining: MAX_ICS_PER_PAGE };
+  for (const { threadId } of threads) {
+    if (budget.remaining <= 0) break;
+    if (parsedByThread.has(threadId)) continue;
+    const candidates = byThread.get(threadId);
+    if (!candidates) continue;
+    const ics = await readInviteFromCandidates(files, candidates, budget);
     if (ics) parsedByThread.set(threadId, ics);
   }
   if (!parsedByThread.size) return out;
@@ -296,7 +336,7 @@ export async function resolveThreadInvites(
     for (const [threadId, ics] of parsedByThread) {
       const accountId = accountByThread.get(threadId);
       if (!accountId) continue;
-      const matched = findEventByUid(q, accountId, ics.uid);
+      const matched = findEventForInvite(q, accountId, ics);
       if (matched) out.set(threadId, projectMatched(matched, ics).panel);
     }
   });
