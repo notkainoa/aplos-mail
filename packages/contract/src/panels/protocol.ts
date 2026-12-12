@@ -132,7 +132,7 @@ export const PanelRecord = z.object({
   /** 0 to 1; absent when the plain facts decided. */
   confidence: z.optional(z.number().check(z.minimum(0), z.maximum(1))),
   sure: z.boolean(),
-  decidedBy: openEnum(['you', 'facts', 'decisions', 'thinking']),
+  decidedBy: openEnum(['you', 'facts', 'kind', 'decisions', 'thinking']),
   /** The model's name, for `decisions` and `thinking`. */
   model: z.optional(line(200)),
   decidedAt: EpochMs,

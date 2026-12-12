@@ -13,8 +13,8 @@ declare module '../store/port' {
 }
 
 export type Treatment = 'line' | 'brief' | 'full' | 'hidden';
-/** `you` is a correction, `facts` the no-model sorter, `decisions` and `thinking` the two models. */
-export type DecidedBy = 'you' | 'facts' | 'decisions' | 'thinking';
+/** `you` is a correction, `facts` the no-model sorter, `kind` a correction inherited by kind, `decisions` and `thinking` the two models. */
+export type DecidedBy = 'you' | 'facts' | 'kind' | 'decisions' | 'thinking';
 
 export interface RecordFact {
   name: string;
@@ -94,7 +94,7 @@ export const CORRECTION_WHY = 'You moved it.';
 
 const JOBS = new Set<string>(['ask', 'update', 'read', 'newPerson', 'record', 'other']);
 const TREATMENTS = new Set<string>(['line', 'brief', 'full', 'hidden']);
-const DECIDERS = new Set<string>(['you', 'facts', 'decisions', 'thinking']);
+const DECIDERS = new Set<string>(['you', 'facts', 'kind', 'decisions', 'thinking']);
 const MODELS = new Set<string>(['decisions', 'thinking']);
 
 /** Our default sections (RETHINK.md Part 1 item 3). */
@@ -390,7 +390,7 @@ export function factsRecord(
   };
 }
 
-/** Corrections always win; a model's decision stands until a newer email arrives; the plain facts replace their own. */
+/** Corrections always win; a model's or inherited kind decision stands until a newer email arrives; the plain facts replace their own. */
 function factsMayReplace(current: Current | undefined, decidedFrom: string) {
   if (!current || current.decided_by === 'facts') return true;
   if (current.decided_by === 'you') return false;

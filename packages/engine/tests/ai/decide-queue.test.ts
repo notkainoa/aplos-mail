@@ -551,3 +551,213 @@ test('the running block loader: your topic section is asked about and its match 
   ]);
   assert.equal(got?.section, 'parcels');
 });
+
+/* Machine mail is decided per kind; mail from people is decided per email (RETHINK.md Part 1 item 4). */
+
+const DEALS = {
+  ...ANSWER,
+  job: 'other',
+  kind: 'shop deals',
+  why: 'A shop offers a sale.',
+  short: null,
+};
+
+const deals = (remoteId: string, minutes: number, thread: string, subject: string) =>
+  msg(remoteId, thread, minutes, {
+    from: { address: 'deals@shop.example', name: 'Pelican Shop' },
+    subject,
+    snippet: 'This week only, everything in the shop is cheaper.',
+    listUnsubscribe: { urls: ['https://shop.example/unsubscribe'], oneClick: true },
+    listAuthenticated: true,
+  });
+
+const recordOf = (w: World, thread: string) =>
+  w.services.store.read(q =>
+    q.get<{
+      job: string;
+      kind: string | null;
+      section: string;
+      treatment: string;
+      decided_from: string;
+      decided_by: string;
+      model: string | null;
+      why: string;
+    }>(
+      `SELECT r.job, r.kind, r.section, r.treatment, r.decided_from, r.decided_by, r.model, r.why FROM thread_record r
+      JOIN threads t ON t.id = r.thread_id WHERE t.remote_id = ?`,
+      thread,
+    ),
+  );
+
+const shape = (r: ReturnType<typeof recordOf>) =>
+  r && { job: r.job, kind: r.kind, section: r.section, treatment: r.treatment };
+
+async function firstOfKind(fake: ReturnType<typeof fakeTransport>) {
+  const w = await world(fake.transport);
+  await consentNow(w);
+  w.services.store.commit({
+    opId: 'seed',
+    origin: 'sync',
+    writes: [
+      { ...accountWrite, aiAllowed: true },
+      ...folderWrites,
+      deals('d1', 5, 'T-a', 'Save 20% this week'),
+    ],
+  });
+  await runJobs(w.services, w.clock.now());
+  return w;
+}
+
+const arrive = (w: World, opId: string, ...writes: ReturnType<typeof msg>[]) =>
+  w.services.store.commit({ opId, origin: 'sync', writes });
+
+test("the next email of a machine kind takes the kind's last sure decision, with no model call", async () => {
+  const fake = fakeTransport({ answer: DEALS });
+  const w = await firstOfKind(fake);
+  assert.equal(fake.deciderCalls().length, 1);
+  const first = recordOf(w, 'T-a');
+  assert.equal(first?.decided_by, 'decisions');
+  assert.ok(['full', 'hidden'].includes(first?.treatment ?? ''), first?.treatment);
+
+  arrive(w, 'd2', deals('d2', 9, 'T-b', 'Save 30% this week'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 1);
+  const next = recordOf(w, 'T-b');
+  assert.deepEqual(shape(next), shape(first));
+  assert.equal(next?.decided_by, 'decisions');
+  assert.equal(next?.model, first?.model);
+  assert.equal(next?.why, 'Decided like the last email of this kind.');
+});
+
+test('a different subject shape from the same shop is a new kind and asks the model', async () => {
+  const fake = fakeTransport({ answer: DEALS });
+  const w = await firstOfKind(fake);
+  arrive(w, 'd2', deals('d2', 9, 'T-b', 'Your receipt from Pelican Shop'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 2);
+});
+
+test('a correction to a kind applies to the whole kind: the next one follows it', async () => {
+  const fake = fakeTransport({ answer: DEALS });
+  const w = await firstOfKind(fake);
+  w.clock.advance(60_000);
+  w.services.store.commit({
+    opId: 'fix',
+    origin: 'local',
+    writes: [{ ...correction, remoteThreadId: 'T-a', decidedFrom: 'd1' }],
+  });
+  w.clock.advance(60_000);
+  arrive(w, 'd2', deals('d2', 9, 'T-b', 'Save 30% this week'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 1);
+  const next = recordOf(w, 'T-b');
+  assert.deepEqual(
+    { job: next?.job, section: next?.section, treatment: next?.treatment, by: next?.decided_by },
+    { job: 'read', section: 'newsletters', treatment: 'full', by: 'kind' },
+  );
+  assert.equal(next?.model, null);
+  assert.equal(next?.why, 'You moved one of this kind here.');
+
+  // Reading the conversation touches its thread without a newer email: the inherited decision stands.
+  w.services.store.commit({
+    opId: 'read-d2',
+    origin: 'local',
+    writes: [{ kind: 'flags', accountId: ACCOUNT, target: { remoteThreadId: 'T-b' }, seen: true }],
+  });
+  const afterRead = recordOf(w, 'T-b');
+  assert.equal(afterRead?.section, 'newsletters');
+  assert.equal(afterRead?.decided_by, 'kind');
+
+  // A copy of the correction is not a correction: a newer email in that conversation is decided again.
+  arrive(w, 'd3', deals('d3', 30, 'T-b', 'Save 40% this week'));
+  const fallback = w.services.store.read(q =>
+    q.get<{ decided_from: string; decided_by: string }>(
+      "SELECT r.decided_from, r.decided_by FROM thread_record r JOIN threads t ON t.id = r.thread_id WHERE t.remote_id = 'T-b'",
+    ),
+  );
+  assert.deepEqual({ ...fallback }, { decided_from: 'd3', decided_by: 'facts' });
+  await runJobs(w.services, w.clock.now());
+  const again = recordOf(w, 'T-b');
+  assert.equal(again?.decided_from, 'd3');
+  assert.equal(again?.decided_by, 'kind');
+  assert.equal(again?.section, 'newsletters');
+});
+
+test('an inherited correction is not itself the kind correction', async () => {
+  const fake = fakeTransport({ answer: DEALS });
+  const w = await firstOfKind(fake);
+  w.clock.advance(60_000);
+  w.services.store.commit({
+    opId: 'fix',
+    origin: 'local',
+    writes: [{ ...correction, remoteThreadId: 'T-a', decidedFrom: 'd1' }],
+  });
+  w.clock.advance(60_000);
+  arrive(w, 'd2', deals('d2', 9, 'T-b', 'Save 30% this week'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(recordOf(w, 'T-b')?.decided_by, 'kind');
+
+  const before = w.services.store.read(q =>
+    q.get<{ id: number }>(
+      `SELECT h.id FROM thread_record_history h JOIN threads t ON t.id = h.thread_id
+      WHERE t.remote_id = 'T-a' ORDER BY h.id DESC LIMIT 1`,
+    ),
+  );
+  assert.ok(before);
+  w.services.store.commit({
+    opId: 'undo-fix',
+    origin: 'local',
+    writes: [
+      { kind: 'recordRestore', accountId: ACCOUNT, remoteThreadId: 'T-a', historyId: before.id },
+    ],
+  });
+  assert.equal(recordOf(w, 'T-a')?.decided_by, 'decisions');
+
+  arrive(w, 'd3', deals('d3', 12, 'T-c', 'Save 40% this week'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 1);
+  assert.deepEqual(shape(recordOf(w, 'T-c')), shape(recordOf(w, 'T-a')));
+  assert.notEqual(recordOf(w, 'T-c')?.section, 'newsletters');
+});
+
+test("a correction stays the kind's word after a model writes a short version under it", async () => {
+  const fake = fakeTransport({ answer: DEALS });
+  const w = await firstOfKind(fake);
+  w.clock.advance(60_000);
+  w.services.store.commit({
+    opId: 'fix',
+    origin: 'local',
+    writes: [
+      { ...correction, remoteThreadId: 'T-a', decidedFrom: 'd1', job: 'update', treatment: 'line' },
+    ],
+  });
+  w.clock.advance(60_000);
+  arrive(w, 'd2', deals('d2', 9, 'T-b', 'Save 30% this week'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 2);
+  assert.equal(recordOf(w, 'T-b')?.decided_by, 'decisions');
+  assert.equal(recordOf(w, 'T-b')?.section, 'newsletters');
+  w.clock.advance(60_000);
+  arrive(w, 'd3', deals('d3', 12, 'T-c', 'Save 40% this week'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 3);
+  assert.equal(recordOf(w, 'T-c')?.section, 'newsletters');
+  assert.equal(recordOf(w, 'T-c')?.job, 'update');
+});
+
+test('a kind shown as a short version asks once for its own short, with the job given', async () => {
+  const fake = fakeTransport();
+  const w = await world(fake.transport);
+  await consentNow(w);
+  seedMail(w);
+  await runJobs(w.services, w.clock.now());
+  const first = recordOf(w, 'T-thread');
+  assert.ok(['line', 'brief'].includes(first?.treatment ?? ''), first?.treatment);
+  arrive(w, 'm9', shipping('m9', 20, 'T-other'));
+  await runJobs(w.services, w.clock.now());
+  const calls = fake.deciderCalls();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].model.model, 'openai/gpt-oss-20b');
+  assert.match(calls[1].messages[1].content ?? '', /Job \(given\): update/);
+  assert.equal(recordOf(w, 'T-other')?.kind, 'shipping notices');
+});
