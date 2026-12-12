@@ -93,6 +93,62 @@ async function call<T = unknown>(page: Page, method: string, args: unknown = {})
   return out.value as T;
 }
 
+/**
+ * Runs a mutating `Settings/set` and waits until the renderer's `Settings` store has caught up with that exact seq
+ * (must change at least one stored setting, since a no-op write emits no `Settings` state frame).
+ */
+async function setSettings(page: Page, args: unknown): Promise<void> {
+  const out = await page.evaluate(async a => {
+    const engine = (window as unknown as Engine).aplosEngine;
+    let resolveFrame!: () => void;
+    let targetSeq: number | undefined;
+    let seenSeq = -1;
+    let sawReset = false;
+    const sawFrame = new Promise<void>(resolve => {
+      resolveFrame = resolve;
+    });
+    const maybeReady = () => {
+      if (targetSeq !== undefined && (sawReset || seenSeq >= targetSeq)) resolveFrame();
+    };
+    const unsub = engine.subscribe(frame => {
+      if (frame?.frame === 'reset') {
+        sawReset = true;
+        maybeReady();
+        return;
+      }
+      if (frame?.frame === 'state' && frame.types && typeof frame.types.Settings === 'number') {
+        seenSeq = Math.max(seenSeq, frame.types.Settings);
+        maybeReady();
+      }
+    });
+    try {
+      const result = (await engine.call('Settings/set', a)) as {
+        receipt?: { appliedState?: { seq?: unknown } };
+      };
+      const seq = result?.receipt?.appliedState?.seq;
+      if (typeof seq !== 'number') {
+        throw new Error(
+          `Settings/set returned no numeric appliedState.seq: ${JSON.stringify(result)}`,
+        );
+      }
+      targetSeq = seq;
+      maybeReady();
+      await sawFrame;
+      // DataLayer batches incoming frames until the next animation frame; wait for its flush to post SessionStore's Settings/get.
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      // Queues behind SessionStore's own Settings/get refetch on the same MessagePort.
+      await engine.call('Settings/get', {});
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      return { ok: true as const };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : JSON.stringify(error) };
+    } finally {
+      unsub();
+    }
+  }, args);
+  if ('error' in out) throw new Error(`Settings/set: ${out.error}`);
+}
+
 /** Whether `Draft/get` or `Thread/get` still finds the row. */
 async function stillThere(page: Page, method: 'Draft/get' | 'Thread/get', id: string) {
   const got = await call<{ list: unknown[]; notFound: string[] }>(page, method, { ids: [id] });
@@ -103,37 +159,19 @@ const opId = (verb: string) => `s7e-${verb}-${Date.now()}`;
 
 /** The demo mailbox, and Ask (so the sidebar's Aplos agent) on the fake model. */
 async function setUp(page: Page, model?: string) {
-  await expect(page.locator('#root > *')).toBeAttached();
+  await expect(page.getByRole('button', { name: 'Ask' })).toBeVisible();
   await call(page, 'Demo/load');
   if (!model) return;
   const settings = await call<{ ai: { features: Record<string, unknown> } }>(page, 'Settings/get');
-  // Wait for the coalesced Settings state frame and follow-up Settings/get so SidebarDockHost mounts with the scripted
-  // model instead of resetting mid-turn when the delayed Settings frame lands.
-  await page.evaluate(
-    async ([patch, id]) => {
-      const engine = (window as unknown as Engine).aplosEngine;
-      const synced = new Promise<void>(resolve => {
-        const stop = engine.subscribe(frame => {
-          if (frame?.frame === 'state' && frame.types && 'Settings' in frame.types) {
-            stop();
-            resolve();
-          }
-        });
-      });
-      await engine.call('Settings/set', { opId: id, patch });
-      await synced;
-      await engine.call('Settings/get', {});
-    },
-    [
-      {
-        ai: {
-          features: { ...settings.ai.features, ask: { provider: 'custom', model: 'scripted' } },
-          providers: { custom: { address: model } },
-        },
+  await setSettings(page, {
+    opId: opId('settings'),
+    patch: {
+      ai: {
+        features: { ...settings.ai.features, ask: { provider: 'custom', model: 'scripted' } },
+        providers: { custom: { address: model } },
       },
-      opId('settings'),
-    ] as const,
-  );
+    },
+  });
 }
 
 async function openSidebar(page: Page) {
