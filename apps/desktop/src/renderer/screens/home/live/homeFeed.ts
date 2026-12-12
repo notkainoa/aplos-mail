@@ -163,13 +163,20 @@ export function applyRecords(
   for (const [id, record] of found) {
     const old = byId.get(id);
     if (!old && record) return undefined;
-    if (
-      old &&
-      record &&
-      (old.section === 'needsYou' || record.section === 'needsYou') &&
-      dueKey(old) !== dueKey(record)
-    )
-      return undefined;
+    if (old && record) {
+      const sameSpot =
+        old.section === record.section &&
+        old.headers.date === record.headers.date &&
+        dueKey(old) === dueKey(record);
+      if (sameSpot) {
+        const list = edit(old.section);
+        const at = list.findIndex(r => r.conversationId === id);
+        if (at !== -1) list[at] = record;
+        byId.set(id, record);
+        continue;
+      }
+      if (record.section === 'needsYou') return undefined;
+    }
     if (old) {
       const list = edit(old.section);
       list.splice(

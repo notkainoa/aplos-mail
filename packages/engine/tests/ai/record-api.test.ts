@@ -817,14 +817,25 @@ test('Record/changed names a conversation whose headers alone changed: read, sta
     store.commit({ opId, origin: 'sync', writes: [write] });
     rig.clock.advance(STATE_COALESCE_MS);
     const changed = frames.find(f => f.frame === 'Record/changed');
-    return changed?.frame === 'Record/changed' ? changed.conversationIds : undefined;
+    return changed?.frame === 'Record/changed'
+      ? { conversationIds: changed.conversationIds, accountIds: changed.accountIds }
+      : undefined;
   };
   const target = { remoteId: 'm1' };
   const flags = { kind: 'flags', accountId: ACCOUNT, target } as const;
-  assert.deepEqual(named('read', { ...flags, seen: true }), [id('t1')]);
-  assert.deepEqual(named('star', { ...flags, flagged: true }), [id('t1')]);
+  assert.deepEqual(named('read', { ...flags, seen: true }), {
+    conversationIds: [id('t1')],
+    accountIds: [],
+  });
+  assert.deepEqual(named('star', { ...flags, flagged: true }), {
+    conversationIds: [id('t1')],
+    accountIds: [],
+  });
   const labels = { kind: 'placements' as const, accountId: ACCOUNT, target, remove: [] };
-  assert.deepEqual(named('label', { ...labels, add: [{ folder: 'Label_1' }] }), [id('t1')]);
+  assert.deepEqual(named('label', { ...labels, add: [{ folder: 'Label_1' }] }), {
+    conversationIds: [id('t1')],
+    accountIds: [],
+  });
   assert.equal(
     named('read', { ...flags, seen: true }),
     undefined,

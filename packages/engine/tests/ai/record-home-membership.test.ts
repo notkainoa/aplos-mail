@@ -165,3 +165,69 @@ test('Record/home enforces Home membership (Done, Later, due-Later, Trash, Undo)
     'Undo marks Record in state frame',
   );
 });
+
+test('workflow-only Record/changed preserves full colon-containing account IDs', async t => {
+  const colonAcct = 'google:me@studio.example';
+  const file = tempDb();
+  let tick = 0;
+  const store = openStore(file.open(), {
+    now: () => T0 + ++tick * 1000,
+    extensions: laneExtensions(),
+  });
+  store.commit({
+    opId: 'setup-colon',
+    origin: 'sync',
+    writes: [
+      { ...accountWrite, id: colonAcct },
+      ...folderWrites.map(f => ({ ...f, accountId: colonAcct })),
+    ],
+  });
+  const rig = await testEngine({ store });
+  t.after(async () => {
+    await rig.cleanup();
+    file.cleanup();
+  });
+  const session = rig.engine.connect();
+  const frames = framesOf(session);
+  store.commit({
+    opId: 'mail-colon',
+    origin: 'sync',
+    writes: [
+      {
+        ...msg('m-c1', 'tc1', 1),
+        accountId: colonAcct,
+        flags: { seen: true, flagged: false, draft: false, fromMe: false },
+      },
+    ],
+  });
+  store.commit({
+    opId: 'rec-colon',
+    origin: 'system',
+    writes: [
+      {
+        kind: 'record',
+        accountId: colonAcct,
+        remoteThreadId: 'tc1',
+        decidedFrom: 'm-c1',
+        job: 'ask',
+        section: 'needsYou',
+        treatment: 'full',
+        why: 'Needs reply.',
+        sure: true,
+        decidedBy: 'facts',
+      },
+    ],
+  });
+  rig.clock.advance(STATE_COALESCE_MS);
+  frames.length = 0;
+
+  await session.call('Thread/act', {
+    opId: 'act-later-colon',
+    ids: [`${colonAcct}:tc1`],
+    action: { type: 'later' },
+  });
+  rig.clock.advance(STATE_COALESCE_MS);
+  const changed = frames.find(f => f.frame === 'Record/changed');
+  assert.ok(changed?.frame === 'Record/changed', 'Later emits Record/changed');
+  assert.deepEqual(changed.accountIds, [colonAcct]);
+});

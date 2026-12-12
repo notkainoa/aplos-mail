@@ -220,6 +220,15 @@ export function createFrameHub(deps: { store: StorePort; clock: Clock }): FrameH
   };
 }
 
+/** Longest known account prefix of a conversation id (`accountId:remoteId`, as `splitId` reads it). */
+function accountPrefix(known: readonly string[], id: string): string | undefined {
+  let best: string | undefined;
+  for (const a of known) {
+    if (id.startsWith(`${a}:`) && (best === undefined || a.length > best.length)) best = a;
+  }
+  return best;
+}
+
 /**
  * The `Record/changed` body: past `RECORD_CHANGED_MAX` conversations, each one's account stands in for it (an account id
  * is the longest account prefix of the conversation id, as `splitId` reads it).
@@ -233,9 +242,7 @@ function recordsFrame(
     return { conversationIds: [...records.conversations], accountIds: [...accountIds] };
   const known = store.read(q => q.all<{ id: string }>('SELECT id FROM accounts').map(a => a.id));
   for (const id of records.conversations) {
-    const account = known
-      .filter(a => id.startsWith(`${a}:`))
-      .sort((a, b) => b.length - a.length)[0];
+    const account = accountPrefix(known, id);
     if (account !== undefined) accountIds.add(account);
   }
   return { conversationIds: [], accountIds: [...accountIds] };
@@ -264,12 +271,6 @@ export function observeCommits(
     },
   });
   return observed;
-}
-
-/** Account prefix of a conversation id (`accountId:remoteId`), if present. */
-function accountOf(id: string): string | undefined {
-  const colon = id.indexOf(':');
-  return colon > 0 ? id.slice(0, colon) : undefined;
 }
 
 /**
@@ -312,10 +313,15 @@ function touchedSince(store: StorePort, from: number) {
       if (noteRecords(change, records, recordIds, threadUpdates)) put('Record');
     }
     if (!page.hasMore || page.toSeq <= since) {
-      for (const id of threadUpdates) {
-        if (recordIds.has(id)) continue;
-        const accountId = accountOf(id);
-        if (accountId) records.accountIds.push(accountId);
+      const workflowOnly = [...threadUpdates].filter(id => !recordIds.has(id));
+      if (workflowOnly.length > 0) {
+        const known = store.read(q =>
+          q.all<{ id: string }>('SELECT id FROM accounts').map(a => a.id),
+        );
+        for (const id of workflowOnly) {
+          const accountId = accountPrefix(known, id);
+          if (accountId !== undefined) records.accountIds.push(accountId);
+        }
       }
       return { types, records };
     }

@@ -507,7 +507,10 @@ function recordThreads(threads: readonly ChangedThread[], tx: CommitExtensionTx)
 function shown(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
   const row = tx.get<{ thread_id: number; in_home: number }>(
     `SELECT r.thread_id,
-      (w.status = 'new' AND coalesce(w.hidden_from_home, 0) = 0 AND ${visible('r.thread_id')}) AS in_home
+      (w.status = 'new'
+        AND coalesce(w.hidden_from_home, 0) = 0
+        AND (t.last_inbound_date IS NOT NULL OR r.section = 'waitingOn')
+        AND ${visible('r.thread_id')}) AS in_home
     FROM thread_record r
     JOIN threads t ON t.id = r.thread_id
     LEFT JOIN thread_workflow w ON w.thread_id = r.thread_id
