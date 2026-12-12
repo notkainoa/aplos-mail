@@ -360,3 +360,17 @@ test('Ai/status reports all six features including sorting', async () => {
   const sorting = status.features.find(f => f.feature === 'sorting');
   assert.deepEqual(sorting?.model, { provider: 'groq', model: 'openai/gpt-oss-20b' });
 });
+
+test('Record/home serves demo sample records with SQL-parity counts and scope "all" sidebar views', async () => {
+  const { call } = start('demo');
+  const home = await call('Record/home', { limit: 1 });
+  assert.equal(home.records.length, 1);
+  assert.ok((home.counts?.needsYou ?? 0) > 0, 'demo has active Needs you records');
+
+  const newsletters = await call('Record/home', { scope: 'all', section: 'newsletters' });
+  const records = await call('Record/home', { scope: 'all', section: 'records' });
+  const other = await call('Record/home', { scope: 'all', section: 'everythingElse' });
+  assert.ok(newsletters.records.length >= 2, 'includes both active and Later demo newsletters');
+  assert.ok(records.records.length >= 1, 'includes filed Done demo receipt');
+  assert.ok(other.records.length >= 1, 'includes demo Everything else record');
+});

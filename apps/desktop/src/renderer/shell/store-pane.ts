@@ -53,6 +53,6 @@ export function mergePaneHeaderPart(
     ...rest,
     onTool: rest.tools ? (rest.onTool ?? ((id: CommandId) => runCommand(id))) : rest.onTool,
     ask: askScope ? { ...base.ask, scope: askScope } : base.ask,
-    today: base.today,
+    ...(base.today ? { today: base.today } : {}),
   };
 }

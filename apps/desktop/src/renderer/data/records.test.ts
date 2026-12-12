@@ -6,11 +6,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { PanelRecord } from '@aplos/contract/panels/protocol';
 import {
+  createRecordCountsStore,
   createRecordStore,
   readAllRecords,
   recordCounts,
   sectionRecords,
   type RecordCalls,
+  type RecordHomeArgs,
   type RecordPage,
 } from './records';
 
@@ -154,4 +156,116 @@ test('recordCounts: Needs you as Home shows it, Everything else unread, per scop
   ];
   assert.deepEqual(recordCounts(records), { needsYou: 2, everythingElse: 1 });
   assert.deepEqual(recordCounts(records, 'acct-b'), { needsYou: 1, everythingElse: 0 });
+});
+
+test('createRecordCountsStore reads Record/home({ limit: 1 }) once per burst with zero pagination', async () => {
+  const seenArgs: RecordHomeArgs[] = [];
+  const listeners = new Set<() => void>();
+  let needsYou = 4;
+  const store = createRecordCountsStore(
+    {
+      home: async args => {
+        seenArgs.push(args);
+        return {
+          records: [rec('needsYou')],
+          next: 'more-pages-that-must-not-be-fetched',
+          counts: { needsYou, everythingElse: 2 },
+        };
+      },
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    },
+    'acct-a',
+    1,
+  );
+  const stop = store.subscribe(() => undefined);
+  await tick();
+  assert.deepEqual(store.get(), { needsYou: 4, everythingElse: 2 });
+  assert.deepEqual(seenArgs, [{ limit: 1, accountId: 'acct-a' }]);
+
+  needsYou = 3;
+  listeners.forEach(l => l());
+  listeners.forEach(l => l());
+  listeners.forEach(l => l());
+  await tick();
+  assert.deepEqual(store.get(), { needsYou: 3, everythingElse: 2 });
+  assert.equal(seenArgs.length, 2, 'a burst reads limit: 1 once without following next');
+  stop();
+});
+
+test('createRecordStore generation guard prevents overlapping drain loops and stale publishes across unsubscribe/resubscribe', async () => {
+  const stale = rec('records');
+  const fresh = rec('records');
+  const afterChange = rec('records');
+  let active = 0;
+  let maxActive = 0;
+  let callIndex = 0;
+  const resolvers: Array<() => void> = [];
+  const listeners = new Set<() => void>();
+
+  const store = createRecordStore(
+    {
+      home: async () => {
+        callIndex += 1;
+        const n = callIndex;
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        try {
+          if (n === 1) {
+            await new Promise<void>(resolve => resolvers.push(resolve));
+            return { records: [stale] };
+          }
+          if (n === 2) return { records: [fresh] };
+          return { records: [afterChange] };
+        } finally {
+          active -= 1;
+        }
+      },
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    },
+    1,
+    { scope: 'all', section: 'records' },
+  );
+
+  const published: string[][] = [];
+  const unsub1 = store.subscribe(() => {
+    published.push(store.get().records.map(r => r.conversationId));
+  });
+  // Unsubscribe and immediately resubscribe while call 1 is still in flight.
+  unsub1();
+  const unsub2 = store.subscribe(() => {
+    published.push(store.get().records.map(r => r.conversationId));
+  });
+  assert.equal(
+    callIndex,
+    1,
+    'resubscribing while reading must not start a second overlapping drain',
+  );
+
+  resolvers[0]!();
+  await tick();
+  assert.equal(maxActive, 1, 'drain loops never overlap');
+  assert.deepEqual(
+    store.get().records.map(r => r.conversationId),
+    [fresh.conversationId],
+    'fresh response wins after stale generation is discarded',
+  );
+  assert.ok(
+    !published.some(ids => ids.includes(stale.conversationId)),
+    'stale records from the superseded generation are never published',
+  );
+
+  // A later change still triggers a read (proving reading was not stuck true or cleared early).
+  listeners.forEach(l => l());
+  await tick();
+  assert.deepEqual(
+    store.get().records.map(r => r.conversationId),
+    [afterChange.conversationId],
+  );
+  unsub2();
 });

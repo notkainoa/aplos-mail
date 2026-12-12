@@ -35,11 +35,13 @@ async function boot() {
     timers: createManualTimers(defaultNow),
   });
   const all = layer.windows.acquire(viewSpecOf(ALL_CONFIG));
+  layer.session.want('accounts');
+  layer.session.want('counts');
   layer.session.want('settings');
   setClock(harnessClock);
   await settle(() => scheduler.flush());
   const rows = [...all.snapshot().rows.values()] as ThreadRow[];
-  return { rows, flush: () => settle(() => scheduler.flush()) };
+  return { rows, layer, flush: () => settle(() => scheduler.flush()) };
 }
 
 function recordOf(row: ThreadRow, section: string, date: number): PanelRecord {
@@ -113,4 +115,16 @@ test('Unsubscribe runs the reader’s Unsubscribe/run and says what happened', a
   await unsubscribeSender(digest);
   const toast = getToasts().at(-1);
   assert.match(toast?.message ?? '', /unsubscribed/i);
+});
+
+test('RecordScreen shows first-sync copy instead of empty copy while baseline is settling', async () => {
+  const { layer } = await boot();
+  layer.session.accounts = layer.session.accounts.map(account => ({
+    ...account,
+    baselineDoneAt: undefined,
+  }));
+  layer.emitter.emit();
+  const html = draw('everythingElse', fakeStore([]));
+  assert.match(html, /Your first mail is on its way/);
+  assert.doesNotMatch(html, /Nothing else here/);
 });

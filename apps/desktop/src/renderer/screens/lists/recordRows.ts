@@ -3,8 +3,9 @@
  * record draws. Newsletters groups its records by sender, so each sender carries one Unsubscribe.
  */
 import type { PanelRecord } from '@aplos/contract/panels/protocol';
-import { toIsoDateTime } from '../../data';
+import { toIsoDateTime, type Account } from '../../data';
 import type { Density, IconName, ListRowProps } from '../../ui/props';
+import { accountMark } from '../home/homeRows';
 
 export type RecordViewId = 'newsletters' | 'records' | 'everythingElse';
 
@@ -66,6 +67,7 @@ export interface RecordRowContext {
   readonly view: RecordView;
   readonly density: Density;
   readonly cursor: boolean;
+  readonly accounts?: readonly Account[];
   readonly onSelect: () => void;
   readonly onOpen: () => void;
 }
@@ -78,10 +80,14 @@ export function recordRowProps(record: PanelRecord, context: RecordRowContext): 
     layout: 'list',
     density: context.density,
     sender: recordSender(record),
-    primary: headers.subject?.trim() || '(no subject)',
+    primary: headers.subject?.trim() || 'No subject',
     secondary: record.short,
     unread: headers.unread,
     date: toIsoDateTime(headers.date),
+    account:
+      context.accounts && context.accounts.length >= 2
+        ? accountMark(record.accountId, context.accounts)
+        : undefined,
     cursor: context.cursor,
     picked: false,
     picking: false,
@@ -89,6 +95,22 @@ export function recordRowProps(record: PanelRecord, context: RecordRowContext): 
     onSelect: context.onSelect,
     onOpen: context.onOpen,
     onAction: () => undefined,
+  };
+}
+
+/** The command target for ⌘K ("For: <sender> · <subject>") when the cursor rests on a record row. */
+export function recordCommandTarget(record: PanelRecord | undefined): {
+  kind: 'thread';
+  id: string;
+  title: string;
+  detail: string;
+} | null {
+  if (!record) return null;
+  return {
+    kind: 'thread',
+    id: record.conversationId,
+    title: recordSender(record),
+    detail: record.headers.subject?.trim() || 'No subject',
   };
 }
 
@@ -100,7 +122,7 @@ export interface SenderGroup {
 }
 
 const senderKey = (record: PanelRecord) =>
-  (record.headers.from.address ?? recordSender(record)).trim().toLowerCase();
+  (record.headers.from.address?.trim() || recordSender(record)).trim().toLowerCase();
 
 /** Records grouped by sender address, senders in the order of their newest record. */
 export function senderGroups(records: readonly PanelRecord[]): SenderGroup[] {

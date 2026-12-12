@@ -87,3 +87,13 @@ test('a settings card says what the block really does, above Apply, whatever its
   ]);
   assert.match(copy.consequence, /^Section "Soccer": shows mail from bank\.example\./);
 });
+
+test('the sidebar agent dock omits the dead Ask | Today tablist and tabpanel roles', () => {
+  const markup = renderToStaticMarkup(states.wrote!.render());
+  assert.doesNotMatch(markup, /role="tablist"/);
+  assert.doesNotMatch(markup, /role="tab"/);
+  assert.doesNotMatch(markup, /role="tabpanel"/);
+  assert.doesNotMatch(markup, />Today</);
+  assert.match(markup, /data-single-tab="true"/);
+  assert.match(markup, /aria-label="Close"/);
+});

@@ -184,7 +184,8 @@ function useFollowCursor(view: ViewResult<unknown>, key: string | null): void {
   }, [total, position, at, move]);
 }
 
-function useEmptyState(accountId: AccountId | undefined): EmptyState {
+/** Whether an empty list is still settling during first sync or paused sync (DESIGN §7.12, §7.14). */
+export function useEmptyState(accountId: AccountId | undefined): EmptyState {
   const counts = useCounts(accountId);
   const status = useStatus(accountId);
   const settling = counts.hidden || SETTLING_STATES.includes(status?.status.state ?? '');

@@ -5,12 +5,21 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { PanelRecord } from '@aplos/contract/panels/protocol';
-import { api, useRow, useSettings, type AccountId, type ThreadRow } from '../../data';
+import {
+  api,
+  useAccounts,
+  useRow,
+  useSettings,
+  type Account,
+  type AccountId,
+  type ThreadRow,
+} from '../../data';
 import { useSectionRecords, type RecordStore } from '../../data/records';
 import {
   openCompose,
   pushToast,
   scrollTopOf,
+  useCommandTarget,
   useRegisterCommands,
   useRestoreScroll,
   useReturnRestore,
@@ -30,6 +39,7 @@ import { Reopenable } from './Reopenable';
 import {
   RECORD_VIEWS,
   drawnIds,
+  recordCommandTarget,
   recordDomId,
   recordRowProps,
   senderGroups,
@@ -39,6 +49,7 @@ import {
   type SenderGroup,
 } from './recordRows';
 import { useIdCursor, type IdCursor } from './useIdCursor';
+import { useEmptyState } from './useMailList';
 
 /** Props for `RecordScreen`. */
 export interface RecordScreenProps {
@@ -55,6 +66,7 @@ interface Drawn {
   readonly view: RecordView;
   readonly cursor: IdCursor;
   readonly density: ReturnType<typeof densityOf>;
+  readonly accounts: readonly Account[];
   readonly open: (id: string) => void;
   readonly ask: (asking: Asking) => void;
 }
@@ -67,6 +79,7 @@ function RecordRow({ drawn, record }: { readonly drawn: Drawn; readonly record: 
       {...recordRowProps(record, {
         view: drawn.view,
         density: drawn.density,
+        accounts: drawn.accounts,
         cursor: cursor.key === id,
         // A click on the row the cursor is already on opens it; a click elsewhere only moves the cursor there.
         onSelect: () => (cursor.key === id ? drawn.open(id) : cursor.setCursor(id)),
@@ -215,6 +228,8 @@ function useRecordReturn(
 function RecordBody({ view: id, accountId, onOpen, store }: RecordScreenProps) {
   const view = RECORD_VIEWS[id];
   const { status, records } = useSectionRecords(view.section, accountId, store);
+  const accounts = useAccounts();
+  const empty = useEmptyState(accountId);
   const ids = useMemo(() => drawnIds(view, records), [view, records]);
   const restore = useReturnRestore(view.id);
   const cursor = useIdCursor(ids, restore, status === 'ready');
@@ -224,14 +239,19 @@ function RecordBody({ view: id, accountId, onOpen, store }: RecordScreenProps) {
     [onOpen, ids],
   );
   const [asking, setAsking] = useState<Asking | null>(null);
+  const cursorRecord = useMemo(
+    () => (cursor.key === null ? undefined : records.find(r => r.conversationId === cursor.key)),
+    [records, cursor.key],
+  );
+  useCommandTarget(useMemo(() => recordCommandTarget(cursorRecord), [cursorRecord]));
   useRecordKeys(ids, cursor, open);
   useScrollToCursor(view, cursor.key);
   useRecordReturn(view, cursor, restore);
   if (status === 'failed') return <ListFailed />;
   if (status === 'loading') return null;
   if (records.length === 0)
-    return <ListEmpty text={view.empty} icon={view.emptyIcon} state={{ settling: false }} />;
-  const drawn: Drawn = { view, cursor, density, open, ask: setAsking };
+    return <ListEmpty text={view.empty} icon={view.emptyIcon} state={empty} />;
+  const drawn: Drawn = { view, cursor, density, accounts, open, ask: setAsking };
   return (
     <div className="aplos-list-column" data-screen={view.id}>
       <ListBox

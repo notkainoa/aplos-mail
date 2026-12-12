@@ -764,6 +764,8 @@ test('Record/home dated and undated queries use their indexes with no temporary 
           ['undatedNext', HOME_QUERIES.undatedNext, 'thread_record_home'],
           ['sectionFirst', HOME_QUERIES.sectionFirst, 'thread_record_home'],
           ['sectionNext', HOME_QUERIES.sectionNext, 'thread_record_home'],
+          ['allFirst', HOME_QUERIES.allFirst, 'thread_record_home'],
+          ['allNext', HOME_QUERIES.allNext, 'thread_record_home'],
         ] as const) {
           const plan = planOf(sql);
           assert.ok(

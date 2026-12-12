@@ -231,3 +231,102 @@ test('workflow-only Record/changed preserves full colon-containing account IDs',
   assert.ok(changed?.frame === 'Record/changed', 'Later emits Record/changed');
   assert.deepEqual(changed.accountIds, [colonAcct]);
 });
+
+test('Record/home({ limit: 1 }) reports SQL counts; scope "all" keeps Done/Later in sidebar views while excluding Trash', async t => {
+  const file = tempDb();
+  const rig = await testEngine({ store: demoStore(file) });
+  t.after(async () => {
+    await rig.cleanup();
+    file.cleanup();
+  });
+  const session = rig.engine.connect();
+  const store = rig.engine.services.store;
+  seed(store, [
+    ['n1', 'needsYou'],
+    ['n2', 'needsYou'],
+    ['news1', 'newsletters'],
+    ['rec1', 'records'],
+    ['other1', 'everythingElse'],
+    ['other2', 'everythingElse'],
+    ['other3', 'everythingElse'],
+  ]);
+  // Mark one needsYou as hidden treatment so it never inflates the Home badge count.
+  store.commit({
+    opId: 'hide-n2',
+    origin: 'system',
+    writes: [
+      {
+        kind: 'record',
+        accountId: ACCOUNT,
+        remoteThreadId: 'n2',
+        decidedFrom: 'm-n2',
+        job: 'ask',
+        section: 'needsYou',
+        treatment: 'hidden',
+        why: 'Hidden rule.',
+        sure: true,
+        decidedBy: 'facts',
+      },
+    ],
+  });
+
+  const initial = (await session.call('Record/home', { limit: 1 })) as Output<'Record/home'>;
+  assert.equal(initial.records.length, 1);
+  assert.deepEqual(initial.counts, { needsYou: 1, everythingElse: 3 });
+
+  // Archive (Done) rec1, news1, other3 (remains unread), and n1; Later other1 (marks read); Trash other2.
+  await session.call('Thread/act', {
+    opId: 'done-filed',
+    ids: [id('rec1'), id('news1'), id('other3'), id('n1')],
+    action: { type: 'done' },
+  });
+  await session.call('Thread/act', {
+    opId: 'later-other1',
+    ids: [id('other1')],
+    action: { type: 'later', until: rig.clock.now() + 60_000 },
+  });
+  await session.call('Thread/act', {
+    opId: 'trash-other2',
+    ids: [id('other2')],
+    action: { type: 'trash' },
+  });
+
+  // Home badge drops to 0 immediately; unread everythingElse counts filed-unread other3 (excluding read other1 & trashed other2).
+  const afterTriage = (await session.call('Record/home', { limit: 1 })) as Output<'Record/home'>;
+  assert.deepEqual(afterTriage.counts, { needsYou: 0, everythingElse: 1 });
+
+  // Default scope: 'home' hides Done/Later items.
+  const homeRecords = (await session.call('Record/home', {
+    section: 'records',
+  })) as Output<'Record/home'>;
+  assert.deepEqual(homeRecords.records, []);
+
+  // scope: 'all' keeps filed/Done/Later records in Newsletters, Receipts and records, and Everything else,
+  // while still excluding Trash.
+  const allRecords = (await session.call('Record/home', {
+    scope: 'all',
+    section: 'records',
+    accountId: ACCOUNT,
+  })) as Output<'Record/home'>;
+  assert.deepEqual(
+    allRecords.records.map(r => r.conversationId),
+    [id('rec1')],
+  );
+  const allNews = (await session.call('Record/home', {
+    scope: 'all',
+    section: 'newsletters',
+  })) as Output<'Record/home'>;
+  assert.deepEqual(
+    allNews.records.map(r => r.conversationId),
+    [id('news1')],
+  );
+  const allOther = (await session.call('Record/home', {
+    scope: 'all',
+    section: 'everythingElse',
+  })) as Output<'Record/home'>;
+  assert.deepEqual(
+    allOther.records.map(r => r.conversationId).sort(),
+    [id('other1'), id('other3')].sort(),
+    'Done and Later stay visible in Everything else while Trash is excluded',
+  );
+});

@@ -419,4 +419,6 @@ test('the collapsed strip is the sidebar region, so its toggle stays a region Ta
   assert.equal(NOTCH_W, 75 + 4 + 28 + 4 + 28 + 18);
   // With the sidebar away New message stays one click: its pencil sits beside the toggle.
   assert.match(html, /aplos-shell__strip-tools[\s\S]*aria-label="New message"/);
+  // Today left the default version: the pane header never renders a dead Today button.
+  assert.doesNotMatch(html, /aria-label="Today"/);
 });

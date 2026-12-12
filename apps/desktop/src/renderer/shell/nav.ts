@@ -88,7 +88,6 @@ export const FOOTER_PLACES: readonly Place[] = ['settings', 'help'].map(
   id => PLACES[id as PlaceId],
 );
 
-/** Every place, group by group, for the minimised menu. */
 /** Every place with a nav command: the sidebar's, plus Calendar, which left the sidebar but keeps View → Calendar. */
 export const ALL_PLACES: readonly Place[] = [
   ...TOP_PLACES,

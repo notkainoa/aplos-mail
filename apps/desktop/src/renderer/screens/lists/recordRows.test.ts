@@ -5,10 +5,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { PanelRecord } from '@aplos/contract/panels/protocol';
+import type { Account } from '../../data';
 import {
   RECORD_VIEWS,
   drawnIds,
   isRecordView,
+  recordCommandTarget,
   recordRowProps,
   recordSender,
   senderGroups,
@@ -87,4 +89,53 @@ test('the cursor walks the drawn order and stops at the ends', () => {
   assert.equal(stepCursor(ids, 'b1', 1), 'b1');
   assert.equal(stepCursor(ids, 'a1', -1), 'a1');
   assert.equal(stepCursor([], null, 1), null);
+});
+
+test('recordRowProps uses "No subject", attaches account label with 2+ accounts, and recordCommandTarget formats ⌘K context', () => {
+  const blankSubject: PanelRecord = {
+    ...a1,
+    headers: { ...a1.headers, subject: '   ' },
+  };
+  const work = { id: 'acct-a', address: 'alex@studio.example', name: 'Work' } as Account;
+  const personal = { id: 'acct-b', address: 'alex@home.example', name: 'Personal' } as Account;
+  const single = recordRowProps(blankSubject, {
+    view: RECORD_VIEWS.records,
+    density: 'comfortable',
+    cursor: false,
+    accounts: [work],
+    onSelect: () => undefined,
+    onOpen: () => undefined,
+  });
+  assert.equal(single.primary, 'No subject');
+  assert.equal(single.account, undefined, 'one account shows no row account tooltip');
+
+  const multi = recordRowProps(blankSubject, {
+    view: RECORD_VIEWS.records,
+    density: 'comfortable',
+    cursor: false,
+    accounts: [work, personal],
+    onSelect: () => undefined,
+    onOpen: () => undefined,
+  });
+  assert.deepEqual(multi.account, { label: 'alex@studio.example' });
+  assert.deepEqual(recordCommandTarget(blankSubject), {
+    kind: 'thread',
+    id: 'a1',
+    title: 'Weekly Brief',
+    detail: 'No subject',
+  });
+  assert.equal(recordCommandTarget(undefined), null);
+});
+
+test('senderGroups keeps distinct senders apart when address is empty or whitespace', () => {
+  const first = rec('n1', { name: 'Alpha News', address: '' }, 200);
+  const second = rec('n2', { name: 'Beta Digest', address: '   ' }, 100);
+  const groups = senderGroups([first, second]);
+  assert.deepEqual(
+    groups.map(g => [g.label, g.records.map(r => r.conversationId)]),
+    [
+      ['Alpha News', ['n1']],
+      ['Beta Digest', ['n2']],
+    ],
+  );
 });

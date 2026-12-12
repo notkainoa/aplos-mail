@@ -247,7 +247,6 @@ export function SidebarAgent(props: SidebarAgentProps) {
   return (
     <AskDock
       tab="ask"
-      onTabChange={() => undefined}
       onClose={handlers.onClose}
       width={width}
       onWidthChange={handlers.onWidthChange}
@@ -264,7 +263,6 @@ export function SidebarAgent(props: SidebarAgentProps) {
               onOpenRecent: () => undefined,
             }
       }
-      today={null}
       value={state.field}
       onChange={handlers.onFieldChange}
       onSubmit={() => handlers.onSubmit()}

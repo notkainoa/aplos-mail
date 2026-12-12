@@ -199,7 +199,6 @@ export function paneHeader(
         scope: 'mail',
         onPress: () => setDock(dock === 'ask' ? 'closed' : 'ask'),
       },
-      today: { pressed: false, onPress: () => undefined },
     },
     part,
     run,
