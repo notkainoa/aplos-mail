@@ -83,6 +83,7 @@ const COUNTS = { home: 9, laterDue: 3, drafts: 2 };
 function counts(hidden = false): Readonly<Partial<Record<PlaceId, number>>> {
   return placeCounts(
     { home: COUNTS.home, laterDue: COUNTS.laterDue, drafts: COUNTS.drafts } as never,
+    { needsYou: COUNTS.home, everythingElse: 0 },
     hidden,
   );
 }

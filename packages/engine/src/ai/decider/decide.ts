@@ -7,6 +7,7 @@ import { parseAnswers, type ModelAnswer } from './answer';
 import { capOpen, spend, turnTokens } from './budget';
 import { DEFAULT_SHAPE, earlierNewText, modelRecord } from './build';
 import { readConfidenceLine } from './confidence-line';
+import { kindPlan } from './kind';
 import { DECIDER_SYSTEM, deciderPrompt, type PromptEmail } from './prompts';
 import type { DeciderConfig, DeciderDeps, DeciderItem } from './types';
 
@@ -185,9 +186,19 @@ export async function decideMany(
   const pending: Pending[] = [];
   items.forEach((item, index) => {
     if (item.current?.decidedBy === 'you') return;
-    const pinned = sureJobOf(item.input, item.newest.text);
-    if (!aiOn || factsSuffice(item, pinned)) results[index] = facts(item);
-    else pending.push({ index, item, pinned });
+    if (!config.enabled) {
+      results[index] = facts(item);
+      return;
+    }
+    const kind = kindPlan(item);
+    if (kind && 'record' in kind) {
+      results[index] = kind.record;
+      return;
+    }
+    const next = kind?.item ?? item;
+    const pinned = kind?.pinned ?? sureJobOf(item.input, item.newest.text);
+    if (!aiOn || factsSuffice(next, pinned)) results[index] = facts(item);
+    else pending.push({ index, item: next, pinned });
   });
   const escalate = await firstPass(pending, results, config, deps);
   await secondPass(escalate, results, config, deps);

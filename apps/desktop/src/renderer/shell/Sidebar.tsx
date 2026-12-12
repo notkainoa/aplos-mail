@@ -1,6 +1,6 @@
 /**
  * The sidebar (DESIGN 7.1), transparent on the gray shell. Top to bottom: the account switcher and the compose pencil;
- * an unlabelled group (Search, Home, Later, Calendar); a quiet "Mail" label over All mail, Done, Drafts, Sent, Spam and
+ * an unlabelled group (Search, Home, Later, Newsletters, Receipts and records, Everything else); a quiet "Mail" label over All mail, Done, Drafts, Sent, Spam and
  * Trash; your code panels under "Panels" once there are any; then, when the mounted screen sets one, its slot (Calendar's MiniMonth, Calendars list and accounts); then the footer,
  * which is the status slot, Settings and Help. Each group is one `Puck`, so selection is the
  * shared `slide` puck and counts use `count`. The component draws what it is given; the shell supplies the live data.

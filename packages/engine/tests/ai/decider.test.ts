@@ -495,3 +495,56 @@ test('a short email from a person is never shortened', async () => {
   assert.equal(write?.treatment, 'full');
   assert.equal(write?.mailKind, null);
 });
+
+/* Machine mail is decided per kind; mail from people is decided per email (RETHINK.md Part 1 item 4). */
+
+const hiddenKind = {
+  job: 'other' as const,
+  mailKind: 'shop deals',
+  section: 'everythingElse',
+  treatment: 'hidden' as const,
+  topics: null,
+  decidedBy: 'decisions' as const,
+  model: config.decisions.model,
+};
+
+test("machine mail with a kind's last sure decision takes it with no model call", async () => {
+  const transport = fakeTransport(() => [sure()]);
+  const write = await decide(item({ kindDecision: hiddenKind }), config, deps(transport));
+  assert.equal(transport.calls.length, 0);
+  assert.equal(write?.job, 'other');
+  assert.equal(write?.treatment, 'hidden');
+  assert.equal(write?.mailKind, 'shop deals');
+  assert.equal(write?.decidedBy, 'decisions');
+  assert.equal(write?.decidedFrom, 'm2');
+});
+
+test('mail from people never takes a kind decision: each email is asked about', async () => {
+  const person = input(
+    { from: { address: 'wren@friends.example', name: 'Wren' }, roles: ['inbox'] },
+    'Could you send the photos by Friday? The ones from the lake, if you still have them.',
+  );
+  const it = item({
+    input: { ...person, knownCorrespondent: true },
+    newest: { remoteId: 'm2', text: person.text ?? '' },
+    kindDecision: hiddenKind,
+  });
+  const transport = fakeTransport(() => [sure({ job: 'ask', short: null })]);
+  const write = await decide(it, config, deps(transport));
+  assert.equal(transport.calls.length, 1);
+  assert.equal(write?.job, 'ask');
+  assert.notEqual(write?.treatment, 'hidden');
+  assert.equal(write?.mailKind, null);
+});
+
+test('decideMany falls back to plain facts when config.enabled is false even with a kind decision', async () => {
+  const transport = fakeTransport(() => [sure()]);
+  const write = await decide(
+    item({ kindDecision: hiddenKind }),
+    { ...config, enabled: false },
+    deps(transport),
+  );
+  assert.equal(transport.calls.length, 0);
+  assert.equal(write?.decidedBy, 'facts');
+  assert.notEqual(write?.treatment, 'hidden');
+});

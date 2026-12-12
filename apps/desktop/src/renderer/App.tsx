@@ -44,7 +44,14 @@ import { HomeScreen as HomeRoute, OneByOneScreen } from './screens/home';
 import { CheckScreen } from './screens/check';
 import { CalendarScreen } from './screens/calendar';
 import { LaterScreen } from './screens/later';
-import { ListScreen, type ListWhich, type OpenKind } from './screens/lists';
+import {
+  isRecordView,
+  ListScreen,
+  RecordScreen,
+  type ListWhich,
+  type OpenKind,
+  type RecordViewId,
+} from './screens/lists';
 import { DoneScreen } from './screens/done';
 import { ComposeScreen, composeCrumb, composeHeader } from './screens/compose';
 import { ReaderScreen } from './screens/reader';
@@ -336,6 +343,10 @@ function DoneSlot() {
   return <DoneScreen {...useListProps('done')} />;
 }
 
+function RecordSlot({ view }: { readonly view: RecordViewId }) {
+  return <RecordScreen key={view} view={view} {...useListProps(view)} />;
+}
+
 /** Check my work in the screen slot: reads real records via Record/home and sends corrections via Record/correct. */
 function CheckSlot({ client }: { readonly client: AppClient }) {
   return (
@@ -422,7 +433,7 @@ function isListPlace(screen: string): screen is Exclude<ListWhich, { label: stri
 /** A code panel's screen, split out with the frame and its stylesheet: loaded the first time a panel opens. */
 const PanelScreen = lazy(() => import('./shell/panels/PanelScreen'));
 
-/** The screen slot: a code panel is `ui-shell`'s (`shell/panels`); Home, Later, the lists and Done are `ui-home`'s, the reader is `ui-reader`'s (it goes back to where `openThread` recorded), Search is `ui-ask`'s, Settings is `ui-settings`' mounted by `shell/settingsHost`; nothing (so the placeholder) for the rest. */
+/** The screen slot: a code panel is `ui-shell`'s (`shell/panels`); Home, Later, the lists, the record views and Done are `ui-home`'s, the reader is `ui-reader`'s (it goes back to where `openThread` recorded), Search is `ui-ask`'s, Settings is `ui-settings`' mounted by `shell/settingsHost`; nothing (so the placeholder) for the rest. */
 export function renderScreen(client: AppClient, screen: Screen) {
   if (typeof screen !== 'string' && screen.panel)
     return (
@@ -432,13 +443,14 @@ export function renderScreen(client: AppClient, screen: Screen) {
     );
   if (typeof screen !== 'string' && screen.label === 'thread') return <ReaderScreen />;
   if (typeof screen !== 'string' && screen.label === 'compose') return <ComposeSlot />;
-  if (typeof screen !== 'string' && screen.label === 'Search') return <SearchScreen />;
   if (typeof screen !== 'string' && screen.label === 'one by one') return <OneByOneSlot />;
   if (typeof screen !== 'string' && screen.label === 'Check my work') {
     return <CheckSlot client={client} />;
   }
   if (typeof screen !== 'string') return <ListSlot which={{ label: screen.label }} />;
+  if (screen === 'search') return <SearchScreen />;
   if (screen === 'home') return <HomeSlot />;
+  if (isRecordView(screen)) return <RecordSlot view={screen} />;
   if (screen === 'calendar') return <CalendarSlot />;
   if (screen === 'later') return <LaterSlot />;
   if (screen === 'done') return <DoneSlot />;
@@ -465,10 +477,10 @@ export function App({ client }: AppProps) {
   return (
     <Shell
       renderScreen={screen => renderScreen(client, screen)}
-      renderDock={(tab, onTab, close) =>
+      renderDock={close =>
         DockHost ? (
           <Suspense fallback={null}>
-            <DockHost client={client} tab={tab} onTab={onTab} onClose={close} />
+            <DockHost client={client} onClose={close} />
           </Suspense>
         ) : null
       }

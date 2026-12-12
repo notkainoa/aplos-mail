@@ -2,7 +2,7 @@
  * The Search page's screen (DESIGN §7.9): the field's state, the local `search` window as you type, and
  * `Search/remote` on Return only, exactly once (U7 acceptance 7). The one call site of `api.search.remote` is the
  * `remote` effect of `submit`; no effect hook, re-render or window `reset` can reach it. The shell mounts this for
- * the `{ label: 'Search' }` screen (REQUESTS.md in ../palette); it is props-in so the harness can draw it too.
+ * the `search` screen (REQUESTS.md in ../palette); it is props-in so the harness can draw it too.
  *
  * `SearchScreen` keeps the field's state and wraps `SearchBody` in `Reopenable`, so the failed window's "Try again"
  * remounts the view without losing the query. The field takes focus on mount: with it unfocused the list layer's
@@ -69,7 +69,7 @@ export interface SearchScreenProps {
   readonly onOpen?: (id: ThreadId) => void;
 }
 
-const SEARCH_SCREEN = { label: 'Search' } as const;
+const SEARCH_SCREEN = 'search';
 const SEARCH_RETURN_KEY = returnKeyOf(SEARCH_SCREEN);
 
 function errorBody(error: unknown): ErrorBody {

@@ -136,7 +136,7 @@ const TABS = [
   { id: 'today', label: 'Today', hint: "Today's events and the mail that needs you" },
 ] as const;
 
-/** The Ask | Today segmented control and the close button. */
+/** The Ask | Today segmented control (when `onTabChange` is given) and the close button. */
 function DockHead({
   baseId,
   tab,
@@ -144,36 +144,39 @@ function DockHead({
   onClose,
 }: Pick<AskDockProps, 'tab' | 'onTabChange' | 'onClose'> & { baseId: string }) {
   function onTabsKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (!onTabChange) return;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
       onTabChange(tab === 'ask' ? 'today' : 'ask');
     }
   }
   return (
-    <header className="ui-ask-dock__head">
-      <div
-        className="ui-ask-dock__tabs"
-        role="tablist"
-        aria-label="Ask or Today"
-        onKeyDown={onTabsKey}
-      >
-        {TABS.map(item => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            id={`${baseId}-tab-${item.id}`}
-            className="ui-ask-dock__tab"
-            title={item.hint}
-            aria-selected={tab === item.id}
-            aria-controls={tab === item.id ? `${baseId}-panel` : undefined}
-            tabIndex={tab === item.id ? 0 : -1}
-            onClick={() => onTabChange(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+    <header className="ui-ask-dock__head" data-single-tab={onTabChange ? undefined : 'true'}>
+      {onTabChange ? (
+        <div
+          className="ui-ask-dock__tabs"
+          role="tablist"
+          aria-label="Ask or Today"
+          onKeyDown={onTabsKey}
+        >
+          {TABS.map(item => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              id={`${baseId}-tab-${item.id}`}
+              className="ui-ask-dock__tab"
+              title={item.hint}
+              aria-selected={tab === item.id}
+              aria-controls={tab === item.id ? `${baseId}-panel` : undefined}
+              tabIndex={tab === item.id ? 0 : -1}
+              onClick={() => onTabChange(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <Btn
         variant="icon"
         icon="close"
@@ -319,6 +322,7 @@ export function AskDock(props: AskDockProps) {
   const { tab, onTabChange, onClose, width, onWidthChange, providerReady } = props;
   const { conversation, empty, today } = props;
   const baseId = useId();
+  const hasTabs = onTabChange !== undefined;
   const size = clampWidth(width);
   const resize = useResize(size, onWidthChange);
   const emptyId = `${baseId}-empty`;
@@ -350,9 +354,9 @@ export function AskDock(props: AskDockProps) {
       <DockHead baseId={baseId} tab={tab} onTabChange={onTabChange} onClose={onClose} />
       <div
         className="ui-ask-dock__body"
-        role="tabpanel"
-        id={`${baseId}-panel`}
-        aria-labelledby={`${baseId}-tab-${tab}`}
+        role={hasTabs ? 'tabpanel' : undefined}
+        id={hasTabs ? `${baseId}-panel` : undefined}
+        aria-labelledby={hasTabs ? `${baseId}-tab-${tab}` : undefined}
       >
         {tab === 'today' ? today : null}
         {tab === 'ask' && providerReady && conversation ? conversation : null}

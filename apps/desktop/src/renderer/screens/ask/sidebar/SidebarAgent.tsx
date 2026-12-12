@@ -4,7 +4,7 @@
  * says why with Retry. Sending, forwarding and deleting forever are a confirmation card that waits for you.
  * Presentational: state comes from `sidebar.model`, every change goes out through `handlers`.
  */
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { KeyboardEvent } from 'react';
 import { AskDock, AskTurn } from '../../../ui/ask';
 import { Btn } from '../../../ui/compose/parts';
 import type { AnswerParagraph, ProposalCardProps, StepLogProps } from '../../../ui/props';
@@ -34,7 +34,6 @@ import {
 } from './sidebar.model';
 
 export interface SidebarHandlers {
-  onTabChange: (tab: 'ask' | 'today') => void;
   onClose: () => void;
   onWidthChange: (width: number) => void;
   onOpenSettings: () => void;
@@ -54,9 +53,7 @@ export interface SidebarHandlers {
 
 export interface SidebarAgentProps {
   state: SidebarState;
-  tab: 'ask' | 'today';
   width: number;
-  today: ReactNode;
   expandedSteps: readonly string[];
   suggestions: readonly string[];
   handlers: SidebarHandlers;
@@ -244,13 +241,12 @@ function Conversation(props: SidebarAgentProps & { power: AgentPower }) {
 }
 
 export function SidebarAgent(props: SidebarAgentProps) {
-  const { state, tab, width, today, suggestions, handlers } = props;
+  const { state, width, suggestions, handlers } = props;
   const power = state.power;
   const hasTurns = state.turns.length > 0;
   return (
     <AskDock
-      tab={tab}
-      onTabChange={handlers.onTabChange}
+      tab="ask"
       onClose={handlers.onClose}
       width={width}
       onWidthChange={handlers.onWidthChange}
@@ -267,7 +263,6 @@ export function SidebarAgent(props: SidebarAgentProps) {
               onOpenRecent: () => undefined,
             }
       }
-      today={today}
       value={state.field}
       onChange={handlers.onFieldChange}
       onSubmit={() => handlers.onSubmit()}

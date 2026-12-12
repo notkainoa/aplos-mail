@@ -32,6 +32,7 @@ const WHEN = new Intl.DateTimeFormat('en-US', {
 const DECIDED_BY: Readonly<Record<string, string>> = {
   you: 'You put it here.',
   facts: 'Sorted by what Aplos knows about the sender.',
+  kind: 'You put one of this kind here.',
   decisions: 'Sorted like the ones you sorted before.',
   thinking: 'Aplos read it and sorted it.',
 };

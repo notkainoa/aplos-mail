@@ -258,3 +258,10 @@
 .aplos-from > .ui-button {
   margin-left: calc(-1 * var(--space-3));
 }
+
+/* A reply on the compose page: the message it answers, as the person wrote it, under the text in the quote style. */
+.aplos-compose-their__text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

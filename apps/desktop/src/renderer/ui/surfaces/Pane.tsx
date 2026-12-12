@@ -15,8 +15,57 @@ const TODAY_COMMAND = 'nav.today';
 const BULK_MORE_COMMAND = 'list.more';
 const BULK_CLEAR_COMMAND = 'list.clearSelection';
 
+function PaneToolsRow({
+  tools,
+  onTool,
+  ask,
+  today,
+}: Pick<PaneHeaderProps, 'tools' | 'onTool' | 'ask' | 'today'>) {
+  return (
+    <div className="ui-pane__tools">
+      {(tools ?? []).map(tool => (
+        <PartButton
+          key={tool.commandId}
+          variant="icon"
+          size="sm"
+          icon={tool.icon}
+          label={tool.label}
+          detail={tool.detail}
+          commandId={tool.commandId}
+          pressed={tool.pressed}
+          disabled={tool.disabled}
+          onPress={e => onTool?.(tool.commandId, e.currentTarget)}
+        />
+      ))}
+      <PartButton
+        variant="icon"
+        size="sm"
+        icon="bubble"
+        label="Ask"
+        labelVisible
+        tipLabel={ask.scope === 'thisEmail' ? 'Ask about this email' : 'Ask about your mail'}
+        commandId={ASK_COMMAND}
+        pressed={ask.pressed}
+        onPress={() => ask.onPress()}
+      />
+      {today ? (
+        <PartButton
+          variant="icon"
+          size="sm"
+          icon="today"
+          label="Today"
+          commandId={TODAY_COMMAND}
+          pressed={today.pressed}
+          tipPlacement="below"
+          onPress={() => today.onPress()}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function PaneHeader({ header, scrolled }: { header: PaneHeaderProps; scrolled: boolean }) {
-  const { lead, crumb, tools = [], onTool, ask, today, bulk } = header;
+  const { lead, crumb, tools, onTool, ask, today, bulk } = header;
   const crumbText = crumb && crumb.showSubject && crumb.subject ? crumb.subject : crumb?.label;
   const position = crumb?.position && !(crumb.showSubject && crumb.subject) ? crumb.position : null;
   const centred = position !== null && crumb?.centrePosition === true;
@@ -91,43 +140,7 @@ function PaneHeader({ header, scrolled }: { header: PaneHeaderProps; scrolled: b
           {formatCount(position.index)} of {formatCount(position.of)}
         </span>
       ) : null}
-      <div className="ui-pane__tools">
-        {tools.map(tool => (
-          <PartButton
-            key={tool.commandId}
-            variant="icon"
-            size="sm"
-            icon={tool.icon}
-            label={tool.label}
-            detail={tool.detail}
-            commandId={tool.commandId}
-            pressed={tool.pressed}
-            disabled={tool.disabled}
-            onPress={e => onTool?.(tool.commandId, e.currentTarget)}
-          />
-        ))}
-        <PartButton
-          variant="icon"
-          size="sm"
-          icon="bubble"
-          label="Ask"
-          labelVisible
-          tipLabel={ask.scope === 'thisEmail' ? 'Ask about this email' : 'Ask about your mail'}
-          commandId={ASK_COMMAND}
-          pressed={ask.pressed}
-          onPress={() => ask.onPress()}
-        />
-        <PartButton
-          variant="icon"
-          size="sm"
-          icon="today"
-          label="Today"
-          commandId={TODAY_COMMAND}
-          pressed={today.pressed}
-          tipPlacement="below"
-          onPress={() => today.onPress()}
-        />
-      </div>
+      <PaneToolsRow tools={tools} onTool={onTool} ask={ask} today={today} />
     </header>
   );
 }
