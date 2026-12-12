@@ -29,6 +29,12 @@ type Density = 'roomy' | 'comfortable' | 'compact';
 /** The engine's answer to a proposed change. */
 export type PanelAnswer = { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
+/** Granted focus and selection context carried by a forwarded key message from the panel. */
+export interface PanelKeyContext {
+  readonly conversationId?: string;
+  readonly selectedIds?: readonly string[];
+}
+
 /** Ownership and conversation scope of a draft a panel asks to send. */
 export interface PanelDraftScope {
   /** True only when this panel/caller owns the draft. */
@@ -54,8 +60,8 @@ export interface PanelCore {
   apply(id: string, action: PanelAction): Promise<PanelAnswer>;
   /** Shows the conversation in the core's safe mail frame. */
   open(conversationId: string): void;
-  /** A key the panel handed back to the core. */
-  key(chord: string): void;
+  /** A key the panel handed back to the core, with any granted conversation context it named. */
+  key(chord: string, context?: PanelKeyContext): void;
   keys(): PanelKeys;
   theme(): PanelTheme;
   density(): Density;
@@ -396,13 +402,42 @@ export function createPanelWall(options: WallOptions): PanelWall {
   }
 
   async function open(conversationId: string) {
-    if (await visible(conversationId)) core.open(conversationId);
+    if (!(await visible(conversationId)) || closed) return;
+    core.open(conversationId);
   }
 
-  function handKey(chord: string) {
+  async function forwardKey(
+    chord: string,
+    conversationId: string | undefined,
+    selectedIds: readonly string[] | undefined,
+  ) {
     // Never replay a panel's synthetic key while an irreversible confirmation card is open.
     if (hasPendingAsk()) return;
-    core.key(chord);
+    if (conversationId === undefined && selectedIds === undefined) {
+      if (!closed) core.key(chord);
+      return;
+    }
+    const context: { conversationId?: string; selectedIds?: string[] } = {};
+    if (conversationId !== undefined) {
+      const ok = await visible(conversationId);
+      if (closed || hasPendingAsk()) return;
+      if (ok) context.conversationId = conversationId;
+    }
+    if (selectedIds !== undefined) {
+      const unique = [...new Set(selectedIds)];
+      const granted: string[] = [];
+      const BATCH = 16;
+      for (let i = 0; i < unique.length; i += BATCH) {
+        const slice = unique.slice(i, i + BATCH);
+        const checked = await Promise.all(slice.map(id => visible(id)));
+        if (closed || hasPendingAsk()) return;
+        for (let j = 0; j < slice.length; j += 1) {
+          if (checked[j]) granted.push(slice[j]!);
+        }
+      }
+      if (granted.length > 0) context.selectedIds = granted;
+    }
+    if (!closed && !hasPendingAsk()) core.key(chord, context);
   }
 
   /** Single deny-by-default message chokepoint: unlisted or prototype types are dropped. */
@@ -446,7 +481,13 @@ export function createPanelWall(options: WallOptions): PanelWall {
       message => (message.type === 'propose' ? propose(message.id, message.action) : undefined),
     ],
     ['open', message => (message.type === 'open' ? open(message.conversationId) : undefined)],
-    ['key', message => (message.type === 'key' ? handKey(message.chord) : undefined)],
+    [
+      'key',
+      message =>
+        message.type === 'key'
+          ? forwardKey(message.chord, message.conversationId, message.selectedIds)
+          : undefined,
+    ],
   ]);
 
   async function handle(message: FromPanel): Promise<void> {

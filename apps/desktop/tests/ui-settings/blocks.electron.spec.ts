@@ -145,7 +145,9 @@ test('Settings → Blocks: Reset, Compare, a skipped file and history Undo on th
       .getByRole('navigation', { name: 'Places' })
       .getByRole('button', { name: 'Home' })
       .click();
-    const home = page.getByRole('listbox', { name: 'Home' });
+    const home = page
+      .frameLocator('.panel-host[data-panel="home"] iframe.panel-frame')
+      .getByRole('listbox', { name: 'Home' });
     await expect(
       home.getByRole('option', { name: /A quieter home for our project/ }),
     ).toBeVisible();

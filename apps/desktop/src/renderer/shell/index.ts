@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import type { PanelManifest } from '@aplos/contract/panels/manifest';
 import { addTargetSlot, getTarget, subscribeTarget } from './store-target';
 import type { TargetSlot } from './store-target';
 import type { RefObject } from 'react';
@@ -133,12 +134,22 @@ export interface SheetArgs {
    * Block preview on open (RETHINK.md Part 3 items 20 and 33): shows the plain-words preview through the real block
    * loader's schema check, and writes via the loader with history and Undo on Add / Keep.
    */
-  blockPreview: {
-    readonly ref: BlockRef;
-    readonly text: string;
-    readonly change: 'new' | 'changed' | 'shared';
-    readonly fileName?: string;
-  };
+  blockPreview:
+    | {
+        readonly ref: BlockRef;
+        readonly text: string;
+        readonly change: 'new' | 'changed' | 'shared';
+        readonly fileName?: string;
+      }
+    | {
+        readonly kind: 'panel';
+        readonly manifest: PanelManifest;
+      }
+    | {
+        readonly kind: 'invalid';
+        readonly name: string;
+        readonly reason: string;
+      };
 }
 
 /** A sheet name. */

@@ -116,10 +116,10 @@ const parses = (method: string, out: unknown) =>
     `${method} output matches the contract`,
   );
 
-test('Record/get returns the panel record: short version, facts, treatment, job, section, reason, sure', () => {
-  withStore(store => {
+test('Record/get returns the panel record: short version, facts, treatment, job, section, reason, sure', async () => {
+  await withStoreAsync(async store => {
     seed(store, [['t1', 'updates']]);
-    const out = recordGet({ conversationId: id('t1') }, ctxOf(store));
+    const out = await recordGet({ conversationId: id('t1') }, ctxOf(store));
     parses('Record/get', out);
     const r = out.record;
     assert.equal(r.conversationId, id('t1'));
@@ -137,7 +137,7 @@ test('Record/get returns the panel record: short version, facts, treatment, job,
     assert.equal(r.headers.subject, 'Subject t1');
     assert.equal(r.headers.unread, true);
     assert.equal(r.headers.messageCount, 1);
-    assert.throws(() => recordGet({ conversationId: id('nope') }, ctxOf(store)), {
+    await assert.rejects(() => recordGet({ conversationId: id('nope') }, ctxOf(store)), {
       type: 'notFound',
     });
   });
@@ -276,10 +276,10 @@ test('a record change lands as a Record change for its conversation', () => {
   });
 });
 
-test('Record/correct fixes one conversation and returns its undo and offers; Record/undo puts it back', () => {
-  withStore(store => {
+test('Record/correct fixes one conversation and returns its undo and offers; Record/undo puts it back', async () => {
+  await withStoreAsync(async store => {
     seed(store, [['t1', 'updates']]);
-    const before = recordGet({ conversationId: id('t1') }, ctxOf(store)).record;
+    const before = (await recordGet({ conversationId: id('t1') }, ctxOf(store))).record;
     const args = {
       opId: 'fix-1',
       conversationId: id('t1'),
@@ -291,7 +291,7 @@ test('Record/correct fixes one conversation and returns its undo and offers; Rec
     assert.equal(out.receipt.undoable, true);
     assert.ok(out.undo);
     assert.equal(out.undo.conversationId, id('t1'));
-    const after = recordGet({ conversationId: id('t1') }, ctxOf(store)).record;
+    const after = (await recordGet({ conversationId: id('t1') }, ctxOf(store))).record;
     assert.equal(after.section, 'everythingElse');
     assert.equal(after.treatment, 'hidden');
     assert.equal(after.job, 'update');
@@ -305,14 +305,14 @@ test('Record/correct fixes one conversation and returns its undo and offers; Rec
     assert.equal(recordCorrect(args, ctxOf(store)).undo, null);
     const undone = recordUndo({ opId: 'undo-1', undo: out.undo }, ctxOf(store));
     parses('Record/undo', undone);
-    const back = recordGet({ conversationId: id('t1') }, ctxOf(store)).record;
+    const back = (await recordGet({ conversationId: id('t1') }, ctxOf(store))).record;
     assert.deepEqual({ ...back, decidedAt: 0 }, { ...before, decidedAt: 0 });
     assert.deepEqual(recordUndo({ opId: 'undo-1', undo: out.undo }, ctxOf(store)), undone);
   });
 });
 
-test('an undo after a later correction is a conflict and leaves the later one', () => {
-  withStore(store => {
+test('an undo after a later correction is a conflict and leaves the later one', async () => {
+  await withStoreAsync(async store => {
     seed(store, [['t1', 'updates']]);
     const fix = (opId: string, section: string) =>
       recordCorrect({ opId, conversationId: id('t1'), section, treatment: 'full' }, ctxOf(store));
@@ -323,10 +323,13 @@ test('an undo after a later correction is a conflict and leaves the later one', 
       () => recordUndo({ opId: 'undo-1', undo: first.undo! }, ctxOf(store)),
       (e: unknown) => e instanceof ContractError && e.type === 'conflict',
     );
-    assert.equal(recordGet({ conversationId: id('t1') }, ctxOf(store)).record.section, 'needsYou');
+    assert.equal(
+      (await recordGet({ conversationId: id('t1') }, ctxOf(store))).record.section,
+      'needsYou',
+    );
     recordUndo({ opId: 'undo-2', undo: second.undo }, ctxOf(store));
     assert.equal(
-      recordGet({ conversationId: id('t1') }, ctxOf(store)).record.section,
+      (await recordGet({ conversationId: id('t1') }, ctxOf(store))).record.section,
       'everythingElse',
     );
   });
@@ -476,8 +479,8 @@ test("Home's sort key follows the thread's newest email, so new mail brings a co
   });
 });
 
-test('a record carries its due date and who set it, and the Later date it came back from', () => {
-  withStore(store => {
+test('a record carries its due date and who set it, and the Later date it came back from', async () => {
+  await withStoreAsync(async store => {
     seed(store, [
       ['t1', 'needsYou'],
       ['t2', 'needsYou'],
@@ -488,16 +491,16 @@ test('a record carries its due date and who set it, and the Later date it came b
     workflow(store, 't2', { status: 'later', laterUntil: NOW - 60_000 });
     workflow(store, 't3', { status: 'later', laterUntil: NOW + 60_000 });
     workflow(store, 't4', { status: 'later', laterUntil: NOW - 60_000, hiddenFromHome: true });
-    const get = (t: string) =>
-      recordGet({ conversationId: id(t) }, ctxOf(store)).record as HomeRecord;
-    const one = get('t1');
+    const get = async (t: string) =>
+      (await recordGet({ conversationId: id(t) }, ctxOf(store))).record as HomeRecord;
+    const one = await get('t1');
     parses('Record/get', { record: one });
     assert.deepEqual(one.due, { date: '2026-12-08', source: 'user' });
     assert.equal(one.back, undefined);
-    assert.equal(get('t2').back, NOW - 60_000);
-    assert.equal(get('t3').back, undefined, 'its Later date has not come yet');
-    assert.equal(get('t4').back, undefined, 'you cleared it from Home');
-    assert.equal(get('t2').due, undefined);
+    assert.equal((await get('t2')).back, NOW - 60_000);
+    assert.equal((await get('t3')).back, undefined, 'its Later date has not come yet');
+    assert.equal((await get('t4')).back, undefined, 'you cleared it from Home');
+    assert.equal((await get('t2')).due, undefined);
   });
 });
 
@@ -660,7 +663,7 @@ test('Needs you breaks due_date and last_date ties by thread_id DESC and stays c
   });
 });
 
-test('dated conversations in other sections never leak into Needs you, and rows without workflow page as undated', async () => {
+test('dated conversations in other sections never leak into Needs you, and rows without workflow are excluded from Home while Record/get still reads them', async () => {
   const file = tempDb();
   const store = demoStore(file);
   try {
@@ -675,7 +678,7 @@ test('dated conversations in other sections never leak into Needs you, and rows 
     // Earlier due dates in another section must stay in updates (newest first) and keep their due field.
     workflow(store, 'u1', { dueDate: '2026-12-01', dueSource: 'structured' });
     workflow(store, 'u2', { dueDate: '2026-12-05', dueSource: 'ai' });
-    // Remove n2's workflow row directly to verify LEFT JOIN handling for missing workflow rows.
+    // Remove n2's workflow row directly: Record/get still handles LEFT JOIN, while Record/home enforces Home membership.
     const raw = file.open();
     try {
       raw
@@ -686,10 +689,10 @@ test('dated conversations in other sections never leak into Needs you, and rows 
     } finally {
       raw.close();
     }
-    const n2 = recordGet({ conversationId: id('n2') }, ctxOf(store)).record as HomeRecord;
+    const n2 = (await recordGet({ conversationId: id('n2') }, ctxOf(store))).record as HomeRecord;
     assert.equal(n2.due, undefined);
     assert.equal(n2.back, undefined);
-    const expected = ['n1', 'n3', 'n2', 'u2', 'u1'].map(id);
+    const expected = ['n1', 'n3', 'u2', 'u1'].map(id);
     for (const limit of [1, 2, 3])
       assert.deepEqual(
         await collectPages(store, limit),
@@ -817,14 +820,25 @@ test('Record/changed names a conversation whose headers alone changed: read, sta
     store.commit({ opId, origin: 'sync', writes: [write] });
     rig.clock.advance(STATE_COALESCE_MS);
     const changed = frames.find(f => f.frame === 'Record/changed');
-    return changed?.frame === 'Record/changed' ? changed.conversationIds : undefined;
+    return changed?.frame === 'Record/changed'
+      ? { conversationIds: changed.conversationIds, accountIds: changed.accountIds }
+      : undefined;
   };
   const target = { remoteId: 'm1' };
   const flags = { kind: 'flags', accountId: ACCOUNT, target } as const;
-  assert.deepEqual(named('read', { ...flags, seen: true }), [id('t1')]);
-  assert.deepEqual(named('star', { ...flags, flagged: true }), [id('t1')]);
+  assert.deepEqual(named('read', { ...flags, seen: true }), {
+    conversationIds: [id('t1')],
+    accountIds: [],
+  });
+  assert.deepEqual(named('star', { ...flags, flagged: true }), {
+    conversationIds: [id('t1')],
+    accountIds: [],
+  });
   const labels = { kind: 'placements' as const, accountId: ACCOUNT, target, remove: [] };
-  assert.deepEqual(named('label', { ...labels, add: [{ folder: 'Label_1' }] }), [id('t1')]);
+  assert.deepEqual(named('label', { ...labels, add: [{ folder: 'Label_1' }] }), {
+    conversationIds: [id('t1')],
+    accountIds: [],
+  });
   assert.equal(
     named('read', { ...flags, seen: true }),
     undefined,

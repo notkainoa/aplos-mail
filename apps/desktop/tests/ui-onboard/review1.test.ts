@@ -79,6 +79,7 @@ function atFirstSync(): FlowState {
     { type: 'next' },
     { type: 'next' },
     { type: 'next' },
+    { type: 'next' },
   ]);
   assert.equal(state.step, 'firstSync');
   return state;
@@ -250,7 +251,7 @@ describe('review1 finding 1: a failed handoff', () => {
 
   const notice = { text: WINDOW_COPY.handoffFailed, onRetry: noop };
   const chrome = (step: number): StepChrome => ({
-    dashes: { step, of: 5 },
+    dashes: { step, of: 6 },
     onBack: noop,
     status: notice.text,
     notice,
@@ -401,7 +402,7 @@ describe('review1 finding 2: after the session ended, and demo mail with a real 
     );
     assert.equal(late.state.ended, null);
     const on = runFlow(
-      [{ type: 'next' }, { type: 'next' }, { type: 'next' }, { type: 'next' }],
+      [{ type: 'next' }, { type: 'next' }, { type: 'next' }, { type: 'next' }, { type: 'next' }],
       late.state,
     ).state;
     assert.equal(on.step, 'firstSync');

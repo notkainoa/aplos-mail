@@ -22,6 +22,8 @@
  */
 
 import type { BlocksSource } from '../screens/settings/blocks/source';
+import type { OutsideBlockChange } from './blocks-source';
+export type { OutsideBlockChange } from './blocks-source';
 import type { DataClient } from './client';
 import type { KindsCalls } from './kinds-source';
 import type { LearnOffer, LearnSignal, OffersListener } from './learn';
@@ -147,6 +149,10 @@ export interface DataRuntime {
   readonly api: DataApi;
   /** Settings → Blocks over the engine (`./blocks-source.ts`). */
   readonly blocks?: BlocksSource;
+  /** Block files changed outside Aplos (`./blocks-source.ts`); returns the unsubscribe. */
+  readonly blockChanges?: (
+    onChanges: (changes: readonly OutsideBlockChange[]) => void,
+  ) => () => void;
   /** The connected engine client for live screens and sheets (`Record/*`, `Blocks/*`). */
   readonly client?: DataClient;
   /** The first run's kinds review over the engine (`./kinds-source.ts`). */
@@ -158,6 +164,13 @@ let runtime: DataRuntime | null = null;
 /** The connected engine's settings blocks, for Settings → Blocks; undefined until a data layer is connected. */
 export function blocksSource(): BlocksSource | undefined {
   return runtime?.blocks;
+}
+
+/** Block files changed outside Aplos, for the shell's Undo line; nothing arrives until a data layer is connected. */
+export function subscribeOutsideBlockChanges(
+  onChanges: (changes: readonly OutsideBlockChange[]) => void,
+): () => void {
+  return runtime?.blockChanges?.(onChanges) ?? (() => undefined);
 }
 
 /** The connected engine client; undefined until a data layer is connected. */
