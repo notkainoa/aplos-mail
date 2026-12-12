@@ -15861,6 +15861,16 @@
             "properties": {
               "type": {
                 "type": "string",
+                "const": "archive"
+              }
+            },
+            "required": ["type"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
                 "const": "restore"
               }
             },

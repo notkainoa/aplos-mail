@@ -5,7 +5,7 @@ export type { CompiledMatch, MatchUse, TopicResult } from './match';
 export { hasTopicMatch, matchableBlocks, rematchFixed } from './rematch';
 export type { RematchChange, RematchItem, RematchResult, SlowItem } from './rematch';
 export { resolveConversation } from './resolve';
-export { actionKey, actionsClash, rulesFor } from './rules';
+export { actionKey, actionsClash, rulesFor, topicClashPossible } from './rules';
 export { sectionFor } from './section';
 export { treatmentFor } from './treatment';
 export type * from './types';

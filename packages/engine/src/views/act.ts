@@ -277,6 +277,7 @@ const only = (patch: Partial<WorkflowFields>, steps: Step[] = []): Plan => ({ pa
 
 const planners: { [K in ThreadAction['type']]: Planner<K> } = {
   done: (f, _a, env) => only({ status: 'done', laterUntil: null }, after(f, env.doneAction)),
+  archive: f => only({ status: 'done', laterUntil: null }, archive(f)),
   restore: f => only({ status: 'new', laterUntil: null, hiddenFromHome: false }, restore(f)),
   later: (f, a, env) =>
     only(

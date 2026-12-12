@@ -10,9 +10,10 @@ import type { AreaHandlers } from './types';
 export const handlers: AreaHandlers<'operation'> = {
   'Operation/undo': (args, ctx) => {
     const holds = ctx.services.calendarHolds;
-    return holds?.has(args.opId)
-      ? holds.undo(args, ctx.caller)
-      : ctx.services.threadOps.undo(args, ctx.caller);
+    if (holds?.has(args.opId)) return holds.undo(args, ctx.caller);
+    const blocks = ctx.services.blocks;
+    if (blocks?.hasNotifyRule(args.opId)) return blocks.undoRule(args, ctx.caller);
+    return ctx.services.threadOps.undo(args, ctx.caller);
   },
   'Operation/get': async (args, ctx) => {
     const holds = ctx.services.calendarHolds;
