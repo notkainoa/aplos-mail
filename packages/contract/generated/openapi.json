@@ -13653,7 +13653,9 @@
             "maximum": 36500
           },
           "maxBodyBytes": {
-            "$ref": "#/components/schemas/Count"
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
           }
         },
         "required": ["bodyDays", "maxBodyBytes"]
@@ -14552,7 +14554,9 @@
                 "maximum": 36500
               },
               "maxBodyBytes": {
-                "$ref": "#/components/schemas/Count"
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
               }
             }
           },

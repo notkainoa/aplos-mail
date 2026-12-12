@@ -94,6 +94,12 @@ const ENUMS: Readonly<Record<string, readonly string[]>> = {
   'mail.signatureMode': ['always', 'new', 'never'],
 };
 
+/** Numeric fields with positive contract bounds; a hand-edited or damaged row outside them reads as the default. */
+const NUMBER_BOUNDS: Readonly<Record<string, readonly [number, number]>> = {
+  'retention.bodyDays': [7, 36_500],
+  'retention.maxBodyBytes': [1, Number.MAX_SAFE_INTEGER],
+};
+
 /** Optional fields the defaults do not carry, by path; each is kept when it is of the named type. */
 const OPTIONAL_NUMBERS: ReadonlySet<string> = new Set(['ui.dock.width']);
 const OPTIONAL_STRINGS: ReadonlySet<string> = new Set(['calendar.defaultCalendarId']);
@@ -112,8 +118,13 @@ function coerce(path: string, fallback: unknown, value: unknown): unknown {
     const allowed = ENUMS[path];
     return allowed && !allowed.includes(value) ? fallback : value;
   }
-  if (typeof fallback === 'number')
-    return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+  if (typeof fallback === 'number') {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+    const bounds = NUMBER_BOUNDS[path];
+    if (bounds && (!Number.isInteger(value) || value < bounds[0] || value > bounds[1]))
+      return fallback;
+    return value;
+  }
   if (typeof fallback === 'boolean') return typeof value === 'boolean' ? value : fallback;
   // A nullable name (`appearance.theme`): a non-empty string, else null.
   if (fallback === null) return typeof value === 'string' && value !== '' ? value : null;
