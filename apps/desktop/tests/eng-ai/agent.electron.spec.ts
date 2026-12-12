@@ -122,10 +122,16 @@ async function setSettings(page: Page, args: unknown): Promise<void> {
       }
     });
     try {
-      const receipt = (await engine.call('Settings/set', a)) as {
-        appliedState?: { seq?: number };
+      const result = (await engine.call('Settings/set', a)) as {
+        receipt?: { appliedState?: { seq?: unknown } };
       };
-      targetSeq = receipt?.appliedState?.seq ?? 0;
+      const seq = result?.receipt?.appliedState?.seq;
+      if (typeof seq !== 'number') {
+        throw new Error(
+          `Settings/set returned no numeric appliedState.seq: ${JSON.stringify(result)}`,
+        );
+      }
+      targetSeq = seq;
       maybeReady();
       await sawFrame;
       // DataLayer batches incoming frames until the next animation frame; wait for its flush to post SessionStore's Settings/get.
