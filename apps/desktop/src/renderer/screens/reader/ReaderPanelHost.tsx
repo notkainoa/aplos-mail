@@ -18,7 +18,7 @@ import {
   type RecordPort,
   type Triage,
 } from '../../shell/panels/api-core';
-import { apiRecordPort, type Corrected } from '../../shell/panels/api-records';
+import { apiRecordPort, type Corrected, type RecordCalls } from '../../shell/panels/api-records';
 import { grantFor, sectionGranted } from '../../shell/panels/grant';
 import { usePanels, type InstalledPanel } from '../../shell/panels/installs';
 import { loadablePanel } from '../../shell/panels/open';
@@ -206,6 +206,8 @@ export interface ReaderCoreCurrent extends ReaderPanelHostProps {
 }
 
 export interface ReaderCoreDeps {
+  readonly grant?: PanelGrant;
+  readonly calls?: RecordCalls;
   readonly records?: RecordPort;
   readonly learn?: SeeFullCalls['learn'];
 }
@@ -215,7 +217,13 @@ export function createReaderCore(
   deps: ReaderCoreDeps = {},
 ): ApiCore {
   const now = () => current.current;
-  const records = deps.records ?? apiRecordPort({ calls: api.record, corrected: toastCorrection });
+  const records =
+    deps.records ??
+    apiRecordPort({
+      calls: deps.calls ?? api.record,
+      grant: deps.grant,
+      corrected: toastCorrection,
+    });
   const tell = deps.learn ?? learn;
   const open = (id: string) => {
     if (id !== now().threadId) return;
@@ -224,6 +232,7 @@ export function createReaderCore(
       void learnSeeFull({ record: records.record, learn: tell }, id);
   };
   return createApiCore({
+    grant: deps.grant,
     records,
     act: action =>
       'conversationId' in action && action.conversationId === now().threadId
@@ -245,20 +254,36 @@ export function ReaderPanelHost(props: ReaderPanelHostProps) {
   // Same source, manifest and grant, same frame: a fresh list from main must not reconnect the panel.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const panel = useMemo(() => listed, [key]);
-  const grant = readerGrantOf(panel);
+  const grant = useMemo(() => readerGrantOf(panel), [panel]);
   const latest = useRef<ReaderCoreCurrent>({ ...props, registry, source: panel?.source ?? null });
   latest.current = { ...props, registry, source: panel?.source ?? null };
-  const core = useMemo(() => createReaderCore(latest), []);
+  const core = useMemo(() => (grant ? createReaderCore(latest, { grant }) : null), [grant]);
   const [up, setUp] = useState(false);
   const { threadId } = props;
   // A record that changed under the panel (a correction, a new decision) reaches it as a record change.
   useEffect(() => {
+    if (!core || !grant) {
+      setUp(false);
+      return;
+    }
     let live = true;
+    let previousSection: string | undefined;
     const check = (changed: boolean) =>
       void core.record(threadId).then(record => {
         if (!live) return;
         setUp(panelShows(record, grant));
-        if (record && changed) core.emit([{ change: 'moved', record }]);
+        if (changed) {
+          if (record) {
+            core.emit([
+              previousSection && previousSection !== record.section
+                ? { change: 'moved', record, from: previousSection }
+                : { change: 'moved', record },
+            ]);
+          } else if (previousSection) {
+            core.emit([{ change: 'removed', conversationId: threadId, section: previousSection }]);
+          }
+        }
+        previousSection = record?.section;
       });
     check(false);
     const unsubscribe = subscribeRecords(() => check(true));
@@ -269,7 +294,7 @@ export function ReaderPanelHost(props: ReaderPanelHostProps) {
   }, [core, threadId, grant]);
   const shows = up && grant !== null;
   useEffect(() => latest.current.onUp?.(shows), [shows]);
-  if (!panel || !grant) return null;
+  if (!panel || !grant || !core) return null;
   return (
     <div className="aplos-reader__panel" hidden={!shows}>
       <PanelFrame

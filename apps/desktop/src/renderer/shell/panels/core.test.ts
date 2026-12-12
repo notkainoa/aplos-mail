@@ -8,12 +8,20 @@ import { subscribeRecords } from '../../data';
 import { connectDataLayer } from '../../data/connect';
 import type { Draft, DraftFields, Frame, Message, RecordsChanged, ThreadAction } from '../../data';
 import { createManualScheduler, createManualTimers } from '../../data/scheduler';
-import type { PanelAsk } from './confirm';
-import { createAppPanelCore, newestIds, type AppPanelPorts, type HomePage } from './core';
+import { attachmentsFit, panelAskCopy, type PanelAsk } from './confirm';
+import {
+  createAppPanelCore,
+  FAILED,
+  MAX_PANEL_OP_IDS,
+  newestIds,
+  NOT_YET,
+  type AppPanelPorts,
+  type HomePage,
+} from './core';
 import { fakeRecord } from './fake-core';
 import { grantFor } from './grant';
-import { DECLINED, NO_DELETE_YET, NO_DRAFT, TOO_MANY } from './irreversible';
-import { createPanelWall } from './wall';
+import { DECLINED, NO_DELETE_YET, NO_DRAFT, TOO_MANY, TOO_MANY_ATTACHMENTS } from './irreversible';
+import { createPanelWall, REFUSALS } from './wall';
 
 function message(id: string): Message {
   return {
@@ -425,6 +433,136 @@ test('a Record change pushes what moved or went among the records the panel has 
     ],
   ]);
   stop();
+});
+
+test('engineOpIds refuses overflow instead of evicting earlier id mappings', async () => {
+  const ports = fakePorts();
+  const core = createAppPanelCore(ports);
+  for (let i = 0; i < MAX_PANEL_OP_IDS; i++) {
+    assert.deepEqual(await core.apply(`op-${i}`, { op: 'done', conversationId: 'c1' }), {
+      ok: true,
+    });
+  }
+  const firstEngineId = ports.acts[0]![0];
+  assert.deepEqual(await core.apply('op-overflow', { op: 'done', conversationId: 'c1' }), {
+    ok: false,
+    reason: FAILED,
+  });
+  assert.deepEqual(await core.apply('op-0', { op: 'done', conversationId: 'c1' }), { ok: true });
+  assert.equal(ports.acts.at(-1)![0], firstEngineId);
+});
+
+test('send without panel draft ownership returns NOT_YET at core and wall, while unscoped draftScope works', async () => {
+  const ports = fakePorts();
+  ports.records.set('c1', rec('c1', 'soccer'));
+  ports.drafts.set('d1', { ...draft('d1'), threadId: 'c1' });
+  const manifest = PanelManifest.parse({
+    name: 'soccer-board',
+    title: 'Soccer board',
+    mail: ['soccer'],
+    depth: 'record',
+    commands: [],
+    irreversible: ['send'],
+  });
+  const grant = { mail: ['soccer'], depth: 'record', irreversible: ['send'] } as const;
+
+  const prodCore = createAppPanelCore(ports, 'Soccer board', {
+    grant: { mail: [...grant.mail], depth: grant.depth, irreversible: [...grant.irreversible] },
+    panelId: 'soccer-board',
+  });
+  assert.deepEqual(await prodCore.apply('op-1', { op: 'send', draftId: 'd1' }), {
+    ok: false,
+    reason: NOT_YET,
+  });
+  assert.deepEqual(ports.asked, []);
+  assert.deepEqual(ports.sent, []);
+
+  const posted: unknown[] = [];
+  const wall = createPanelWall({
+    manifest,
+    grant: { mail: [...grant.mail], depth: grant.depth, irreversible: [...grant.irreversible] },
+    core: prodCore,
+    post: m => posted.push(m),
+  });
+  await wall.receive({ v: 1, type: 'hello', panel: manifest.name });
+  await wall.receive({
+    v: 1,
+    type: 'propose',
+    id: 'op-send',
+    action: { op: 'send', draftId: 'd1' },
+  });
+  assert.deepEqual(posted.at(-1), {
+    v: 1,
+    type: 'refused',
+    id: 'op-send',
+    reason: REFUSALS.notYet,
+  });
+
+  // Unscoped core (enforceDraftOwnership === false) lets draftScope resolve existing drafts.
+  const openCore = createAppPanelCore(ports, 'Test board');
+  assert.deepEqual(await openCore.draftScope?.('d1'), { owned: true, conversationId: 'c1' });
+  assert.equal(await openCore.draftScope?.('missing'), undefined);
+});
+
+test('too many or oversized attachments are bounded on the card and refused before asking', async () => {
+  const copy = panelAskCopy({
+    op: 'send',
+    panel: 'Board',
+    subject: 'Files',
+    to: ['a@b.example'],
+    attachments: Array.from({ length: 50 }, (_, i) => `file-${i}-${'a'.repeat(500)}.pdf`),
+  });
+  assert.ok(copy.consequence.length < 500, 'attachment clause stays bounded');
+  assert.match(copy.consequence, /and \d+ more\./);
+  assert.equal(attachmentsFit(['roster.pdf']), true);
+  assert.equal(attachmentsFit(Array.from({ length: 11 }, (_, i) => `f${i}.pdf`)), false);
+  const longNamesUnderCountCap = Array.from(
+    { length: 7 },
+    (_, i) => `long-attachment-${i}-${'x'.repeat(40)}.pdf`,
+  );
+  assert.equal(
+    attachmentsFit(longNamesUnderCountCap),
+    false,
+    'at most 10 attachments whose rendered names exceed the card-length limit must fail attachmentsFit',
+  );
+
+  const ports = fakePorts();
+  ports.records.set('c1', rec('c1', 'soccer'));
+  ports.drafts.set('d-many', {
+    ...draft('d-many'),
+    threadId: 'c1',
+    attachments: Array.from({ length: 12 }, (_, i) => ({
+      id: `a${i}`,
+      name: `attachment-${i}.pdf`,
+      mime: 'application/pdf',
+      size: 100,
+    })),
+  });
+  ports.drafts.set('d-long', {
+    ...draft('d-long'),
+    threadId: 'c1',
+    attachments: longNamesUnderCountCap.map((name, i) => ({
+      id: `l${i}`,
+      name,
+      mime: 'application/pdf',
+      size: 100,
+    })),
+  });
+  const core = createAppPanelCore(ports, 'Soccer board', {
+    grant: { mail: ['soccer'], depth: 'record', irreversible: ['send'] },
+    panelId: 'soccer-board',
+    ownedDrafts: new Set(['d-many', 'd-long']),
+  });
+  assert.deepEqual(await core.apply('op-attach', { op: 'send', draftId: 'd-many' }), {
+    ok: false,
+    reason: TOO_MANY_ATTACHMENTS,
+  });
+  assert.deepEqual(await core.apply('op-attach-long', { op: 'send', draftId: 'd-long' }), {
+    ok: false,
+    reason: TOO_MANY_ATTACHMENTS,
+  });
+  assert.equal(ports.asked.length, 0);
+  assert.equal(ports.sent.length, 0);
 });
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));

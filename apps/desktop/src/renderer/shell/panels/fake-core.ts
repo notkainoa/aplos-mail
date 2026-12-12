@@ -10,7 +10,7 @@ import type {
   RecordChange,
 } from '@aplos/contract/panels/protocol';
 import { panelTheme } from './theme';
-import type { PanelAnswer, PanelCore } from './wall';
+import type { PanelAnswer, PanelCore, PanelDraftScope } from './wall';
 
 export interface FakeCore extends PanelCore {
   readonly applied: { id: string; action: PanelAction }[];
@@ -18,6 +18,8 @@ export interface FakeCore extends PanelCore {
   readonly keysHanded: string[];
   /** Conversation ids whose next change the engine refuses once, with the reason. */
   readonly refuse: Map<string, string>;
+  /** Drafts known to the fake core, with their ownership and optional conversation scope. */
+  readonly drafts: Map<string, PanelDraftScope>;
   emit(changes: RecordChange[]): void;
 }
 
@@ -66,11 +68,15 @@ export function createFakeCore(records: PanelRecord[]): FakeCore {
     opened: [],
     keysHanded: [],
     refuse: new Map(),
+    drafts: new Map(),
     async readSection(section, _after, limit) {
       return { records: records.filter(record => record.section === section).slice(0, limit) };
     },
     async record(conversationId) {
       return records.find(record => record.conversationId === conversationId);
+    },
+    async draftScope(draftId) {
+      return core.drafts.get(draftId);
     },
     async text(conversationId) {
       return [
