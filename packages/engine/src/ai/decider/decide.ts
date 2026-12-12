@@ -9,6 +9,7 @@ import { DEFAULT_SHAPE, earlierNewText, modelRecord } from './build';
 import { readConfidenceLine } from './confidence-line';
 import { kindPlan } from './kind';
 import { DECIDER_SYSTEM, deciderPrompt, type PromptEmail } from './prompts';
+import { extractItemFacts, type StructuredExtractResult } from './structured';
 import type { DeciderConfig, DeciderDeps, DeciderItem } from './types';
 
 /**
@@ -32,6 +33,7 @@ const ANSWER_TOKENS = 600;
 interface Pending {
   index: number;
   item: DeciderItem;
+  extracted: StructuredExtractResult;
   pinned?: Job;
   first?: ModelAnswer;
 }
@@ -75,6 +77,7 @@ function promptEmail(p: Pending, id: string): PromptEmail {
     job: p.pinned,
     facts: p.item.treatment?.shape === 'brief' ? (p.item.treatment.facts ?? []) : [],
     topics: (p.item.topics ?? []).map(t => t.topic),
+    extracted: p.extracted.facts,
   };
 }
 
@@ -132,6 +135,7 @@ async function firstPass(
           by: 'decisions',
           pinned: p.pinned,
           sureAt: config.sureAt,
+          extracted: p.extracted,
         });
       else escalate.push({ ...p, first: answer });
     });
@@ -148,6 +152,7 @@ function fallback(p: Pending, config: DeciderConfig) {
     by: 'decisions',
     pinned: p.pinned,
     sureAt: config.sureAt,
+    extracted: p.extracted,
   });
 }
 
@@ -169,10 +174,22 @@ async function secondPass(
             by: 'thinking',
             pinned: p.pinned,
             sureAt: config.sureAt,
+            extracted: p.extracted,
           })
         : fallback(p, config);
     });
   }
+}
+
+/** Releases raw HTML strings from a decider item once structured facts have been pre-extracted. */
+function releaseItemHtml(item: DeciderItem): DeciderItem {
+  const hasHtml = Boolean(item.newest.html || item.earlier?.some(e => e.html));
+  if (!hasHtml) return item;
+  return {
+    ...item,
+    newest: { remoteId: item.newest.remoteId, text: item.newest.text },
+    earlier: item.earlier?.map(e => ({ remoteId: e.remoteId, text: e.text })),
+  };
 }
 
 /** Decides every conversation; `undefined` means leave the stored record alone (a correction, or no job). */
@@ -197,8 +214,12 @@ export async function decideMany(
     }
     const next = kind?.item ?? item;
     const pinned = kind?.pinned ?? sureJobOf(item.input, item.newest.text);
-    if (!aiOn || factsSuffice(next, pinned)) results[index] = facts(item);
-    else pending.push({ index, item: next, pinned });
+    if (!aiOn || factsSuffice(next, pinned)) {
+      results[index] = facts(item);
+      return;
+    }
+    const extracted = next.extracted ?? extractItemFacts(next);
+    pending.push({ index, item: releaseItemHtml(next), extracted, pinned });
   });
   const escalate = await firstPass(pending, results, config, deps);
   await secondPass(escalate, results, config, deps);

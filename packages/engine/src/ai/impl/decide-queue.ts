@@ -9,7 +9,13 @@ import { hexId } from '../../sync/connect-sessions';
 import { AiCallError } from '../host';
 import { localDay } from '../providers';
 import { fromPerson, type RecordWrite } from '../record';
-import { decideMany, DEFAULT_DECIDER_CONFIG, sureJobOf } from '../decider';
+import {
+  decideMany,
+  DEFAULT_DECIDER_CONFIG,
+  extractItemFacts,
+  MAX_HTML_CHARS,
+  sureJobOf,
+} from '../decider';
 import type {
   DeciderConfig,
   DeciderDeps,
@@ -168,17 +174,54 @@ function readerRun(q: StoreReader) {
   return { q: q2 } as unknown as CommitRun;
 }
 
-function emailsOf(q: StoreReader, accountId: string, threadId: number): DeciderEmail[] {
+const withoutHtml = (email: DeciderEmail): DeciderEmail => ({
+  remoteId: email.remoteId,
+  text: email.text,
+});
+
+function emailsOf(
+  q: StoreReader,
+  accountId: string,
+  threadId: number,
+  seenUpTo: string | null,
+  decidedFrom: string,
+): { emails: DeciderEmail[]; effectiveSeenUpTo: string | null } | undefined {
   const rows = q.all<{ remote_id: string; snippet: string | null }>(
     `SELECT remote_id, snippet FROM messages WHERE thread_id = ? AND (flags & ${FLAG.draft}) = 0
     ORDER BY internal_date, id`,
     threadId,
   );
-  return rows.map(m => {
+  const at = rows.findIndex(m => m.remote_id === decidedFrom);
+  if (at < 0) return undefined;
+  const upTo = rows.slice(0, at + 1);
+  const seenIdx = seenUpTo ? rows.findIndex(m => m.remote_id === seenUpTo) : -1;
+  // When seenUpTo points to a later message (e.g. a sent reply after decidedFrom), clamp it to the last earlier message
+  // so downstream unseen-only filtering never treats already-seen earlier messages as unseen.
+  const effectiveSeenUpTo = seenIdx > at ? (at > 0 ? upTo[at - 1]!.remote_id : null) : seenUpTo;
+  const emails = upTo.map((m, idx) => {
+    // Messages at or before seenUpTo (other than decidedFrom) are never read for HTML or extracted.
+    if (idx <= seenIdx && idx < at) {
+      return { remoteId: m.remote_id, text: '' };
+    }
     const body = readBody(q, accountId, m.remote_id);
-    const text = body?.text ?? (body?.html ? plain(body.html) : (m.snippet ?? ''));
-    return { remoteId: m.remote_id, text };
+    const boundedHtml = body?.html ? body.html.slice(0, MAX_HTML_CHARS) : undefined;
+    const text = body?.text ?? (boundedHtml ? plain(boundedHtml) : (m.snippet ?? ''));
+    return boundedHtml
+      ? { remoteId: m.remote_id, text, html: boundedHtml }
+      : { remoteId: m.remote_id, text };
   });
+  return { emails, effectiveSeenUpTo };
+}
+
+/** Pre-extracts structured facts while bounded HTML is in scope, then drops raw HTML immediately. */
+function finalizeItem(draft: DeciderItem): DeciderItem {
+  const extracted = extractItemFacts(draft);
+  return {
+    ...draft,
+    newest: withoutHtml(draft.newest),
+    earlier: draft.earlier?.map(withoutHtml),
+    extracted,
+  };
 }
 
 /** The conversation as queued; undefined when a newer email or a correction landed since. */
@@ -192,25 +235,26 @@ function itemOf(
   if (stored?.decided_by !== 'facts' || stored.decided_from !== p.decidedFrom) return undefined;
   const decision = decisionInput(readerRun(q), stored.thread_id, p.accountId, true);
   if (decision?.messageRemoteId !== p.decidedFrom) return undefined;
-  const emails = emailsOf(q, p.accountId, stored.thread_id);
-  const at = emails.findIndex(e => e.remoteId === p.decidedFrom);
-  if (at < 0) return undefined;
+  const loaded = emailsOf(q, p.accountId, stored.thread_id, stored.seen_upto, p.decidedFrom);
+  if (!loaded) return undefined;
+  const { emails, effectiveSeenUpTo } = loaded;
+  const at = emails.length - 1;
   const facts = conversationFacts(q, stored.thread_id, p.decidedFrom);
   const known = {
     pinned: sureJobOf(decision.input, emails[at].text),
     person: fromPerson(decision.input),
   };
-  return {
+  return finalizeItem({
     ...blocksPart(blocks, facts, known, now),
     accountId: p.accountId,
     remoteThreadId: p.remoteThreadId,
     newest: emails[at],
     input: decision.input,
     earlier: emails.slice(0, at),
-    seenUpTo: stored.seen_upto,
+    seenUpTo: effectiveSeenUpTo,
     kindDecision: lastOfKind(q, p.accountId, decision.input, stored.thread_id),
     current: { decidedBy: 'facts' },
-  };
+  });
 }
 
 function payloadOf(row: JobRow): DecidePayload | undefined {
@@ -311,17 +355,18 @@ function slowItem(q: StoreReader, accountId: string, remoteThreadId: string) {
   if (!stored) return undefined;
   const decision = decisionInput(readerRun(q), stored.thread_id, accountId, true);
   if (decision?.messageRemoteId !== stored.decided_from) return undefined;
-  const emails = emailsOf(q, accountId, stored.thread_id);
-  const at = emails.findIndex(e => e.remoteId === stored.decided_from);
-  if (at < 0) return undefined;
-  return {
+  const loaded = emailsOf(q, accountId, stored.thread_id, stored.seen_upto, stored.decided_from);
+  if (!loaded) return undefined;
+  const { emails, effectiveSeenUpTo } = loaded;
+  const at = emails.length - 1;
+  return finalizeItem({
     accountId,
     remoteThreadId,
     newest: emails[at],
     input: decision.input,
     earlier: emails.slice(0, at),
-    seenUpTo: stored.seen_upto,
-  };
+    seenUpTo: effectiveSeenUpTo,
+  });
 }
 
 /** The block redo's slow speed (Part 3 item 33), over the queue's gated, metered calls; none while the facts stand. */
