@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, it } from 'node:test';
 import {
+  CAP_LOW_WATERMARK_RATIO,
   FIRST_PASS_MS,
   PASS_EVERY_MS,
   RESTAMP_MS,
   retainBodies,
   type RetentionOptions,
 } from '../../src/store/retention';
+import { defaultSettings, withDefaults } from '../../src/runtime/settings';
 import { ACCOUNT, PLAIN, mailWorld, type World, type WorldOptions } from '../mail/harness';
 import { msg, T0 } from './helpers';
 
@@ -115,6 +117,36 @@ function seedBig(w: World) {
 
 const freelist = (w: World) =>
   w.store.read(q => q.get<{ freelist_count: number }>('PRAGMA freelist_count')!.freelist_count);
+
+const bodyBytes = (w: World) =>
+  w.store.read(
+    q => q.get<{ n: number }>('SELECT COALESCE(SUM(length(data)), 0) AS n FROM bodies')!.n,
+  );
+
+const ftsHits = (w: World, match: string) =>
+  w.store
+    .read(q =>
+      q.all<{ remote_id: string }>(
+        `SELECT m.remote_id FROM messages_fts f JOIN messages m ON m.id = f.rowid
+          WHERE messages_fts MATCH ? ORDER BY m.remote_id`,
+        match,
+      ),
+    )
+    .map(r => r.remote_id);
+
+const ftsRowCount = (w: World) =>
+  w.store.read(q => q.get<{ n: number }>('SELECT count(*) AS n FROM messages_fts_docsize')!.n);
+
+/** Deterministic incompressible body text so each seeded body has a predictable, non-trivial stored size. */
+function variedBody(size: number) {
+  let state = 0x12345678;
+  let text = '';
+  for (let i = 0; i < size; i++) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    text += String.fromCharCode(33 + (state % 90));
+  }
+  return { text, cidMap: {} };
+}
 
 describe('body retention', () => {
   it('drops old read text and keeps opened, starred, unread, draft, local and recent mail', () =>
@@ -340,6 +372,294 @@ describe('body retention', () => {
       assert.equal(commits(), before.commits + 1);
       assert.equal(w.store.seq(), before.seq, 'still no change row: no window reads the stamp');
       assert.equal(stamp(), w.clock.now());
+    }));
+
+  it('size-cap hysteresis: stays quiet between low watermark and cap, then evicts down to the low watermark', () =>
+    withWorld(async w => {
+      const seen = { seen: true, flagged: false, draft: false, fromMe: false };
+      const body = variedBody(1000);
+      const base = bodyBytes(w);
+      const now = w.clock.now();
+      w.store.commit({
+        opId: 'hys-init',
+        origin: 'sync',
+        writes: Array.from({ length: 8 }, (_, i) => [
+          msg(`hys-${i}`, `thys-${i}`, i, {
+            flags: seen,
+            date: now - DAY,
+            internalDate: now - DAY,
+          }),
+          { kind: 'body' as const, accountId: ACCOUNT, remoteId: `hys-${i}`, body },
+        ]).flat(),
+      });
+      const each = w.store.read(
+        q =>
+          q.get<{ n: number }>(
+            "SELECT length(b.data) AS n FROM bodies b JOIN messages m ON m.id = b.message_id WHERE m.remote_id = 'hys-0'",
+          )!.n,
+      );
+      const total8 = bodyBytes(w);
+      assert.equal(total8, base + 8 * each);
+      const cap = total8 + Math.floor(each / 2);
+      const lowWatermark = Math.floor(cap * CAP_LOW_WATERMARK_RATIO);
+      assert.ok(lowWatermark < total8 && total8 <= cap, 'starts in the hysteresis band');
+      w.store.commit({
+        opId: 'hys-cap',
+        origin: 'local',
+        writes: [{ kind: 'settings', patch: { retention: { maxBodyBytes: cap } } }],
+      });
+      // Between low watermark and cap: zero evictions.
+      const quiet = await run(w);
+      assert.equal(quiet.byAge, 0);
+      assert.equal(quiet.byCap, 0);
+      assert.equal(bodyBytes(w), total8);
+      // One more body pushes total over cap: evicts down to <= lowWatermark (87.5% of cap).
+      w.store.commit({
+        opId: 'hys-over',
+        origin: 'sync',
+        writes: [
+          msg('hys-8', 'thys-8', 8, { flags: seen, date: now, internalDate: now }),
+          { kind: 'body', accountId: ACCOUNT, remoteId: 'hys-8', body },
+        ],
+      });
+      assert.ok(bodyBytes(w) > cap);
+      const trimmed = await run(w);
+      assert.equal(trimmed.byAge, 0);
+      assert.ok(trimmed.byCap >= 2, `evicted ${trimmed.byCap} bodies past cap to low watermark`);
+      assert.ok(
+        bodyBytes(w) <= lowWatermark,
+        `${bodyBytes(w)} bytes left under low watermark ${lowWatermark}`,
+      );
+      // Adding a small body afterward stays below cap and triggers zero evictions on the next pass.
+      w.store.commit({
+        opId: 'hys-small',
+        origin: 'sync',
+        writes: [
+          msg('hys-small', 'thys-small', 9, { flags: seen, date: now, internalDate: now }),
+          { kind: 'body', accountId: ACCOUNT, remoteId: 'hys-small', body: PLAIN },
+        ],
+      });
+      assert.ok(bodyBytes(w) <= cap);
+      const next = await run(w);
+      assert.equal(next.byAge, 0);
+      assert.equal(next.byCap, 0);
+    }));
+
+  it('evicts opened messages strictly least-recently-read first and promotes a re-opened message', () =>
+    withWorld(async w => {
+      const seen = { seen: true, flagged: false, draft: false, fromMe: false };
+      const body = variedBody(1000);
+      w.store.commit({
+        opId: 'lru-seed',
+        origin: 'sync',
+        writes: ['lru-1', 'lru-2', 'lru-3'].flatMap((id, i) => [
+          msg(id, `tlru-${i}`, i, { flags: seen }),
+          { kind: 'body' as const, accountId: ACCOUNT, remoteId: id, body },
+        ]),
+      });
+      const each = w.store.read(
+        q =>
+          q.get<{ n: number }>(
+            "SELECT length(b.data) AS n FROM bodies b JOIN messages m ON m.id = b.message_id WHERE m.remote_id = 'lru-1'",
+          )!.n,
+      );
+      w.clock.advance(100 * DAY);
+      await w.windowA.call('Thread/open', { threadId: `${ACCOUNT}:tlru-0` });
+      w.clock.advance(10_000);
+      await w.windowA.call('Thread/open', { threadId: `${ACCOUNT}:tlru-1` });
+      w.clock.advance(10_000);
+      await w.windowA.call('Thread/open', { threadId: `${ACCOUNT}:tlru-2` });
+      w.clock.advance(10_000);
+      // Fit two of the three opened bodies: T1 (lru-1) must go first.
+      w.store.commit({
+        opId: 'lru-cap-2',
+        origin: 'local',
+        writes: [{ kind: 'settings', patch: { retention: { maxBodyBytes: 2 * each } } }],
+      });
+      await run(w, { lowWatermarkRatio: 1 });
+      assert.deepEqual(
+        stored(w).filter(id => id.startsWith('lru-')),
+        ['lru-2', 'lru-3'],
+      );
+      // Fit one body: T2 (lru-2) goes before T3 (lru-3).
+      w.store.commit({
+        opId: 'lru-cap-1',
+        origin: 'local',
+        writes: [{ kind: 'settings', patch: { retention: { maxBodyBytes: each } } }],
+      });
+      await run(w, { lowWatermarkRatio: 1 });
+      assert.deepEqual(
+        stored(w).filter(id => id.startsWith('lru-')),
+        ['lru-3'],
+      );
+    }));
+
+  it('re-opening the oldest opened message after RESTAMP_MS promotes it above newer opens', () =>
+    withWorld(async w => {
+      const seen = { seen: true, flagged: false, draft: false, fromMe: false };
+      const body = variedBody(1000);
+      w.store.commit({
+        opId: 'promo-seed',
+        origin: 'sync',
+        writes: ['pro-1', 'pro-2', 'pro-3'].flatMap((id, i) => [
+          msg(id, `tpro-${i}`, i, { flags: seen }),
+          { kind: 'body' as const, accountId: ACCOUNT, remoteId: id, body },
+        ]),
+      });
+      const each = w.store.read(
+        q =>
+          q.get<{ n: number }>(
+            "SELECT length(b.data) AS n FROM bodies b JOIN messages m ON m.id = b.message_id WHERE m.remote_id = 'pro-1'",
+          )!.n,
+      );
+      w.clock.advance(100 * DAY);
+      await w.windowA.call('Thread/open', { threadId: `${ACCOUNT}:tpro-0` });
+      w.clock.advance(10_000);
+      await w.windowA.call('Thread/open', { threadId: `${ACCOUNT}:tpro-1` });
+      w.clock.advance(10_000);
+      await w.windowA.call('Thread/open', { threadId: `${ACCOUNT}:tpro-2` });
+      // After RESTAMP_MS, re-opening pro-1 moves its stamp past pro-2 and pro-3.
+      w.clock.advance(RESTAMP_MS + 1);
+      await w.windowA.call('Thread/open', { threadId: `${ACCOUNT}:tpro-0` });
+      w.clock.advance(10_000);
+      w.store.commit({
+        opId: 'promo-cap',
+        origin: 'local',
+        writes: [{ kind: 'settings', patch: { retention: { maxBodyBytes: 2 * each } } }],
+      });
+      await run(w, { lowWatermarkRatio: 1 });
+      assert.deepEqual(
+        stored(w).filter(id => id.startsWith('pro-')),
+        ['pro-1', 'pro-3'],
+        'pro-2 is now oldest and evicted before promoted pro-1',
+      );
+    }));
+
+  it('keeps metadata, folders and FTS search on eviction, and re-fetch restores present state and stamps LRU', () =>
+    withWorld(async w => {
+      const seen = { seen: true, flagged: false, draft: false, fromMe: false };
+      const uniqueBody = { text: 'The persimmon audit completed cleanly.', cidMap: {} };
+      w.store.commit({
+        opId: 'fts-evict',
+        origin: 'sync',
+        writes: [
+          msg('fts-old', 't-fts', 1, {
+            flags: seen,
+            subject: 'Quarterly ledger',
+            snippet: 'Summary attached',
+            from: { address: 'finance@corp.example', name: 'Finance Team' },
+          }),
+          { kind: 'body', accountId: ACCOUNT, remoteId: 'fts-old', body: uniqueBody },
+        ],
+      });
+      w.clock.advance(100 * DAY);
+      await tick();
+      assert.deepEqual(ftsHits(w, 'persimmon'), ['fts-old']);
+      const docCountBefore = ftsRowCount(w);
+
+      const evicted = await run(w);
+      assert.equal(evicted.byAge, 1);
+      assert.equal(stored(w).includes('fts-old'), false);
+      assert.equal(await bodyState(w, 'fts-old'), 'evicted');
+
+      // Metadata, folder placements and FTS search by body keyword all survive eviction.
+      const meta = w.store.read(q =>
+        q.get<{ subject: string; snippet: string; from_addr: string; parts: number }>(
+          "SELECT subject, snippet, from_addr, parts FROM messages WHERE remote_id = 'fts-old'",
+        ),
+      );
+      assert.equal(meta?.subject, 'Quarterly ledger');
+      assert.equal(meta?.snippet, 'Summary attached');
+      assert.equal(meta?.from_addr, 'finance@corp.example');
+      assert.ok((meta!.parts & 8) !== 0 && (meta!.parts & 32) !== 0);
+      const folders = w.store
+        .read(q =>
+          q.all<{ remote_id: string }>(
+            `SELECT f.remote_id FROM message_folders mf
+              JOIN folders f ON f.id = mf.folder_id
+              JOIN messages m ON m.id = mf.message_id
+              WHERE m.remote_id = 'fts-old'`,
+          ),
+        )
+        .map(r => r.remote_id);
+      assert.deepEqual(folders, ['INBOX']);
+      assert.deepEqual(ftsHits(w, 'persimmon'), ['fts-old'], 'evicted body remains searchable');
+
+      // On-demand re-fetch via MessageBody/get restores present state, keeps FTS clean, and stamps last_read_at.
+      w.remote.clear();
+      w.remote.set('fts-old', uniqueBody);
+      const refetched = (await w.windowA.call('MessageBody/get', {
+        messageId: `${ACCOUNT}:fts-old`,
+      })) as { text: string };
+      assert.equal(refetched.text, uniqueBody.text);
+      assert.equal(await bodyState(w, 'fts-old'), 'present');
+      assert.deepEqual(ftsHits(w, 'persimmon'), ['fts-old']);
+      assert.equal(ftsRowCount(w), docCountBefore, 'no duplicate FTS rows after re-fetch');
+      const stamped = w.store.read(q =>
+        q.get<{ last_read_at: number | null; parts: number }>(
+          "SELECT last_read_at, parts FROM messages WHERE remote_id = 'fts-old'",
+        ),
+      );
+      assert.equal(stamped?.last_read_at, w.clock.now());
+      assert.equal(stamped!.parts & 32, 0);
+
+      // Because re-fetch stamped last_read_at, the next retention pass does not immediately re-evict it.
+      w.clock.advance(60_000);
+      const afterRefetch = await run(w);
+      assert.equal(afterRefetch.byAge, 0);
+      assert.equal(afterRefetch.byCap, 0);
+      assert.ok(stored(w).includes('fts-old'));
+
+      // Prefetching an absent body does not stamp last_read_at.
+      w.remote.clear();
+      w.remote.set('r3', PLAIN);
+      await w.windowA.call('MessageBody/prefetch', { ids: [`${ACCOUNT}:r3`] });
+      await tick();
+      const prefetchedStamp = w.store.read(
+        q =>
+          q.get<{ last_read_at: number | null }>(
+            "SELECT last_read_at FROM messages WHERE remote_id = 'r3'",
+          )!.last_read_at,
+      );
+      assert.equal(prefetchedStamp, null, 'prefetch never marks a message as read');
+    }));
+
+  it('falls back safely when retention settings contain zero, negative or invalid values', () =>
+    withWorld(async w => {
+      await seedOld(w);
+      const defaults = defaultSettings().retention;
+      const badDocs = [
+        { retention: { bodyDays: 2, maxBodyBytes: 'huge' } },
+        { retention: { bodyDays: 0, maxBodyBytes: -1024 } },
+        { retention: { bodyDays: -5, maxBodyBytes: 0 } },
+      ];
+      for (const doc of badDocs) {
+        w.rawSql('INSERT OR REPLACE INTO settings(id, data) VALUES(1, ?)', JSON.stringify(doc));
+        const got = (await w.windowA.call('Settings/get', {})) as {
+          retention: { bodyDays: number; maxBodyBytes: number };
+        };
+        assert.deepEqual(got.retention, defaults, `safe fallback for ${JSON.stringify(doc)}`);
+      }
+      // Non-finite numbers passed directly into withDefaults also fall back safely.
+      assert.deepEqual(
+        withDefaults({
+          retention: { bodyDays: Number.NaN, maxBodyBytes: Number.POSITIVE_INFINITY },
+        }).retention,
+        defaults,
+      );
+      // With negative bodyDays and zero maxBodyBytes stored, retention uses defaults instead of wiping every body.
+      const result = await run(w);
+      assert.equal(result.byAge, 2, 'only the two old unmarked messages age out under default 90d');
+      assert.equal(result.byCap, 0, 'zero/negative cap does not wipe the store');
+      for (const kept of [
+        'old-unread',
+        'old-starred',
+        'old-opened',
+        'old-draft',
+        'old-local',
+        'new-read',
+      ])
+        assert.ok(stored(w).includes(kept), `${kept} stays under fallback defaults`);
     }));
 });
 

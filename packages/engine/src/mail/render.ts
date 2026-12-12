@@ -2,6 +2,7 @@ import type { Output } from '@aplos/contract';
 import { ContractError } from '@aplos/contract/contract-error';
 import type { MethodContext } from '../methods/types';
 import { renderKey, withReporter, type FrameRenderInput } from '@aplos/mail-html/frame';
+import { loadRetention } from '../host/module';
 import type { EngineServices } from '../runtime/services';
 import { readBody } from '../store/bodies';
 import type { BodyRecord } from '../store/port';
@@ -78,6 +79,15 @@ function notFetched(services: EngineServices, ref: MessageRef): ContractError {
   });
 }
 
+/** Best-effort LRU stamp for interactive reads (`MessageBody/get`, `Mail/frame`), never for prefetch. */
+async function stampRead(services: EngineServices, ref: MessageRef, force: boolean): Promise<void> {
+  try {
+    (await loadRetention()).markMessageOpened(services, ref, force);
+  } catch {
+    // Best effort: a failed load or stamp never fails reading the body.
+  }
+}
+
 /** The stored body, or the provider's after opening the thread on `lane` (`notFetched` when the open brought none). */
 export async function loadBody(
   services: EngineServices,
@@ -85,13 +95,17 @@ export async function loadBody(
   lane: 'interactive' | 'prefetch' = 'interactive',
 ): Promise<BodyRecord> {
   const stored = storedBody(services, ref);
-  if (stored) return stored;
+  if (stored) {
+    if (lane === 'interactive') await stampRead(services, ref, false);
+    return stored;
+  }
   await services.accounts.openThread(ref.accountId, ref.threadRemoteId, {
     ...(ref.remoteCount !== null ? { knownCount: ref.remoteCount } : {}),
     lane,
   });
   const fetched = storedBody(services, ref);
   if (!fetched) throw notFetched(services, ref);
+  if (lane === 'interactive') await stampRead(services, ref, true);
   return fetched;
 }
 
@@ -104,7 +118,10 @@ export async function renderMessage(
 ): Promise<CachedRender> {
   const key = cacheKey(request, ref, sanitizerVersion(services));
   const hit = services.mailFrames.cache.get(key);
-  if (hit) return hit;
+  if (hit) {
+    if (lane === 'interactive') await stampRead(services, ref, false);
+    return hit;
+  }
   const body = await loadBody(services, ref, lane);
   const cids = cidsOf(body);
   const result = services.html.render({
