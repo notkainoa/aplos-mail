@@ -32,4 +32,5 @@ export const handlers: AreaHandlers<'ai'> = {
   'Record/correct': async (args, ctx) => (await Rec()).recordCorrect(args, ctx),
   'Record/undo': async (args, ctx) => (await Rec()).recordUndo(args, ctx),
   'Record/learn': async (args, ctx) => (await Learn()).recordLearn(args, ctx),
+  'Record/rsvp': async (args, ctx) => (await Rec()).recordRsvp(args, ctx),
 };

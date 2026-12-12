@@ -1,9 +1,18 @@
 import type { Input, Output, Receipt } from '@aplos/contract';
 import { ContractError } from '@aplos/contract/contract-error';
-import type { PanelRecord } from '@aplos/contract/panels/protocol';
+import type { PanelInvite, PanelRecord } from '@aplos/contract/panels/protocol';
 import { loadedBlocks } from '../../blocks/live/compiled';
 import { compileBlocks } from '../../blocks/resolve';
-import type { MethodContext } from '../../methods/types';
+import { runCall } from '../../calendar/holds-call';
+import type { HeldCall } from '../../calendar/holds-types';
+import {
+  resolveThreadInvite,
+  resolveThreadInvites,
+  toCalendarRsvp,
+  type LinkedInvite,
+} from '../../calendar/invite';
+import { auditWrites } from '../../host/audit';
+import { nonce, type MethodContext } from '../../methods/types';
 import { StoreError, type StorePort, type StoreReader } from '../../store/port';
 import { splitId, visible } from '../../views/compile';
 import { newestHistory, type DecidedBy, type RecordWrite, type Treatment } from '../record';
@@ -171,7 +180,7 @@ function backOf(r: Row, now: number): number | undefined {
   return back ? r.later_until! : undefined;
 }
 
-export function panelRecord(r: Row, now: number): HomeRecord {
+export function panelRecord(r: Row, now: number, invite?: PanelInvite): HomeRecord {
   return defined({
     conversationId: `${r.account_id}:${r.remote_id}`,
     accountId: r.account_id,
@@ -190,6 +199,7 @@ export function panelRecord(r: Row, now: number): HomeRecord {
     decidedBy: r.decided_by,
     model: clip(r.model, 200),
     decidedAt: r.decided_at,
+    invite,
     headers: {
       from: fromOf(r),
       subject: (r.subject ?? '').slice(0, 2_000),
@@ -225,10 +235,14 @@ function readOne(q: StoreReader, conversationId: string) {
   return q.get<Row>(`${SELECT} WHERE t.account_id = ? AND t.remote_id = ?`, accountId, remoteId);
 }
 
-export function recordGet(args: Input<'Record/get'>, ctx: MethodContext): Output<'Record/get'> {
+export async function recordGet(
+  args: Input<'Record/get'>,
+  ctx: MethodContext,
+): Promise<Output<'Record/get'>> {
   const row = ctx.services.store.read(q => readOne(q, args.conversationId));
   if (!row) throw new ContractError({ type: 'notFound', message: NOT_FOUND });
-  return { record: panelRecord(row, ctx.services.clock.now()) };
+  const linked = await resolveThreadInvite(ctx.services, row.account_id, row.thread_id);
+  return { record: panelRecord(row, ctx.services.clock.now(), linked?.panel) };
 }
 
 type RecordScope = 'home' | 'all';
@@ -509,23 +523,34 @@ export async function recordHome(
   const accountId = args.accountId;
   const listed = args.section ? [args.section] : await loadedOrder(ctx);
   const now = ctx.services.clock?.now() ?? Date.now();
-  return ctx.services.store.read(q => {
+  const { order, page, next, counts } = ctx.services.store.read(q => {
     const order = args.section ? [args.section] : homeOrder(q, listed, now, scope, accountId);
     const rows = feedPage(q, order, cursorOf(args.after), limit, now, scope, accountId);
     const page = rows.slice(0, limit);
     const last = page.at(-1);
-    const out: Output<'Record/home'> = { order, records: page.map(r => panelRecord(r, now)) };
-    if (args.after === undefined) out.counts = recordCountsSql(q, now, accountId);
-    if (rows.length > limit && last) {
-      out.next = cursorText({
-        section: last.section,
-        date: last.sort_date,
-        threadId: last.thread_id,
-        due: scope === 'home' ? (last.due_date ?? UNDATED) : UNDATED,
-      });
-    }
-    return out;
+    const counts = args.after === undefined ? recordCountsSql(q, now, accountId) : undefined;
+    const next =
+      rows.length > limit && last
+        ? cursorText({
+            section: last.section,
+            date: last.sort_date,
+            threadId: last.thread_id,
+            due: scope === 'home' ? (last.due_date ?? UNDATED) : UNDATED,
+          })
+        : undefined;
+    return { order, page, next, counts };
   });
+  const invites = await resolveThreadInvites(
+    ctx.services,
+    page.map(r => ({ threadId: r.thread_id, accountId: r.account_id })),
+  );
+  const out: Output<'Record/home'> = {
+    order,
+    records: page.map(r => panelRecord(r, now, invites.get(r.thread_id))),
+  };
+  if (counts !== undefined) out.counts = counts;
+  if (next !== undefined) out.next = next;
+  return out;
 }
 
 export function receiptOf(store: StorePort, opId: string, seq: number, undoable: boolean): Receipt {
@@ -603,4 +628,104 @@ export function recordUndo(args: Input<'Record/undo'>, ctx: MethodContext): Outp
       message: 'This conversation changed after that correction, so it was not undone.',
     });
   }
+}
+
+function auditRecordCall(ctx: MethodContext, method: string, targetId: string): void {
+  const writes = auditWrites(ctx.caller, method, targetId);
+  if (writes.length) ctx.services.store.commit({ opId: nonce(ctx), origin: 'local', writes });
+}
+
+function assertAnswerable(linked: LinkedInvite): void {
+  if (linked.readOnly) {
+    throw new ContractError({
+      type: 'unsupported',
+      message: 'This calendar is read-only, so events on it cannot be changed.',
+      reasonCode: 'calendar.readOnly',
+    });
+  }
+  if (linked.cancelled) {
+    throw new ContractError({
+      type: 'conflict',
+      message: 'This event was cancelled, so it cannot be answered.',
+      reasonCode: 'calendar.cancelled',
+    });
+  }
+  if (!linked.panel.canAnswer) {
+    throw new ContractError({
+      type: 'unsupported',
+      message: 'You cannot reply to this invitation.',
+      reasonCode: 'calendar.cannotRsvp',
+    });
+  }
+}
+
+function liveThreadRow(q: StoreReader, accountId: string, remoteId: string): number {
+  const row = q.get<{ id: number }>(
+    `SELECT t.id
+     FROM threads t
+     JOIN accounts a ON a.id = t.account_id AND a.status <> 'removing'
+     WHERE t.account_id = ? AND t.remote_id = ?`,
+    accountId,
+    remoteId,
+  );
+  if (!row)
+    throw new ContractError({ type: 'notFound', message: 'That conversation is not in Aplos.' });
+  return row.id;
+}
+
+export async function recordRsvp(
+  args: Input<'Record/rsvp'>,
+  ctx: MethodContext,
+): Promise<Output<'Record/rsvp'>> {
+  const { accountId, threadId } = ctx.services.store.read(q => {
+    const parts = target(q, args.conversationId);
+    return {
+      accountId: parts.accountId,
+      threadId: liveThreadRow(q, parts.accountId, parts.remoteId),
+    };
+  });
+  const linked = await resolveThreadInvite(ctx.services, accountId, threadId);
+  if (!linked) {
+    throw new ContractError({
+      type: 'notFound',
+      message: 'This conversation has no linked calendar invitation.',
+    });
+  }
+  assertAnswerable(linked);
+  const notify = args.notify ?? true;
+  const scope = linked.recurrenceId ? 'occurrence' : 'series';
+  const call: HeldCall = {
+    op: 'rsvp',
+    account: linked.accountId,
+    ref: {
+      calendarRemoteId: linked.calendarRemoteId,
+      remoteId: linked.remoteId,
+      ...(linked.recurrenceId ? { recurrenceId: linked.recurrenceId } : {}),
+      ...(linked.etag ? { etag: linked.etag } : {}),
+      scope,
+    },
+    response: toCalendarRsvp(args.answer),
+    opts: { notify },
+  };
+  const holds = ctx.services.calendarHolds;
+  if (holds && notify) {
+    const held = await holds.hold({
+      opId: args.opId,
+      method: 'Record/rsvp',
+      targets: [args.conversationId, linked.eventId],
+      call,
+    });
+    auditRecordCall(ctx, 'Record/rsvp', args.opId);
+    return held;
+  }
+  const result = await runCall(ctx.services.calendar, call);
+  if (result.kind === 'conflict') {
+    throw new ContractError({
+      type: 'conflict',
+      message: 'This event changed elsewhere. The newer version is shown; make your change again.',
+      reasonCode: 'calendar.conflict',
+    });
+  }
+  auditRecordCall(ctx, 'Record/rsvp', args.opId);
+  return receiptOf(ctx.services.store, args.opId, ctx.services.store.seq(), false);
 }

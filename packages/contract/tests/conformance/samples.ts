@@ -359,6 +359,10 @@ export const samples: Samples = {
     }),
     allow: ['notFound'],
   },
+  'Record/rsvp': {
+    args: async c => ({ opId: opId(), conversationId: await c.thread(), answer: 'yes' }),
+    allow: ['notFound', 'unsupported', 'conflict'],
+  },
   'Ask/run': {
     args: async c => ({
       question: 'What needs my reply today?',

@@ -30,6 +30,7 @@ import { finishOptionsOf, settingsPaneUrl } from '../host/lifecycle';
 import { fileNameOf } from '../shared/desktop-v1';
 import { openAttachment, saveAttachment, sweepTemp, type FileIo } from '../shared/attachment-files';
 import { markQuarantined } from '../shared/quarantine';
+import { permissionMethod, selectPermissions, type OsPermissions } from './permissions';
 
 const nativeMethods = new Set<string>(nativeMethodNames);
 // Contract v1 desktop methods main already answers. A window reaches them once preload moves to the generated v1 table.
@@ -55,6 +56,16 @@ function notify(title: string, body: string, threadId?: string) {
     });
   });
   notification.show();
+}
+/** The OS asked only on a yes: macOS for real, non-macOS production honestly, and test mode via the fake. */
+let os: OsPermissions | undefined;
+function permissions(): OsPermissions {
+  os ??= selectPermissions(process.platform, isTest, {
+    systemPreferences,
+    app,
+    notify: (title, body) => notify(title, body),
+  });
+  return os;
 }
 /** The real disk and OS behind `shared/attachment-files.ts`. */
 const fileIo: FileIo = {
@@ -101,6 +112,8 @@ function sweepAttachmentTemp() {
 async function invokeNative(event: IpcMainInvokeEvent, method: string, input: unknown) {
   const payload = record(input),
     win = BrowserWindow.fromWebContents(event.sender)!;
+  const answer = await permissionMethod(permissions(), method, payload);
+  if (answer !== undefined) return answer;
   // Also accepts the save acknowledgement from a renderer-initiated close held at beforeunload.
   if (method === 'window.closeReady') {
     pendingClose.delete(win.id);
@@ -128,18 +141,6 @@ async function invokeNative(event: IpcMainInvokeEvent, method: string, input: un
     // Only the one named destination counts, whichever door the payload came through; anything else is Home.
     await onboarding.finish(finishOptionsOf(payload));
     return ok;
-  }
-  if (method === 'System/login') {
-    // v1: `enabled` absent reads the setting; present sets it. Test mode touches nothing system-wide.
-    if (payload.enabled !== undefined && typeof payload.enabled !== 'boolean')
-      throw new Error('Choose whether to launch at login.');
-    if (isTest) return { enabled: payload.enabled === true };
-    if (payload.enabled !== undefined) app.setLoginItemSettings({ openAtLogin: payload.enabled });
-    return { enabled: app.getLoginItemSettings().openAtLogin };
-  }
-  if (method === 'System/notifications') {
-    // Electron's main process cannot read the macOS notification permission, so the honest answer is "unknown".
-    return { status: 'unknown' as const };
   }
   if (method === 'System/openSettings') {
     const url = settingsPaneUrl(payload.pane);
@@ -181,34 +182,11 @@ async function invokeNative(event: IpcMainInvokeEvent, method: string, input: un
     const data = Buffer.from(encoded, 'base64');
     return method === 'file.save' ? saveBytes(win, name, data) : openBytes(name, data);
   }
-  if (method === 'notification.test') {
-    notify('Aplos Mail', 'Notifications are ready.');
-    return true;
-  }
-  if (method === 'system.login') {
-    if (typeof payload.enabled !== 'boolean') throw new Error('Choose whether to launch at login.');
-    // Test mode touches nothing system-wide and answers as the real call does: `{ enabled }` echoing the request.
-    if (isTest) return { enabled: payload.enabled };
-    app.setLoginItemSettings({ openAtLogin: payload.enabled });
-    return { enabled: app.getLoginItemSettings().openAtLogin };
-  }
   if (method === 'system.defaultMail') {
     // Test mode does not register as the mailto handler; it answers `{ success: true }` as if it had.
     if (isTest) return { success: true };
     const success = app.setAsDefaultProtocolClient('mailto');
     return { success };
-  }
-  if (method === 'system.microphone') {
-    if (process.platform !== 'darwin') return { granted: true, status: 'granted' };
-    // `check` reports the current permission without showing the macOS prompt.
-    if (payload.check === true) {
-      const status = systemPreferences.getMediaAccessStatus('microphone');
-      return { granted: status === 'granted', status };
-    }
-    // The macOS permission prompt is a system dialog, so test mode answers "not asked yet" instead.
-    if (isTest) return { granted: false, status: 'not-determined' };
-    const granted = await systemPreferences.askForMediaAccess('microphone');
-    return { granted, status: systemPreferences.getMediaAccessStatus('microphone') };
   }
   throw new Error('Unsupported desktop method.');
 }

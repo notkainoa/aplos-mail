@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Output } from '@aplos/contract';
 import { STATE_COALESCE_MS, laneExtensions } from '../../src/index';
+import { HOME_QUERIES } from '../../src/ai/impl/record-api';
 import type { RecordWrite } from '../../src/ai/record';
 import { openStore, type StorePort } from '../../src/store';
 import { framesOf, testEngine } from '../runtime.helpers';
@@ -329,4 +330,43 @@ test('Record/home({ limit: 1 }) reports SQL counts; scope "all" keeps Done/Later
     [id('other1'), id('other3')].sort(),
     'Done and Later stay visible in Everything else while Trash is excluded',
   );
+});
+
+test('Record/home scope=all queries use thread_record_home without TEMP B-TREE', () => {
+  const file = tempDb();
+  const store = demoStore(file);
+  try {
+    const raw = file.open();
+    try {
+      const verify = (phase: string) => {
+        const planOf = (sql: string) =>
+          raw
+            .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+            .all()
+            .map(r => String(r.detail));
+        for (const [name, sql] of [
+          ['allFirst', HOME_QUERIES.allFirst],
+          ['allNext', HOME_QUERIES.allNext],
+        ] as const) {
+          const plan = planOf(sql);
+          assert.ok(
+            plan.some(d => d.includes('thread_record_home')),
+            `${phase} ${name} must use thread_record_home: ${plan.join('; ')}`,
+          );
+          assert.ok(
+            !plan.some(d => d.includes('TEMP B-TREE')),
+            `${phase} ${name} must not sort in TEMP B-TREE: ${plan.join('; ')}`,
+          );
+        }
+      };
+      verify('before ANALYZE');
+      raw.exec('ANALYZE');
+      verify('after ANALYZE');
+    } finally {
+      raw.close();
+    }
+  } finally {
+    store.close();
+    file.cleanup();
+  }
 });

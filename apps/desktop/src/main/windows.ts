@@ -7,6 +7,7 @@ import type { Listener } from '../shared/native-bridge';
 type Theme = 'light' | 'dark' | 'system';
 import { rendererFile, devURL, trustedURL, external, allowPanelFrames } from './security';
 import { handleLink, pendingLinks } from './protocol';
+import { BLOCK_FILE_EVENT, pendingBlockFiles } from './block-file';
 import { realEngine } from './engine-host';
 import { closing, quitting, finishQuit, failedStart } from './lifecycle';
 import { isTest, dataDirOverride, testOnlyFlags, recordOauthReturn } from './test-mode';
@@ -326,9 +327,12 @@ function createWindow() {
       type: 'fullscreen',
       payload: { fullscreen: win.isFullScreen() },
     });
-    if (win === main)
+    if (win === main) {
       for (const link of pendingLinks.splice(0))
         win.webContents.send('aplos:event', { type: 'deep-link', payload: link });
+      for (const file of pendingBlockFiles.splice(0))
+        win.webContents.send('aplos:event', { type: BLOCK_FILE_EVENT, payload: file });
+    }
   });
   win.on('closed', () => {
     windows.delete(win);

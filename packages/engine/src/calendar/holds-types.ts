@@ -19,8 +19,8 @@ export type HeldCall =
 
 export interface HoldSpec {
   opId: string;
-  /** The contract method that made it (`Event/set`, `Event/rsvp`): the scope to undo it is recorded from it. */
-  method: 'Event/set' | 'Event/rsvp';
+  /** The contract method that made it (`Event/set`, `Event/rsvp`, `Record/rsvp`): the scope to undo it is recorded from it. */
+  method: 'Event/set' | 'Event/rsvp' | 'Record/rsvp';
   targets: string[];
   call: HeldCall;
   /** How long it waits; absent = the owner's undo-send window (`mail.undoSendSeconds`). */
