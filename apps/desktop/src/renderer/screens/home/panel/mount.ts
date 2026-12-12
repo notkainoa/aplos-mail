@@ -18,12 +18,29 @@ export function mountHomePanel(port: MessagePort, root: HTMLElement): HomePanel 
   const dom = createHomeDom(root, createPaperKit(root.ownerDocument));
   const panel = createHomePanel(messagePort(port), dom);
   dom.attach(panel);
-  root.addEventListener('keydown', event => {
-    if (event.defaultPrevented) return;
-    if (event.target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' '))
+  const target: EventTarget = root === root.ownerDocument.body ? root.ownerDocument : root;
+  target.addEventListener('keydown', event => {
+    const keyEvent = event as KeyboardEvent;
+    if (keyEvent.defaultPrevented) return;
+    if (
+      keyEvent.target instanceof HTMLButtonElement &&
+      (keyEvent.key === 'Enter' || keyEvent.key === ' ')
+    )
       return;
-    if (panel.key(event)) event.preventDefault();
+    if (panel.key(keyEvent)) keyEvent.preventDefault();
   });
-  root.querySelector<HTMLElement>('.hp-scroll')?.focus();
+  const focusScroller = () => {
+    const active = root.ownerDocument.activeElement;
+    if (
+      !active ||
+      active === root.ownerDocument.body ||
+      active === root.ownerDocument.documentElement
+    ) {
+      root.querySelector<HTMLElement>('.hp-scroll')?.focus({ preventScroll: true });
+    }
+  };
+  const win = root.ownerDocument.defaultView;
+  if (win && win.top !== win) win.addEventListener('focus', focusScroller);
+  else focusScroller();
   return panel;
 }

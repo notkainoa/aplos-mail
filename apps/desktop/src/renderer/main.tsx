@@ -121,18 +121,21 @@ async function serveNavigate(): Promise<void> {
   const [
     { listenMainNavigate },
     { listenMenuCommands },
+    { listenOpenBlockFile },
     { listenUpdates },
-    { openRoute, runShellCommand, pushToast, dismissToast },
+    { openBlockPreview, openRoute, runShellCommand, pushToast, dismissToast },
     { api },
   ] = await Promise.all([
     import('./shell/mainNavigate'),
     import('./shell/menuCommands'),
+    import('./shell/openBlockFile'),
     import('./shell/updateNotice'),
     import('./shell'),
     import('./data'),
   ]);
   listenMainNavigate(window.aplos, openRoute);
   listenMenuCommands(window.aplos, runShellCommand);
+  listenOpenBlockFile(window.aplos, openBlockPreview);
   // "Update ready · Restart": main downloads quietly and tells every window; nothing installs until Restart.
   listenUpdates(window.aplos, api.update, { push: pushToast, dismiss: dismissToast });
 }
@@ -156,8 +159,15 @@ async function boot(): Promise<void> {
   if (!engine && !import.meta.env.DEV) return bootFatal();
   startSystemTheme();
   if (engine) serveClose('mail');
-  const [{ App }] = await Promise.all([import('./App'), loadMailStyles()]);
+  const [{ App }, { startThemeBlocks }, { themePanels }] = await Promise.all([
+    import('./App'),
+    import('./data/theme-blocks'),
+    import('./shell/panels/open'),
+    loadMailStyles(),
+  ]);
   if (engine) {
+    // The active theme block goes on the core before the first paint, and every change after it repaints live.
+    startThemeBlocks(themePanels);
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
         <App client={engine.client} />
@@ -172,6 +182,7 @@ async function boot(): Promise<void> {
   // The data layer (hooks and `api`) and a second client on the same engine for the Home boot proof.
   const layer = connectStandInDataLayer({ scenario });
   const client = createClient(layer.engine.connect());
+  startThemeBlocks(themePanels);
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App client={client} />

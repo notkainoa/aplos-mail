@@ -110,7 +110,7 @@ export const RetentionSettings = z.object({
   bodyDays: z
     .int({ error: messages.number })
     .check(z.minimum(7, messages.number), z.maximum(36_500, messages.number)),
-  maxBodyBytes: Count,
+  maxBodyBytes: z.int({ error: messages.number }).check(z.minimum(1, messages.number)),
 });
 
 export const CalendarSettings = z.object({

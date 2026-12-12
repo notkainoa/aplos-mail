@@ -209,3 +209,125 @@ test('a failed incremental refresh recovers missed ids on the next change via fu
   assert.ok(updatedIds.includes('c0'), 'c0 from the failed incremental refresh was recovered');
   assert.ok(updatedIds.includes('c1'), 'c1 from the subsequent change was delivered');
 });
+
+test('incremental refresh updates known() and never leaks an off-Home conversation from Record/get', async () => {
+  const { api, feed, seen } = start();
+  await feed.readSection('needsYou', undefined, 500);
+  const c0 = api.records.get('c0')!;
+  api.write({ ...c0, short: 'Updated summary.' });
+  await settle();
+  assert.equal(feed.known('c0')?.short, 'Updated summary.');
+
+  // Simulate an archived/Done conversation: Record/get still returns it, but Record/home excludes it.
+  const doneRecord = homeRecord(
+    {
+      name: 'Done Example',
+      subject: 'Archived',
+      job: 'ask',
+      section: 'needsYou',
+      treatment: 'line',
+    },
+    999,
+  );
+  const origGet = api.get.bind(api);
+  api.get = async id => (id === doneRecord.conversationId ? doneRecord : origGet(id));
+  seen.length = 0;
+  feed.changed({ conversationIds: [doneRecord.conversationId], accountIds: [] });
+  await settle();
+  assert.equal(feed.known(doneRecord.conversationId), undefined);
+  assert.equal(seen.length, 0);
+});
+
+test('needsYou preserves due-date order on in-place header updates and re-reads on section moves into needsYou', async () => {
+  const dated = {
+    ...homeRecord(
+      { name: 'Due Example', subject: 'Soon', job: 'ask', section: 'needsYou', treatment: 'line' },
+      1,
+    ),
+    headers: {
+      from: { name: 'Due Example', address: 'due@test.example' },
+      subject: 'Soon',
+      date: 100,
+      unread: true,
+      messageCount: 1,
+    },
+    due: { date: '2026-12-01', source: 'user' },
+  };
+  const undated = {
+    ...homeRecord(
+      {
+        name: 'Undated Example',
+        subject: 'Newer',
+        job: 'ask',
+        section: 'needsYou',
+        treatment: 'line',
+      },
+      2,
+    ),
+    headers: {
+      from: { name: 'Undated Example', address: 'undated@test.example' },
+      subject: 'Newer',
+      date: 500,
+      unread: true,
+      messageCount: 1,
+    },
+  };
+  const inUpdates = {
+    ...homeRecord(
+      {
+        name: 'Updates Example',
+        subject: 'Moved',
+        job: 'ask',
+        section: 'updates',
+        treatment: 'line',
+      },
+      3,
+    ),
+    headers: {
+      from: { name: 'Updates Example', address: 'up@test.example' },
+      subject: 'Moved',
+      date: 50,
+      unread: false,
+      messageCount: 1,
+    },
+    due: { date: '2026-11-30', source: 'user' },
+  };
+  const { api, feed } = start([dated, undated, inUpdates]);
+  // Force fake Record/home to return dated before undated (matching engine due-date ordering).
+  const origHome = api.home.bind(api);
+  api.home = async args => {
+    const page = await origHome(args);
+    const needs = page.records
+      .filter(r => r.section === 'needsYou')
+      .sort((a, b) => {
+        const da = (a as { due?: { date?: string } }).due?.date ?? '9999-99-99';
+        const db = (b as { due?: { date?: string } }).due?.date ?? '9999-99-99';
+        return da !== db ? (da < db ? -1 : 1) : b.headers.date - a.headers.date;
+      });
+    const rest = page.records.filter(r => r.section !== 'needsYou');
+    return { ...page, records: [...needs, ...rest] };
+  };
+  const initial = await feed.readSection('needsYou', undefined, 50);
+  assert.deepEqual(
+    initial.records.map(r => r.conversationId),
+    ['c1', 'c2'],
+  );
+
+  // Marking undated c2 read updates it in place in O(1) without moving it ahead of dated c1.
+  const pagesBefore = api.pages.length;
+  api.write({ ...undated, headers: { ...undated.headers, unread: false } });
+  await settle();
+  assert.deepEqual(api.pages.slice(pagesBefore), [{ limit: 1 }]);
+  assert.deepEqual(
+    (await feed.readSection('needsYou', undefined, 50)).records.map(r => r.conversationId),
+    ['c1', 'c2'],
+  );
+
+  // Moving dated c3 from updates into needsYou falls back to Record/home so c3 sorts first by due date.
+  api.write({ ...inUpdates, section: 'needsYou' });
+  await settle();
+  assert.deepEqual(
+    (await feed.readSection('needsYou', undefined, 50)).records.map(r => r.conversationId),
+    ['c3', 'c1', 'c2'],
+  );
+});

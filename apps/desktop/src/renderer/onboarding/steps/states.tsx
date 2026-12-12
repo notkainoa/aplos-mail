@@ -26,6 +26,8 @@ import { buildGroups, type FirstLookState } from '../firstLook/firstLook.model';
 import { fakeRecords } from '../firstLook/fakeHost';
 import { drillPreset, DRILL_START, type DrillState } from '../firstSync/drill.model';
 import { KeysStep } from './Keys';
+import { PermissionsStep } from './Permissions';
+import { initialPermissions, type PermissionsState } from './permissions.model';
 import { KindsReview } from '../kinds/KindsReview';
 import { fakeKindRecords } from '../kinds/fakeKinds';
 import { buildKinds, reviewReduce, startReview, type ReviewState } from '../kinds/kinds.model';
@@ -40,7 +42,7 @@ const chromeAt = (
   notice?: string,
   connected = step >= 3,
 ): StepChrome => ({
-  dashes: { step, of: 5 },
+  dashes: { step, of: 6 },
   connected,
   onBack: noop,
   ...(demo ? { onTryDemo: noop } : {}),
@@ -261,10 +263,33 @@ function sortedHome(): FirstLookState {
 function firstLook(state: FirstLookState, notice?: string): JSX.Element {
   return (
     <FirstLookStep
-      chrome={chromeAt(4, false, notice)}
+      chrome={chromeAt(5, false, notice)}
       state={state}
       onContinue={noop}
       onRetry={noop}
+    />
+  );
+}
+
+/* ---------- Voice and permissions ---------- */
+
+function permissions(over: Partial<PermissionsState>, speechKey?: string, notice?: string) {
+  return (
+    <PermissionsStep
+      chrome={chromeAt(4, false, notice)}
+      state={{
+        ...initialPermissions(),
+        microphone: 'notDetermined',
+        notifications: 'notDetermined',
+        ...over,
+      }}
+      {...(speechKey ? { speechKey } : {})}
+      onAllow={noop}
+      onOpenAtLogin={noop}
+      onOpenSettings={noop}
+      onAddKey={noop}
+      onContinue={noop}
+      onSkip={noop}
     />
   );
 }
@@ -274,7 +299,7 @@ function firstLook(state: FirstLookState, notice?: string): JSX.Element {
 function keys(drill: DrillState, notice?: string): JSX.Element {
   return (
     <KeysStep
-      chrome={chromeAt(5, false, notice)}
+      chrome={chromeAt(6, false, notice)}
       drill={drill}
       now={NOW}
       onKey={noop}
@@ -381,6 +406,23 @@ export const stepStates: Record<
   'ai-key-save-failed': {
     title: 'AI · the key could not be saved on this Mac (review1)',
     render: () => ai(aiState({ keyFailure: 'unknown' }), providerTable({ groqKey: 'none' })),
+  },
+  'permissions-default': {
+    title: 'Voice and permissions · nothing asked yet',
+    render: () => permissions({}, 'Groq'),
+  },
+  'permissions-granted': {
+    title: 'Voice and permissions · microphone and notifications allowed, open at login on',
+    render: () =>
+      permissions({ microphone: 'granted', notifications: 'asked', openAtLogin: true }, 'Groq'),
+  },
+  'permissions-no-speech-key': {
+    title: 'Voice and permissions · no speech key: Voice needs one (Add a speech key)',
+    render: () => permissions({}),
+  },
+  'permissions-denied': {
+    title: 'Voice and permissions · microphone blocked by macOS (Open System Settings)',
+    render: () => permissions({ microphone: 'denied' }, 'Groq'),
   },
   'first-look-sorted': {
     title: 'First look · Home sorted by plain facts, no AI key',

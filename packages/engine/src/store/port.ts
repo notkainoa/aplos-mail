@@ -636,7 +636,7 @@ export interface EventRow {
   /** As F3 `EventFacts.raw` maps them: provider JSON in `data`, CalDAV ICS in `ics`. */
   data: string;
   ics?: string;
-  /** The iCalendar UID (`events.ical_uid`, 0010): Google `iCalUID`, CalDAV `UID`, Graph `iCalUId`. */
+  /** The iCalendar UID (`events.ical_uid`, 0011): Google `iCalUID`, CalDAV `UID`, Graph `iCalUId`. */
   uid?: string;
 }
 /**

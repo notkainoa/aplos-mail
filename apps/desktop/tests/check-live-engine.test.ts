@@ -278,10 +278,9 @@ test('App routes Check my work and shell opens Block preview sheet', async t => 
   });
   const sheet = getSheet();
   assert.equal(sheet?.name, 'blockPreview');
-  if (sheet?.name === 'blockPreview') {
-    assert.equal(sheet.args.ref.name, 'Soccer');
-    assert.equal(sheet.args.change, 'shared');
-  }
+  assert.ok(sheet?.name === 'blockPreview' && 'ref' in sheet.args);
+  assert.equal(sheet.args.ref.name, 'Soccer');
+  assert.equal(sheet.args.change, 'shared');
   closeSheet();
   assert.equal(getSheet(), null);
 });

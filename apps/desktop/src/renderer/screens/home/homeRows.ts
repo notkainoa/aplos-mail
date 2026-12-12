@@ -129,7 +129,7 @@ const TOAST_NAME_ROOMY = 28;
 const NO_DATE_TAIL = ' · no date';
 
 /** A triage toast names its thread: "Done · Jordan Park", the sender cut with an ellipsis only when very long. */
-export function namedToast(message: string, row: ThreadRow): string {
+export function namedToast(message: string, row: SenderFields): string {
   const name = senderOf(row);
   const short =
     name.length > TOAST_NAME_MAX ? `${name.slice(0, TOAST_NAME_MAX - 1).trimEnd()}…` : name;

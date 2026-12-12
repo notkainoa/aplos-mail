@@ -152,6 +152,7 @@ function throughSetup() {
     { type: 'next' },
     { type: 'next' },
     { type: 'next' },
+    { type: 'next' },
   );
 }
 
