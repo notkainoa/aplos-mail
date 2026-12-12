@@ -1,6 +1,13 @@
 import type { ModelRef } from '@aplos/contract';
 import type { Job } from '../jobs';
-import { fromPerson, JOB_SECTION, type RecordWrite, type Treatment } from '../record';
+import {
+  fromPerson,
+  JOB_SECTION,
+  safeRecordActionUrl,
+  type RecordAction,
+  type RecordWrite,
+  type Treatment,
+} from '../record';
 import { askedTopics, copiedFacts, numbersCopied, type ModelAnswer } from './answer';
 import {
   backstopFacts,
@@ -72,16 +79,17 @@ function wantedOf(item: DeciderItem, job: Job, placed: Placement | undefined): M
   return item.treatment ?? { shape: DEFAULT_SHAPE[job] };
 }
 
-/** Shown in full, keeping any fact of a brief that was copied exactly. */
+/** Shown in full, keeping any fact of a brief that was copied exactly and an optional verified short line. */
 function fullKeeping(
   wanted: MatchedTreatment,
   answer: ModelAnswer,
   source: string,
   backstop: ReadonlyMap<string, string>,
+  short: string | null = null,
 ): Shaped {
-  if (wanted.shape !== 'brief') return FULL;
+  if (wanted.shape !== 'brief') return { treatment: 'full', short, facts: null };
   const facts = copiedFacts(wanted.facts ?? [], answer, source, backstop);
-  return { ...FULL, facts: facts.length ? facts : null };
+  return { treatment: 'full', short, facts: facts.length ? facts : null };
 }
 
 /** Every fact copied exactly is kept; the brief shows only when each required one is there, else the email is full. */
@@ -110,16 +118,34 @@ function shapeOf(
 ): Shaped {
   if (!sure) return FULL;
   if (wanted.shape === 'hidden') return { treatment: 'hidden', short: null, facts: null };
-  if (wanted.shape === 'full') return FULL;
   const body = newText(item);
   const source = verificationSource(item, body, extracted);
+  const verifiedShort = answer.short && numbersCopied(answer.short, source) ? answer.short : null;
+  if (wanted.shape === 'full') return { treatment: 'full', short: verifiedShort, facts: null };
   const backstop = backstopFacts(extracted, mailKind);
   if (fromPerson(item.input) && body.length < SHORT_PERSON_CHARS)
-    return fullKeeping(wanted, answer, source, backstop);
-  if (!answer.short || !numbersCopied(answer.short, source))
-    return fullKeeping(wanted, answer, source, backstop);
-  if (wanted.shape === 'line') return { treatment: 'line', short: answer.short, facts: null };
+    return fullKeeping(wanted, answer, source, backstop, verifiedShort);
+  if (!verifiedShort) return fullKeeping(wanted, answer, source, backstop, null);
+  if (wanted.shape === 'line') return { treatment: 'line', short: verifiedShort, facts: null };
   return briefOf(wanted, answer, source, backstop);
+}
+
+/** Verifies the model's chosen primary action against extracted links and attachments; drops anything unverified. */
+function verifiedAction(
+  item: DeciderItem,
+  answer: ModelAnswer,
+  extracted: StructuredExtractResult,
+): RecordAction | null {
+  const proposed = answer.action;
+  if (!proposed) return null;
+  if (proposed.kind === 'link') {
+    const idx = proposed.link ? proposed.link - 1 : -1;
+    const found = idx >= 0 ? extracted.links?.[idx] : undefined;
+    const url = safeRecordActionUrl(found?.url);
+    return url ? { kind: 'link', label: proposed.label, url } : null;
+  }
+  if (proposed.kind === 'attachment' && !item.hasAttachments) return null;
+  return { kind: proposed.kind, label: proposed.label };
 }
 
 const MODEL_WHY = 'The model read it.';
@@ -139,6 +165,7 @@ export function modelRecord(item: DeciderItem, decided: Decided): RecordWrite {
   const placed = item.place?.({ job, mailKind, topics });
   const extracted = decided.extracted ?? item.extracted ?? extractItemFacts(item);
   const shaped = shapeOf(item, answer, sure, mailKind, wantedOf(item, job, placed), extracted);
+  const action = sure ? verifiedAction(item, answer, extracted) : null;
   return {
     kind: 'record',
     accountId: item.accountId,
@@ -148,6 +175,7 @@ export function modelRecord(item: DeciderItem, decided: Decided): RecordWrite {
     mailKind,
     section: (sure && placed?.section) || sectionOf(job, sure, person),
     ...shaped,
+    ...(action ? { action } : {}),
     why: answer.why ?? MODEL_WHY,
     topics,
     confidence: answer.confidence,

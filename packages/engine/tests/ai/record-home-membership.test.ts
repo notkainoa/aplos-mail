@@ -370,3 +370,84 @@ test('Record/home scope=all queries use thread_record_home without TEMP B-TREE',
     file.cleanup();
   }
 });
+
+test('Record/home includes self-sent Inbox reminders and excludes Gmail-archived non-Inbox threads', async t => {
+  const file = tempDb();
+  const rig = await testEngine({ store: demoStore(file) });
+  t.after(async () => {
+    await rig.cleanup();
+    file.cleanup();
+  });
+  const session = rig.engine.connect();
+  const store = rig.engine.services.store;
+  store.commit({
+    opId: 'home-edge-cases',
+    origin: 'sync',
+    writes: [
+      msg('m-inbox', 't-inbox', 1),
+      msg('m-archived', 't-archived', 2, { folders: [] }),
+      msg('m-self', 't-self', 3, {
+        from: { address: 'owner@mail.example', name: 'Owner' },
+        to: [{ address: 'owner@mail.example' }],
+        subject: 'Reminder link',
+        snippet: 'Register at https://events.example/register',
+        flags: { seen: true, flagged: false, draft: false, fromMe: true },
+        folders: [{ folder: 'INBOX' }],
+      }),
+    ],
+  });
+  const home = (await session.call('Record/home', {})) as Output<'Record/home'>;
+  const ids = home.records.map(r => r.conversationId).sort();
+  assert.deepEqual(ids, [id('t-inbox'), id('t-self')].sort());
+  const selfRec = home.records.find(r => r.conversationId === id('t-self'));
+  assert.equal(selfRec?.section, 'updates');
+
+  // An archived (non-Inbox) thread where the owner replied last must not leak onto Home,
+  // and a background Record write for it emits an account-level mark so HomeFeed won't splice it in.
+  store.commit({
+    opId: 'archived-replied',
+    origin: 'sync',
+    writes: [
+      msg('m-ar1', 't-ar', 4, { folders: [] }),
+      msg('m-ar2', 't-ar', 5, {
+        from: { address: 'owner@mail.example', name: 'Owner' },
+        to: [{ address: 'sender-m-ar1@mail.example' }],
+        flags: { seen: true, flagged: false, draft: false, fromMe: true },
+        folders: [],
+      }),
+    ],
+  });
+  rig.clock.advance(STATE_COALESCE_MS);
+  const frames = framesOf(session);
+  store.commit({
+    opId: 'archived-ai-record',
+    origin: 'system',
+    writes: [
+      {
+        kind: 'record',
+        accountId: ACCOUNT,
+        remoteThreadId: 't-ar',
+        decidedFrom: 'm-ar1',
+        job: 'ask',
+        section: 'waitingOn',
+        treatment: 'line',
+        short: 'Replied already.',
+        why: 'Owner sent last reply.',
+        confidence: 0.9,
+        sure: true,
+        decidedBy: 'decisions',
+        model: 'openai/gpt-oss-20b',
+      },
+    ],
+  });
+  rig.clock.advance(STATE_COALESCE_MS);
+  const after = (await session.call('Record/home', {})) as Output<'Record/home'>;
+  assert.ok(
+    !after.records.some(r => r.conversationId === id('t-ar')),
+    'Gmail-archived replied thread stays off Home',
+  );
+  assert.ok(
+    frames.some(f => f.frame === 'Record/changed' && f.accountIds.includes(ACCOUNT)),
+    'off-Home record write emits account mark so HomeFeed re-reads instead of splicing',
+  );
+});

@@ -761,3 +761,80 @@ test('a kind shown as a short version asks once for its own short, with the job 
   assert.match(calls[1].messages[1].content ?? '', /Job \(given\): update/);
   assert.equal(recordOf(w, 'T-other')?.kind, 'shipping notices');
 });
+
+test('runDecides prefetches missing bodies before deciding and routes owner-replied threads to waitingOn', async () => {
+  const fake = fakeTransport({
+    answer: {
+      ...ANSWER,
+      job: 'ask',
+      action: { kind: 'link', label: 'Track order', link: 1 },
+    },
+  });
+  const w = await world(fake.transport);
+  await consentNow(w);
+  const prefetched: string[] = [];
+  const origAccounts = w.services.accounts;
+  const patchedServices = {
+    ...w.services,
+    accounts: {
+      ...origAccounts,
+      async openThread(accountId: string, remoteThreadId: string, opts?: { lane?: string }) {
+        prefetched.push(`${accountId}:${remoteThreadId}:${opts?.lane ?? ''}`);
+        w.services.store.commit({
+          opId: `prefetch-${remoteThreadId}`,
+          origin: 'sync',
+          writes: [
+            {
+              kind: 'body',
+              accountId,
+              remoteId: 'm1',
+              body: {
+                text: 'Can you confirm your shipping address before we ship?',
+                html: '<p>Can you confirm your shipping address before we ship? <a href="https://track.example/pkg-9">Track order</a></p>',
+              },
+            },
+          ],
+        });
+      },
+    },
+  } as unknown as typeof w.services;
+
+  w.services.store.commit({
+    opId: 'seed-replied',
+    origin: 'sync',
+    writes: [
+      { ...accountWrite, aiAllowed: true },
+      ...folderWrites,
+      msg('m1', 'T-thread', 5, {
+        from: { address: 'support@shop.example', name: 'Shop Support' },
+        subject: 'Question about your order',
+        snippet: 'Can you confirm your shipping address?',
+      }),
+      msg('m2', 'T-thread', 10, {
+        from: { address: 'owner@mail.example', name: 'Owner' },
+        to: [{ address: 'support@shop.example' }],
+        subject: 'Re: Question about your order',
+        snippet: 'Confirmed — please let me know when it ships.',
+        flags: { seen: true, flagged: false, draft: false, fromMe: true },
+      }),
+    ],
+  });
+
+  await runJobs(patchedServices, w.clock.now());
+  assert.deepEqual(prefetched, [`${ACCOUNT}:T-thread:prefetch`]);
+  const prompt = fake.deciderCalls()[0]?.messages[1]?.content ?? '';
+  assert.match(prompt, /Can you confirm your shipping address before we ship\?/);
+  assert.match(prompt, /\[1\] Track order — https:\/\/track\.example\/pkg-9/);
+  const row = w.services.store.read(q =>
+    q.get<{ section: string; action_json: string | null }>(
+      `SELECT r.section, r.action_json FROM thread_record r
+       JOIN threads t ON t.id = r.thread_id WHERE t.remote_id = 'T-thread'`,
+    ),
+  );
+  assert.equal(row?.section, 'waitingOn');
+  assert.deepEqual(JSON.parse(row?.action_json ?? 'null'), {
+    kind: 'link',
+    label: 'Track order',
+    url: 'https://track.example/pkg-9',
+  });
+});

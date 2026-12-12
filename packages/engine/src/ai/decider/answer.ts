@@ -1,5 +1,17 @@
 import type { Job } from '../jobs';
-import type { RecordFact, TopicMatch } from '../record';
+import {
+  cleanRecordActionLabel,
+  type RecordActionKind,
+  type RecordFact,
+  type TopicMatch,
+} from '../record';
+
+/** Model-proposed primary action before verifying link indices and attachment availability. */
+export interface ModelAction {
+  kind: RecordActionKind;
+  label: string;
+  link?: number;
+}
 
 /** One conversation's answer from a model, after shape checks; exactness is checked when the record is built. */
 export interface ModelAnswer {
@@ -13,9 +25,11 @@ export interface ModelAnswer {
   /** Fact names the model explicitly set to null or empty string (never backstopped). */
   omittedFacts?: ReadonlySet<string>;
   topics: TopicMatch[];
+  action?: ModelAction | null;
 }
 
 const JOBS = new Set<string>(['ask', 'update', 'read', 'newPerson', 'record', 'other']);
+const ACTION_KINDS = new Set<string>(['reply', 'nudge', 'done', 'link', 'attachment', 'calendar']);
 const WHY_LIMIT = 300;
 const SHORT_LIMIT = 400;
 const KIND_LIMIT = 80;
@@ -54,10 +68,24 @@ function topicsOf(value: unknown): TopicMatch[] {
     .map(t => ({ topic: String(t.topic), sure: t.sure === true }));
 }
 
+function actionOf(value: unknown): ModelAction | null {
+  if (!isObject(value)) return null;
+  if (typeof value.kind !== 'string' || !ACTION_KINDS.has(value.kind)) return null;
+  const label = cleanRecordActionLabel(value.label);
+  if (!label) return null;
+  const kind = value.kind as RecordActionKind;
+  if (kind === 'link') {
+    const link = typeof value.link === 'number' && Number.isInteger(value.link) ? value.link : 0;
+    return link >= 1 ? { kind, label, link } : null;
+  }
+  return { kind, label };
+}
+
 function answerOf(raw: Loose): ModelAnswer | undefined {
   if (typeof raw.job !== 'string' || !JOBS.has(raw.job)) return undefined;
   const confidence = typeof raw.confidence === 'number' ? raw.confidence : 0;
   const { facts, omittedFacts } = factsOf(raw.facts);
+  const action = actionOf(raw.action);
   return {
     job: raw.job as Job,
     confidence: Math.min(1, Math.max(0, Number.isFinite(confidence) ? confidence : 0)),
@@ -68,6 +96,7 @@ function answerOf(raw: Loose): ModelAnswer | undefined {
     facts,
     ...(omittedFacts ? { omittedFacts } : {}),
     topics: topicsOf(raw.topics),
+    ...(action ? { action } : {}),
   };
 }
 

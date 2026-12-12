@@ -26,6 +26,7 @@ import type { InstalledPanel } from '../../shell/panels/installs';
 import { PanelFrame } from '../../shell/panels/PanelFrame';
 import { liveTheme } from '../../shell/panels/theme';
 import type { PanelKeyContext, PanelWall } from '../../shell/panels/wall';
+import { openExternal } from '../../mailframe/links';
 import type { Confirmation } from '../lists/listActions';
 import { ListConfirm } from '../lists/ListStates';
 import { replayChord } from '../reader/ReaderPanelHost';
@@ -204,6 +205,9 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
         dismiss: dismissToast,
         undo: opId => undoOperation(opId),
         open: (id, how) => latest.current.onOpen?.(id, how),
+        openLink: url => {
+          if (url.startsWith('https://')) openExternal(url);
+        },
         forward: id => openCompose({ forward: { threadId: id } }),
         oneByOne: () => latest.current.onOneByOne?.(),
         confirmation: () => confirmationRef.current,

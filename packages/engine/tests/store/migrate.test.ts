@@ -515,7 +515,7 @@ test('v11 to v12 keeps records and marks inherited kind copies', () => {
     db.close();
 
     const db2 = file.open();
-    assert.deepEqual(migrate(db2, MIGRATIONS).applied, [12]);
+    assert.deepEqual(migrate(db2, MIGRATIONS.slice(0, 12)).applied, [12]);
     assert.equal(
       db2.prepare('SELECT decided_by FROM thread_record WHERE thread_id = 7').get()!.decided_by,
       'kind',
@@ -550,6 +550,60 @@ test('v11 to v12 keeps records and marks inherited kind copies', () => {
     assert.equal(
       db2.prepare('SELECT count(*) AS n FROM thread_record_history WHERE thread_id = 7').get()!.n,
       0,
+    );
+    db2.close();
+  } finally {
+    file.cleanup();
+  }
+});
+
+test('v12 to v13 adds action_json to thread_record and thread_record_history', () => {
+  const file = tempDb();
+  try {
+    const db = file.open();
+    migrate(db, MIGRATIONS.slice(0, 12));
+    db.prepare(
+      `INSERT INTO accounts(id, provider, address, capabilities, status, created_at, updated_at)
+       VALUES('acct-1', 'google', 'a@b.example', '{}', 'ok', 0, 0)`,
+    ).run();
+    db.prepare(
+      `INSERT INTO threads(id, account_id, remote_id, last_date, msg_count, unread_count, flagged, has_attach, rev)
+       VALUES(1, 'acct-1', 'T-1', 4200, 1, 0, 0, 0, 1)`,
+    ).run();
+    db.prepare(
+      `INSERT INTO thread_record(thread_id, account_id, decided_from, job, section, treatment, why, sure, decided_by,
+       decided_at, last_date)
+       VALUES(1, 'acct-1', 'M-1', 'update', 'updates', 'line', 'It notifies you.', 1, 'decisions', 10, 4200)`,
+    ).run();
+    db.close();
+
+    const db2 = file.open();
+    assert.deepEqual(migrate(db2, MIGRATIONS.slice(0, 13)).applied, [13]);
+    assert.equal(
+      db2.prepare('SELECT action_json FROM thread_record WHERE thread_id = 1').get()!.action_json,
+      null,
+    );
+    db2
+      .prepare('UPDATE thread_record SET action_json = ? WHERE thread_id = 1')
+      .run(JSON.stringify({ kind: 'link', label: 'Open invite', url: 'https://invite.example/1' }));
+    assert.match(
+      String(
+        db2.prepare('SELECT action_json FROM thread_record WHERE thread_id = 1').get()!.action_json,
+      ),
+      /Open invite/,
+    );
+    db2
+      .prepare(
+        `INSERT INTO thread_record_history(thread_id, account_id, decided_from, job, section, treatment, action_json, why, sure, decided_by, decided_at, replaced_at)
+         VALUES(1, 'acct-1', 'M-0', 'update', 'updates', 'line', ?, 'History.', 1, 'decisions', 9, 10)`,
+      )
+      .run(JSON.stringify({ kind: 'calendar', label: 'Add to calendar' }));
+    assert.match(
+      String(
+        db2.prepare('SELECT action_json FROM thread_record_history WHERE thread_id = 1').get()!
+          .action_json,
+      ),
+      /Add to calendar/,
     );
     db2.close();
   } finally {

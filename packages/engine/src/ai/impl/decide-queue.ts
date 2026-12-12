@@ -16,6 +16,7 @@ import {
   MAX_HTML_CHARS,
   sureJobOf,
 } from '../decider';
+import { capOpen } from '../decider/budget';
 import type {
   DeciderConfig,
   DeciderDeps,
@@ -185,9 +186,11 @@ function emailsOf(
   threadId: number,
   seenUpTo: string | null,
   decidedFrom: string,
-): { emails: DeciderEmail[]; effectiveSeenUpTo: string | null } | undefined {
-  const rows = q.all<{ remote_id: string; snippet: string | null }>(
-    `SELECT remote_id, snippet FROM messages WHERE thread_id = ? AND (flags & ${FLAG.draft}) = 0
+):
+  | { emails: DeciderEmail[]; effectiveSeenUpTo: string | null; hasAttachments: boolean }
+  | undefined {
+  const rows = q.all<{ remote_id: string; snippet: string | null; flags: number }>(
+    `SELECT remote_id, snippet, flags FROM messages WHERE thread_id = ? AND (flags & ${FLAG.draft}) = 0
     ORDER BY internal_date, id`,
     threadId,
   );
@@ -210,7 +213,7 @@ function emailsOf(
       ? { remoteId: m.remote_id, text, html: boundedHtml }
       : { remoteId: m.remote_id, text };
   });
-  return { emails, effectiveSeenUpTo };
+  return { emails, effectiveSeenUpTo, hasAttachments: (rows[at]!.flags & FLAG.attach) !== 0 };
 }
 
 /** Pre-extracts structured facts while bounded HTML is in scope, then drops raw HTML immediately. */
@@ -237,12 +240,13 @@ function itemOf(
   if (decision?.messageRemoteId !== p.decidedFrom) return undefined;
   const loaded = emailsOf(q, p.accountId, stored.thread_id, stored.seen_upto, p.decidedFrom);
   if (!loaded) return undefined;
-  const { emails, effectiveSeenUpTo } = loaded;
+  const { emails, effectiveSeenUpTo, hasAttachments } = loaded;
   const at = emails.length - 1;
   const facts = conversationFacts(q, stored.thread_id, p.decidedFrom);
+  const selfSent = Boolean(decision.input.message.flags.fromMe);
   const known = {
-    pinned: sureJobOf(decision.input, emails[at].text),
-    person: fromPerson(decision.input),
+    pinned: sureJobOf(decision.input, emails[at].text, selfSent),
+    person: !selfSent && fromPerson(decision.input),
   };
   return finalizeItem({
     ...blocksPart(blocks, facts, known, now),
@@ -252,8 +256,12 @@ function itemOf(
     input: decision.input,
     earlier: emails.slice(0, at),
     seenUpTo: effectiveSeenUpTo,
-    kindDecision: lastOfKind(q, p.accountId, decision.input, stored.thread_id),
+    kindDecision: selfSent
+      ? undefined
+      : lastOfKind(q, p.accountId, decision.input, stored.thread_id),
     current: { decidedBy: 'facts' },
+    hasAttachments,
+    selfSent,
   });
 }
 
@@ -357,7 +365,7 @@ function slowItem(q: StoreReader, accountId: string, remoteThreadId: string) {
   if (decision?.messageRemoteId !== stored.decided_from) return undefined;
   const loaded = emailsOf(q, accountId, stored.thread_id, stored.seen_upto, stored.decided_from);
   if (!loaded) return undefined;
-  const { emails, effectiveSeenUpTo } = loaded;
+  const { emails, effectiveSeenUpTo, hasAttachments } = loaded;
   const at = emails.length - 1;
   return finalizeItem({
     accountId,
@@ -366,6 +374,8 @@ function slowItem(q: StoreReader, accountId: string, remoteThreadId: string) {
     input: decision.input,
     earlier: emails.slice(0, at),
     seenUpTo: effectiveSeenUpTo,
+    hasAttachments,
+    selfSent: Boolean(decision.input.message.flags.fromMe),
   });
 }
 
@@ -430,6 +440,56 @@ function commitRecords(services: EngineServices, writes: RecordWrite[]) {
   });
 }
 
+const PREFETCH_CONCURRENCY = 4;
+
+/** Best-effort body prefetch for threads queued to decide so the model sees full text and verified links instead of snippets. */
+async function prefetchMissingBodies(
+  services: EngineServices,
+  config: DeciderConfig,
+  payloads: readonly (DecidePayload | undefined)[],
+): Promise<void> {
+  if (!services.accounts?.openThread) return;
+  if (!capOpen(config.dailyCap, storeUsage(services), services.clock.now())) return;
+  const missing = services.store.read(q => {
+    const out: { accountId: string; remoteThreadId: string; remoteCount: number | null }[] = [];
+    const seen = new Set<string>();
+    for (const p of payloads) {
+      if (!p || !backgroundGate(services, 'sorting', p.accountId).ok) continue;
+      const key = `${p.accountId}:${p.remoteThreadId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const stored = storedRecord(q, p.accountId, p.remoteThreadId);
+      if (stored?.decided_by !== 'facts' || stored.decided_from !== p.decidedFrom) continue;
+      if (readBody(q, p.accountId, p.decidedFrom) !== undefined) continue;
+      const thread = q.get<{ remote_count: number | null }>(
+        'SELECT remote_count FROM threads WHERE id = ?',
+        stored.thread_id,
+      );
+      out.push({
+        accountId: p.accountId,
+        remoteThreadId: p.remoteThreadId,
+        remoteCount: thread?.remote_count ?? null,
+      });
+    }
+    return out;
+  });
+  for (let i = 0; i < missing.length; i += PREFETCH_CONCURRENCY) {
+    const chunk = missing.slice(i, i + PREFETCH_CONCURRENCY);
+    await Promise.all(
+      chunk.map(async t => {
+        try {
+          await services.accounts.openThread(t.accountId, t.remoteThreadId, {
+            ...(t.remoteCount !== null ? { knownCount: t.remoteCount } : {}),
+            lane: 'prefetch',
+          });
+        } catch {
+          // Best-effort prefetch: offline, rate-limited, or providerless test rigs fall back to snippets.
+        }
+      }),
+    );
+  }
+}
+
 /** Runs every claimed `decide` row in one `decideMany`; one outcome per row, in order. */
 export async function runDecides(
   services: EngineServices,
@@ -437,11 +497,12 @@ export async function runDecides(
 ): Promise<DecideOutcome[]> {
   const config = deciderConfig(services);
   if (!config) return rows.map(() => ({ state: 'skipped' }));
+  const payloads = rows.map(payloadOf);
+  await prefetchMissingBodies(services, config, payloads);
   const blocks = await decideBlocks(services);
   const now = services.clock.now();
   const items = services.store.read(q =>
-    rows.map(row => {
-      const p = payloadOf(row);
+    payloads.map(p => {
       if (!p || !backgroundGate(services, 'sorting', p.accountId).ok) return undefined;
       return itemOf(q, p, blocks, now);
     }),

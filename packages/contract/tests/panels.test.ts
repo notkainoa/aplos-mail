@@ -351,3 +351,19 @@ test('a message with another version is refused', () => {
   assert.ok(!PanelToCore.safeParse({ v: 2, type: 'readKeys', req: 'r' }).success);
   assert.ok(!CoreToPanel.safeParse({ type: 'confirmed', id }).success);
 });
+
+test('PanelRecord.action carries a verified per-email primary action', () => {
+  const withLink = {
+    ...record,
+    action: { kind: 'link', label: 'Open invite', url: 'https://invite.example/go' },
+  };
+  assert.deepEqual(PanelRecord.parse(withLink).action, withLink.action);
+  const withCalendar = {
+    ...record,
+    action: { kind: 'calendar', label: 'Add to calendar' },
+  };
+  assert.deepEqual(PanelRecord.parse(withCalendar).action, withCalendar.action);
+  assert.ok(
+    !PanelRecord.safeParse({ ...record, action: { kind: 'link', label: 'x'.repeat(61) } }).success,
+  );
+});

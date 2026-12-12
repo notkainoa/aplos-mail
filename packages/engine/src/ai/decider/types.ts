@@ -79,6 +79,10 @@ export interface DeciderItem {
   current?: { decidedBy: DecidedBy } | null;
   /** Pre-extracted structured facts when already computed so raw `html` can be released early. */
   extracted?: StructuredExtractResult;
+  /** True when the newest message has file attachments (allows `attachment` primary action). */
+  hasAttachments?: boolean;
+  /** True when the reader sent this email to themselves in Inbox (e.g., a self-sent reminder). */
+  selfSent?: boolean;
 }
 
 /** The daily background cap in tokens, the shape of `settings.ai.dailyCap`. */

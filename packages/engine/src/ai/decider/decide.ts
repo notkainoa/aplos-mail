@@ -51,18 +51,21 @@ function usable(model: ModelRef, config: DeciderConfig, deps: DeciderDeps) {
 const facts = (item: DeciderItem) =>
   factsRecord(item.accountId, item.remoteThreadId, item.newest.remoteId, item.input);
 
-/** A job the plain facts are sure of, with nothing left for a model to shorten or match, needs no call. */
+/** A hidden job the plain facts are sure of, with no topics to check, needs no model call; visible mail still runs for summaries, actions and false-positive checks. */
 function factsSuffice(item: DeciderItem, pinned: Job | undefined) {
   if (!pinned || item.topics?.length) return false;
   const shape = item.treatment?.shape ?? DEFAULT_SHAPE[pinned];
-  return shape === 'full' || shape === 'hidden';
+  return shape === 'hidden';
 }
 
 /** The job the plain facts are sure of from the newest email's whole text; the queue asks for its facts with it. */
-export function sureJobOf(input: LaneInput, text: string) {
+export function sureJobOf(input: LaneInput, text: string, selfSent = false) {
+  if (selfSent) return undefined;
   try {
     const result = jobFor({ ...input, text });
-    return result.confidence === 'sure' ? result.job : undefined;
+    // Never pin `newPerson` from headers alone: automated SaaS welcomes often look clean and must be judged by the model.
+    if (result.confidence !== 'sure' || result.job === 'newPerson') return undefined;
+    return result.job;
   } catch {
     return undefined;
   }
@@ -78,6 +81,9 @@ function promptEmail(p: Pending, id: string): PromptEmail {
     facts: p.item.treatment?.shape === 'brief' ? (p.item.treatment.facts ?? []) : [],
     topics: (p.item.topics ?? []).map(t => t.topic),
     extracted: p.extracted.facts,
+    links: p.extracted.links,
+    hasAttachments: p.item.hasAttachments,
+    selfSent: p.item.selfSent,
   };
 }
 
@@ -213,7 +219,7 @@ export async function decideMany(
       return;
     }
     const next = kind?.item ?? item;
-    const pinned = kind?.pinned ?? sureJobOf(item.input, item.newest.text);
+    const pinned = kind?.pinned ?? sureJobOf(item.input, item.newest.text, item.selfSent);
     if (!aiOn || factsSuffice(next, pinned)) {
       results[index] = facts(item);
       return;
