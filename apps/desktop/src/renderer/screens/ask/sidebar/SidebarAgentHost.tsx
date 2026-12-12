@@ -3,7 +3,7 @@
  * The caller picks the agent (Claude Code, Codex or Aplos's) and passes the engine's block writer and the core;
  * until those land, `fakes.ts` stands in.
  */
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { useRegisterCommands } from '../../../shell';
 import { sidebarCommands } from './commands';
 import type { SidebarAgent as Agent } from './controller';
@@ -13,11 +13,8 @@ import './sidebar.css';
 
 export interface SidebarAgentHostProps {
   agent: Agent;
-  tab: 'ask' | 'today';
   width: number;
-  today: ReactNode;
   suggestions: readonly string[];
-  onTabChange: (tab: 'ask' | 'today') => void;
   onClose: () => void;
   onWidthChange: (width: number) => void;
   onOpenSettings: () => void;
@@ -38,7 +35,6 @@ export function SidebarAgentHost(props: SidebarAgentHostProps) {
   const commands = useMemo(() => sidebarCommands(agent, onClose), [agent, onClose]);
   useRegisterCommands(commands);
   const handlers: SidebarHandlers = {
-    onTabChange: props.onTabChange,
     onClose,
     onWidthChange: props.onWidthChange,
     onOpenSettings: props.onOpenSettings,
@@ -58,9 +54,7 @@ export function SidebarAgentHost(props: SidebarAgentHostProps) {
     <div className="ask-screen" data-keyctx="ask">
       <SidebarAgent
         state={state}
-        tab={props.tab}
         width={props.width}
-        today={props.today}
         expandedSteps={expanded}
         suggestions={props.suggestions}
         handlers={handlers}

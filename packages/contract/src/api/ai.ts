@@ -224,12 +224,15 @@ export const ai = area('ai', {
   },
   'Record/home': {
     summary:
-      "Home's records, in the `home` file's section order and newest first within a section, one page at a time. Pass `next` back as `after`; a `Record` state change means re-read.",
+      "Home's records, in the `home` file's section order and newest first within a section, one page at a time. Pass `next` back as `after`; a `Record` state change means re-read. Optional `scope: 'all'` includes filed, Done and Later visible conversations; optional `section` and `accountId` narrow the page; `counts` reports the sidebar's Needs you and unread Everything else counts on the first page.",
     kind: 'query',
     scope: 'read',
     input: z.object({
       after: z.optional(line(500)),
       limit: z.optional(z.int().check(z.minimum(1), z.maximum(1_000))),
+      scope: z.optional(choice(['home', 'all'])),
+      section: z.optional(SectionName),
+      accountId: z.optional(Id),
     }),
     output: z.object({
       /** Every section, in the order Home shows them. */
@@ -237,6 +240,13 @@ export const ai = area('ai', {
       records: z.array(PanelRecord),
       /** Absent on the last page. */
       next: z.optional(line(500)),
+      /** Sidebar counts computed in SQL for `accountId` (or all active accounts) on the first page. */
+      counts: z.optional(
+        z.object({
+          needsYou: Count,
+          everythingElse: Count,
+        }),
+      ),
     }),
   },
   'Record/correct': {

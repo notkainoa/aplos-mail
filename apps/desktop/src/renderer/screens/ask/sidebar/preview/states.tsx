@@ -27,7 +27,6 @@ export interface StateEntry {
 const noop = () => undefined;
 
 const handlers: SidebarHandlers = {
-  onTabChange: noop,
   onClose: noop,
   onWidthChange: noop,
   onOpenSettings: noop,
@@ -93,9 +92,7 @@ function draw(state: SidebarState, expanded: readonly string[] = []): JSX.Elemen
   return (
     <SidebarAgent
       state={state}
-      tab="ask"
       width={360}
-      today={null}
       expandedSteps={expanded}
       suggestions={SUGGESTIONS}
       handlers={handlers}

@@ -181,7 +181,7 @@ function itemOf(
     input: decision.input,
     earlier: emails.slice(0, at),
     seenUpTo: stored.seen_upto,
-    kindDecision: lastOfKind(q, decision.input, stored.thread_id),
+    kindDecision: lastOfKind(q, p.accountId, decision.input, stored.thread_id),
     current: { decidedBy: 'facts' },
   };
 }

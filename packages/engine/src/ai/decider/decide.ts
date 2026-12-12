@@ -185,6 +185,10 @@ export async function decideMany(
   const pending: Pending[] = [];
   items.forEach((item, index) => {
     if (item.current?.decidedBy === 'you') return;
+    if (!config.enabled) {
+      results[index] = facts(item);
+      return;
+    }
     const kind = kindPlan(item);
     if (kind && 'record' in kind) {
       results[index] = kind.record;

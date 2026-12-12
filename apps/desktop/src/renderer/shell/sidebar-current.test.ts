@@ -47,7 +47,8 @@ test('while the reader is open the place it came from stays the one marked', asy
   const thread = { label: 'thread' } as const;
   assert.equal(originPlace(thread, 'later'), 'later');
   assert.equal(originPlace(thread, { label: 'one by one' }), 'home');
-  assert.equal(originPlace(thread, { label: 'Search' }), 'search');
+  assert.equal(originPlace(thread, 'search'), 'search');
+  assert.equal(originPlace(thread, 'newsletters'), 'newsletters');
   assert.equal(originPlace(thread, null), null);
   assert.equal(originPlace('home', 'later'), null);
 });

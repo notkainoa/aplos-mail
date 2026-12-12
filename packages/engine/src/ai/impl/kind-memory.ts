@@ -54,6 +54,7 @@ function decisionOf(row: Row): KindDecision {
 
 export function lastOfKind(
   q: StoreReader,
+  accountId: string,
   input: LaneInput,
   threadId: number,
 ): KindDecision | undefined {
@@ -61,13 +62,17 @@ export function lastOfKind(
   const sender = input.message.from?.address.trim().toLowerCase();
   if (!sender) return undefined;
   const shape = subjectShape(input.message.subject ?? '');
+  if (!shape) return undefined;
   const rows = q.all<Row>(
     `SELECT r.job, r.kind, r.section, r.treatment, r.facts_json, r.topics_json, r.decided_by, r.model, m.subject
     FROM thread_record r JOIN threads t ON t.id = r.thread_id
+    JOIN accounts a ON a.id = r.account_id
     JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from
-    WHERE r.thread_id != ? AND r.sure = 1 AND lower(trim(m.from_addr)) = ?
+    WHERE r.account_id = ? AND a.status <> 'removing'
+      AND r.thread_id != ? AND r.sure = 1 AND lower(trim(m.from_addr)) = ?
       AND (r.decided_by = 'you' OR (r.decided_by IN ('decisions', 'thinking') AND r.model IS NOT NULL))
     ORDER BY r.decided_by = 'you' DESC, r.decided_at DESC, r.thread_id DESC LIMIT ${LOOK_BACK}`,
+    accountId,
     threadId,
     sender,
   );

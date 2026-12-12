@@ -498,12 +498,14 @@ test('v11 to v12 keeps records and marks inherited kind copies', () => {
     ).run();
     db.prepare(
       `INSERT INTO threads(id, account_id, remote_id, last_date, msg_count, unread_count, flagged, has_attach, rev)
-       VALUES(7, 'acct-1', 'T-1', 4200, 1, 0, 0, 0, 1)`,
+       VALUES(7, 'acct-1', 'T-1', 4200, 1, 0, 0, 0, 1),
+             (8, 'acct-1', 'T-2', 4300, 1, 0, 0, 0, 1)`,
     ).run();
     db.prepare(
       `INSERT INTO thread_record(thread_id, account_id, decided_from, job, section, treatment, why, sure, decided_by,
        decided_at, last_date)
-       VALUES(7, 'acct-1', 'M-1', 'read', 'newsletters', 'full', 'You moved one of this kind here.', 1, 'facts', 10, 4200)`,
+       VALUES(7, 'acct-1', 'M-1', 'read', 'newsletters', 'full', 'You moved one of this kind here.', 1, 'facts', 10, 4200),
+             (8, 'acct-1', 'M-2', 'update', 'updates', 'full', 'Plain facts.', 0, 'facts', 11, 4300)`,
     ).run();
     db.prepare(
       `INSERT INTO thread_record_history(id, thread_id, account_id, decided_from, job, section, treatment, why, sure,
@@ -517,6 +519,10 @@ test('v11 to v12 keeps records and marks inherited kind copies', () => {
     assert.equal(
       db2.prepare('SELECT decided_by FROM thread_record WHERE thread_id = 7').get()!.decided_by,
       'kind',
+    );
+    assert.equal(
+      db2.prepare('SELECT decided_by FROM thread_record WHERE thread_id = 8').get()!.decided_by,
+      'facts',
     );
     assert.equal(
       db2.prepare('SELECT last_date FROM thread_record WHERE thread_id = 7').get()!.last_date,
@@ -535,6 +541,15 @@ test('v11 to v12 keeps records and marks inherited kind copies', () => {
     assert.ok(
       plan.some(d => d.includes('thread_record_home')),
       plan.join('; '),
+    );
+    db2.prepare('DELETE FROM threads WHERE id = 7').run();
+    assert.equal(
+      db2.prepare('SELECT count(*) AS n FROM thread_record WHERE thread_id = 7').get()!.n,
+      0,
+    );
+    assert.equal(
+      db2.prepare('SELECT count(*) AS n FROM thread_record_history WHERE thread_id = 7').get()!.n,
+      0,
     );
     db2.close();
   } finally {

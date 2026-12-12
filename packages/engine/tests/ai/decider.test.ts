@@ -536,3 +536,15 @@ test('mail from people never takes a kind decision: each email is asked about', 
   assert.notEqual(write?.treatment, 'hidden');
   assert.equal(write?.mailKind, null);
 });
+
+test('decideMany falls back to plain facts when config.enabled is false even with a kind decision', async () => {
+  const transport = fakeTransport(() => [sure()]);
+  const write = await decide(
+    item({ kindDecision: hiddenKind }),
+    { ...config, enabled: false },
+    deps(transport),
+  );
+  assert.equal(transport.calls.length, 0);
+  assert.equal(write?.decidedBy, 'facts');
+  assert.notEqual(write?.treatment, 'hidden');
+});
