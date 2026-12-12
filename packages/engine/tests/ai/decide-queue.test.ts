@@ -281,7 +281,19 @@ test('changing Sorting asks for consent again; choosing its default does not', a
   await sortWith(w, { provider: 'groq', model: 'openai/gpt-oss-20b' });
   assert.equal((await w.call('Consent/get', {})).needsReconsent, false);
   await sortWith(w, { provider: 'openai', model: 'gpt-5-mini' });
-  assert.equal((await w.call('Consent/get', {})).needsReconsent, true);
+  const drifted = await w.call('Consent/get', {});
+  assert.equal(drifted.needsReconsent, true);
+  // Consent/grant binds to Sorting's provider/model when the card showed Sorting.
+  const granted = await w.call('Consent/grant', {
+    scope: 'background',
+    version: drifted.currentVersion,
+    provider: 'openai',
+    model: 'gpt-5-mini',
+  });
+  assert.equal(granted.granted, true);
+  assert.equal(granted.needsReconsent, false);
+  assert.equal(granted.provider, 'openai');
+  assert.equal(granted.model, 'gpt-5-mini');
 });
 
 test("a grant from before Sorting covers it only where mail already went: Summaries' provider, or the pair on Groq", () => {

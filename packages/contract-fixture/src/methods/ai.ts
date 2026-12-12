@@ -19,7 +19,8 @@ import { askBlocks, askCitations, askProposals, askTimeline, type Block } from '
 
 const NO_RECORD = 'That conversation has no record yet.';
 
-type Feature = 'ask' | 'summaries' | 'drafts' | 'plans' | 'voice';
+type Feature = 'ask' | 'summaries' | 'sorting' | 'drafts' | 'plans' | 'voice';
+const DEFAULT_SORTING: ModelRef = { provider: 'groq', model: 'openai/gpt-oss-20b' };
 
 /** A loopback host: mail sent there stays on this Mac. */
 export const loopback = (address: string) => {
@@ -55,7 +56,7 @@ export const consentKey = (ai: Settings['ai']) =>
 export function ai(fx: Fixture) {
   const meta = () => must(fx.store, 'Meta', 'meta');
   const model = (feature: Feature): ModelRef =>
-    must(fx.store, 'Settings', 'settings').ai.features[feature];
+    must(fx.store, 'Settings', 'settings').ai.features[feature] ?? DEFAULT_SORTING;
   const ready = (feature: Feature) => {
     const m = model(feature);
     return aiProviders(meta().keys).find(p => p.id === m.provider)?.status === 'ready';
@@ -305,13 +306,14 @@ export function ai(fx: Fixture) {
     },
     'Ai/models': ({ provider }) => ({ list: curatedModels[provider] ?? [], live: false }),
     'Ai/status': () => ({
-      features: (['ask', 'summaries', 'drafts', 'plans', 'voice'] as const).map(feature =>
-        clean({
-          feature,
-          ready: ready(feature),
-          model: model(feature),
-          reasonCode: ready(feature) ? undefined : 'ai.missingKey',
-        }),
+      features: (['ask', 'summaries', 'sorting', 'drafts', 'plans', 'voice'] as const).map(
+        feature =>
+          clean({
+            feature,
+            ready: ready(feature),
+            model: model(feature),
+            reasonCode: ready(feature) ? undefined : 'ai.missingKey',
+          }),
       ),
     }),
     'Ai/usage': () => {

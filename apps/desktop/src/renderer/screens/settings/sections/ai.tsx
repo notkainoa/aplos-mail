@@ -93,7 +93,7 @@ export function Ai({ data, view, actions }: SectionProps) {
       </Group>
     );
   }
-  const consent = consentView(data.consent, settings);
+  const consent = consentView(data.consent, settings, providers);
   const notices = aiNotices(settings, providers);
   const features = featureRows(settings, providers, data.models ?? {});
   const hosted = hostedRows(providers, view.testing, devDetails);

@@ -213,15 +213,19 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     }
     state.user.unreadable.delete(path);
     const hasDefault = state.defaults.texts.has(path);
+    const problem = problemOf(ref, after, options.commands);
     const text =
       line ??
       changeLine(ref, {
         before,
         after,
         hasDefault,
-        problem: problemOf(ref, after, options.commands),
+        problem,
       });
-    const [change] = await rebuild([{ path, ref, line: text, undo }]);
+    const isProblem = after !== undefined && problem !== undefined;
+    const [change] = await rebuild([
+      { path, ref, line: text, undo, ...(isProblem ? { problem: true } : {}) },
+    ]);
     return change;
   }
 
@@ -230,15 +234,18 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     if (!ref) return undefined;
     const undo = await keepVersion(user, ref, before, clock.now());
     const hasDefault = state.defaults.texts.has(path);
+    const problem = problemOf(ref, after, options.commands);
+    const isProblem = after !== undefined && problem !== undefined;
     return {
       path,
       ref,
       undo,
+      ...(isProblem ? { problem: true } : {}),
       line: changeLine(ref, {
         before,
         after,
         hasDefault,
-        problem: problemOf(ref, after, options.commands),
+        problem,
       }),
     };
   }
@@ -258,7 +265,7 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
       const now = next.unreadable.has(path);
       if (!ref || was === now) continue;
       const before = state.user.texts.get(path);
-      if (now) lines.push({ path, ref, line: unreadableLine(ref) });
+      if (now) lines.push({ path, ref, line: unreadableLine(ref), problem: true });
       else if (next.texts.has(path) && before === next.texts.get(path))
         lines.push({ path, ref, line: readableLine(ref) });
       else if (!next.texts.has(path) && before === undefined)
@@ -282,7 +289,11 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     for (const path of [...next.badNames].sort()) {
       if (state.user.badNames.has(path)) continue;
       const slash = path.indexOf('/');
-      lines.push({ path, line: badNameLine(path.slice(0, slash + 1), path.slice(slash + 1)) });
+      lines.push({
+        path,
+        line: badNameLine(path.slice(0, slash + 1), path.slice(slash + 1)),
+        problem: true,
+      });
     }
     for (const path of [...state.user.badNames].sort())
       if (!next.badNames.has(path)) lines.push({ path, line: badNameGoneLine(path) });

@@ -7921,6 +7921,9 @@
             "type": "string",
             "maxLength": 500,
             "pattern": "^[^\\r\\n]*$"
+          },
+          "problem": {
+            "type": "boolean"
           }
         },
         "required": ["line"]

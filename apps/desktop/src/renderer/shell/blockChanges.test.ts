@@ -46,8 +46,9 @@ test("an outside change shows its line with Undo, and the toast's Undo restores 
   assert.equal(r.toasts.length, 1);
   const toast = r.toasts[0]!;
   assert.equal(toast.message, 'New section Soccer.');
+  assert.equal(toast.kind, 'info');
   assert.equal(toast.undoable, true);
-  assert.deepEqual(toast.actions, [{ id: 'undo', label: 'Undo' }]);
+  assert.deepEqual(toast.actions, [{ id: 'undo', label: 'Undo', keysFrom: 'app.undo' }]);
   assert.equal(r.stack[0]?.entry.label, 'New section Soccer.', 'Z can undo it too');
   toast.onAction?.('undo');
   await settle();
@@ -69,15 +70,41 @@ test('Z undoes an outside change through the same restore, and the toast closes'
   assert.equal(r.restores.length, 1);
 });
 
+test('a skipped or broken outside change wears kind error, with or without Undo', () => {
+  const r = rig();
+  r.send([
+    {
+      line: 'Skipped sections/Bad name.json: a block file name uses only letters.',
+      problem: true,
+    },
+    {
+      line: 'Section Soccer has a problem, so it is skipped: invalid JSON.',
+      ref: SOCCER,
+      undo: 'v3',
+      problem: true,
+    },
+  ]);
+  assert.equal(r.toasts.length, 2);
+  assert.equal(r.toasts[0]?.kind, 'error');
+  assert.equal(r.toasts[0]?.undoable, false);
+  assert.equal(r.toasts[0]?.actions, undefined);
+  assert.equal(r.toasts[1]?.kind, 'error');
+  assert.equal(r.toasts[1]?.undoable, true);
+  assert.deepEqual(r.toasts[1]?.actions, [{ id: 'undo', label: 'Undo', keysFrom: 'app.undo' }]);
+  assert.equal(r.stack.length, 1);
+});
+
 test('a change with nothing to undo is a plain line; several changes are one line each', () => {
   const r = rig();
   r.send([
-    { line: 'Skipped sections/Bad name.json: a block file name uses only letters.' },
+    { line: 'Removed sections/Bad name.json.' },
     { line: 'Removed section Soccer.', ref: SOCCER, undo: 'v3' },
   ]);
   assert.equal(r.toasts.length, 2);
+  assert.equal(r.toasts[0]?.kind, 'info');
   assert.equal(r.toasts[0]?.undoable, false);
   assert.equal(r.toasts[0]?.actions, undefined);
+  assert.equal(r.toasts[1]?.kind, 'info');
   assert.equal(r.toasts[1]?.undoable, true);
   assert.equal(r.stack.length, 1);
 });

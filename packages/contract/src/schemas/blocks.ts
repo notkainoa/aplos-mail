@@ -70,6 +70,7 @@ export const BlockChange = z.object({
   line: Reason,
   ref: z.optional(BlockRef),
   undo: z.optional(line(500)),
+  problem: z.optional(z.boolean()),
 });
 
 /** An edited default beside our updated original, each as the file's text (item 28 "compare"). */

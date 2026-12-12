@@ -102,7 +102,7 @@ export function aiNotices(
     return [
       {
         id: 'noProvider',
-        text: 'No AI provider is set up. Mail shows its subjects and nothing is sent. Add a key below to turn on summaries, drafts and Ask.',
+        text: 'No AI provider is set up. Mail shows its subjects and nothing is sent. Add a key below to turn on summaries, sorting, drafts and Ask.',
       },
     ];
   }

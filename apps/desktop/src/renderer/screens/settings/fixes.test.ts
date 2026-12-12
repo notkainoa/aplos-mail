@@ -322,4 +322,43 @@ describe('ui-settings: third review fixes', () => {
     assert.equal(await first, true);
     assert.deepEqual(loginCalls, [true]);
   });
+
+  test('ai.consent.sorting – allowBackground binds to the cloud/changed Sorting provider when Summaries is local or unchanged', async () => {
+    const grants: { version: number; provider: string; model: string }[] = [];
+    const base = baseSettings();
+    const ollama = { provider: 'ollama', model: 'llama3.2:3b' };
+    const openai = { provider: 'openai', model: 'gpt-5-mini' };
+    const h = harness({
+      data: {
+        settings: {
+          ...base,
+          ai: {
+            ...base.ai,
+            features: {
+              ...base.ai.features,
+              summaries: ollama,
+              plans: ollama,
+              drafts: ollama,
+              sorting: openai,
+            },
+          },
+        },
+        consent: consent({
+          granted: true,
+          currentVersion: 3,
+          needsReconsent: true,
+          provider: 'ollama',
+          model: 'llama3.2:3b',
+        }),
+      },
+      ports: {
+        consentGrant: async args => {
+          grants.push(args);
+        },
+        settingsSet: async () => {},
+      },
+    });
+    await h.actions.allowBackground();
+    assert.deepEqual(grants, [{ version: 3, provider: 'openai', model: 'gpt-5-mini' }]);
+  });
 });

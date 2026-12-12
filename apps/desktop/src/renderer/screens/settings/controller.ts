@@ -9,6 +9,7 @@ import { createAppRegistry } from '../../commands';
 import type { AiFeature, ProviderId } from '../../ui/props';
 import {
   addressPatch,
+  backgroundConsentTarget,
   backgroundPlan,
   capPatch,
   cascadeChoice,
@@ -624,16 +625,16 @@ export function createController(deps: ControllerDeps) {
     /** Allow on the consent card: the engine records the version, provider and model the owner saw. */
     async allowBackground() {
       const d = data();
-      const s = d.settings.ai.features.summaries;
       const consent = d.consent;
       // No consent record, no version to agree to — the card only opens with one anyway.
       if (!consent) return;
+      const target = backgroundConsentTarget(consent, d.settings, d.providers);
       deps.setView({ consentCard: false });
       const ok = await guard('save your choice', () =>
         ports.consentGrant({
           version: consent.currentVersion,
-          provider: s.provider,
-          model: s.model,
+          provider: target.provider,
+          model: target.model,
         }),
       );
       if (ok) await set({ ai: { background: true } }, 'turn on background summaries');

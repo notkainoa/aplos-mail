@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { BlockPreviewResult, type BlocksSnapshot, type Frame } from '@aplos/contract';
+import { BlockChange, BlockPreviewResult, type BlocksSnapshot, type Frame } from '@aplos/contract';
 import { nodeBlockFiles } from '../../../../apps/desktop/src/host/blocks/files';
 import { BUNDLED_DEFAULT_PATHS, bundledDefaults } from '../../src/blocks/live/defaults';
 import { openBlocksService } from '../../src/blocks/live/service';
@@ -148,6 +148,34 @@ test("an outside edit's frame carries its line and Undo; Aplos's own writes carr
     [],
     'no line for what Aplos wrote itself',
   );
+});
+
+test('a broken or badly named outside edit marks problem true and clamps long lines', async t => {
+  const root = await userFolder(t);
+  const { session, read } = await engineOver(t, root);
+  const frames: Frame[] = framesOf(session);
+  await read();
+
+  // Badly named file: skipped with problem: true and no undo.
+  await put(root, 'sections/My Soccer.json', SOCCER);
+  const badName = await until(() => blocksFrames(frames).find(f => f.changes?.length));
+  const badChange = BlockChange.parse(badName.changes?.[0]);
+  assert.equal(badChange.problem, true);
+  assert.equal(badChange.undo, undefined);
+
+  // Broken block file whose validation reason is very long: problem: true and clamped to <= 2000 chars.
+  const seen = blocksFrames(frames).length;
+  const hugeBadKey = 'x'.repeat(2_500);
+  await put(root, 'sections/Broken.json', JSON.stringify({ title: 'Broken', [hugeBadKey]: 1 }));
+  const broken = await until(() =>
+    blocksFrames(frames)
+      .slice(seen)
+      .find(f => f.changes?.length),
+  );
+  const brokenChange = BlockChange.parse(broken.changes?.[0]);
+  assert.equal(brokenChange.problem, true);
+  assert.ok(brokenChange.undo, 'a broken file with a valid name can be undone');
+  assert.ok(brokenChange.line.length <= 2_000);
 });
 
 test('Reset restores the default and keeps your copy for restore', async t => {

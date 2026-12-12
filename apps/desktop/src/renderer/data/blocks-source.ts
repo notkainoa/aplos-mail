@@ -10,6 +10,7 @@ export interface OutsideBlockChange {
   readonly line: string;
   readonly ref?: BlockRef;
   readonly undo?: string;
+  readonly problem?: boolean;
 }
 
 /** Calls `onChanges` with the outside changes each `Blocks/changed` frame carries; returns the unsubscribe. */

@@ -105,10 +105,11 @@ function summaryOf(ref: BlockRef, text: string | undefined, commands?: CommandRe
   return previewBlock(file as Parameters<typeof previewBlock>[0], { commands }).summary;
 }
 
-const changeOf = ({ line, ref, undo }: ChangeLine): BlockChange => ({
-  line,
+const changeOf = ({ line, ref, undo, problem }: ChangeLine): BlockChange => ({
+  line: clampReason(line),
   ...(ref ? { ref } : {}),
   ...(undo ? { undo } : {}),
+  ...(problem ? { problem: true } : {}),
 });
 
 function speedOf(ref: BlockRef, block: BlockBodies[BlockFileKind]): BlockPreviewSpeed {

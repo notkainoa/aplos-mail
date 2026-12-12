@@ -5,6 +5,9 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   accountRows,
+  backgroundAllLocal,
+  backgroundConsentTarget,
+  backgroundLine,
   backgroundPlan,
   capNote,
   capPatch,
@@ -15,6 +18,7 @@ import {
   featureRows,
   featurePatch,
   hostedRows,
+  HOW_MAIL_IS_USED,
   inversePatch,
   keySourceLine,
   leaseLine,
@@ -23,6 +27,7 @@ import {
   mergePatch,
   navItems,
   notifyRows,
+  preloadFeatureProviders,
   queueRows,
   reconnectKind,
   removeDisabledReason,
@@ -350,6 +355,25 @@ describe('AI: key source, Remove, providers', () => {
       ['noProvider'],
     );
     assert.match(notices[0].text, /No AI provider is set up/);
+    assert.match(notices[0].text, /summaries, sorting, drafts and Ask/);
+    assert.match(HOW_MAIL_IS_USED[0]!.body, /Ask, Summaries, Sorting, Drafts or Plans/);
+  });
+
+  test('preloadFeatureProviders includes Groq when sorting is omitted or undefined without throwing', () => {
+    const ollama = { provider: 'ollama', model: 'llama3.2:3b' };
+    const omitted = {
+      ask: ollama,
+      summaries: ollama,
+      drafts: ollama,
+      plans: ollama,
+      voice: ollama,
+    };
+    assert.deepEqual(preloadFeatureProviders(omitted), ['ollama', 'groq']);
+    assert.deepEqual(preloadFeatureProviders({ ...omitted, sorting: undefined }), [
+      'ollama',
+      'groq',
+    ]);
+    assert.deepEqual(preloadFeatureProviders({ ...omitted, sorting: ollama }), ['ollama']);
   });
 
   test('an unknown stored provider id passes through to the picker instead of becoming Groq', () => {
@@ -392,6 +416,87 @@ describe('consent re-review and the background switch', () => {
     assert.deepEqual(backgroundPlan(consent({ needsReconsent: true }), true), ['openCard']);
     assert.deepEqual(backgroundPlan(consent({ granted: false }), true), ['openCard']);
     assert.deepEqual(backgroundPlan(consent(), false), ['disable', 'revoke']);
+  });
+
+  test('consentView and backgroundConsentTarget surface a cloud or changed Sorting provider honestly', () => {
+    const base = baseSettings();
+    const list = providers();
+    const ollama = { provider: 'ollama', model: 'llama3.2:3b' };
+    const openai = { provider: 'openai', model: 'gpt-5-mini' };
+
+    // Summaries is local Ollama while Sorting is cloud Groq (omitted → default) or OpenAI.
+    const localSummariesCloudSorting = {
+      ...base,
+      ai: {
+        ...base.ai,
+        features: {
+          ...base.ai.features,
+          summaries: ollama,
+          plans: ollama,
+          drafts: ollama,
+          sorting: openai,
+        },
+      },
+    };
+    assert.deepEqual(
+      backgroundConsentTarget(consent({ granted: false }), localSummariesCloudSorting, list),
+      openai,
+    );
+    assert.deepEqual(
+      consentView(
+        consent({ needsReconsent: true, provider: 'ollama', model: 'llama3.2:3b' }),
+        localSummariesCloudSorting,
+        list,
+      ),
+      { state: 'review', provider: 'openai', model: 'gpt-5-mini' },
+    );
+    assert.equal(backgroundAllLocal(localSummariesCloudSorting, list), false);
+    assert.match(backgroundLine(localSummariesCloudSorting), /Ollama and OpenAI/);
+
+    // Summaries stayed Groq while Sorting moved to OpenAI (re-consent triggered by Sorting).
+    const sortingMoved = {
+      ...base,
+      ai: { ...base.ai, features: { ...base.ai.features, sorting: openai } },
+    };
+    assert.deepEqual(consentView(consent({ needsReconsent: true }), sortingMoved, list), {
+      state: 'review',
+      provider: 'openai',
+      model: 'gpt-5-mini',
+    });
+
+    // Summaries stayed Groq while Sorting moved to another Groq model.
+    const sortingModelChanged = {
+      ...base,
+      ai: {
+        ...base.ai,
+        features: {
+          ...base.ai.features,
+          sorting: { provider: 'groq', model: 'llama-3.3-70b-versatile' },
+        },
+      },
+    };
+    assert.deepEqual(consentView(consent({ needsReconsent: true }), sortingModelChanged, list), {
+      state: 'review',
+      provider: 'groq',
+      model: 'llama-3.3-70b-versatile',
+    });
+
+    // Only when every background feature is local does backgroundAllLocal return true.
+    const allLocal = {
+      ...base,
+      ai: {
+        ...base.ai,
+        features: {
+          ...base.ai.features,
+          summaries: ollama,
+          sorting: ollama,
+          plans: ollama,
+          drafts: ollama,
+        },
+      },
+    };
+    assert.equal(backgroundAllLocal(allLocal, list), true);
+    assert.deepEqual(backgroundConsentTarget(consent({ granted: false }), allLocal, list), ollama);
   });
 });
 

@@ -58,9 +58,10 @@ async function restoreOrSay(
 export function showOutsideChange(change: OutsideBlockChange, deps: OutsideChangeDeps): void {
   seq += 1;
   const id = `blocks-outside-${seq}`;
+  const kind = change.problem ? 'error' : 'info';
   const { ref, undo } = change;
   if (!ref || !undo) {
-    deps.pushToast({ id, kind: 'info', message: change.line, undoable: false });
+    deps.pushToast({ id, kind, message: change.line, undoable: false });
     return;
   }
   // Whichever of Z and the toast's Undo comes first runs the restore; the other finds nothing left to do.
@@ -74,10 +75,10 @@ export function showOutsideChange(change: OutsideBlockChange, deps: OutsideChang
   const handle = deps.pushUndoEntry({ label: change.line, undo: run });
   deps.pushToast({
     id,
-    kind: 'info',
+    kind,
     message: change.line,
     undoable: true,
-    actions: [{ id: 'undo', label: 'Undo' }],
+    actions: [{ id: 'undo', label: 'Undo', keysFrom: 'app.undo' }],
     onAction: () => {
       handle.forget();
       void run();
