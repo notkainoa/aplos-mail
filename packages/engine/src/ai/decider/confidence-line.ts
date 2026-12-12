@@ -8,6 +8,8 @@ import { JOB_SECTION, type DecidedBy, type RecordWrite, type Treatment } from '.
  */
 
 export const CONFIDENCE_LINE_FALLBACK = 0.8;
+/** Lowest confidence threshold the scorer or reader accepts; below 0.5 a model is below even odds. */
+export const MIN_CONFIDENCE_LINE = 0.5;
 
 export interface AccuracyScore {
   correct: number;
@@ -90,10 +92,14 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /** Reads the measured line, falling back whenever the file is absent, unmeasured or malformed. */
-export function readConfidenceLine(data: unknown = measuredLine): number {
-  if (!isObject(data)) return CONFIDENCE_LINE_FALLBACK;
-  const sureAt = data.sureAt;
-  return typeof sureAt === 'number' && sureAt > 0 && sureAt <= 1
+export function readConfidenceLine(...args: [] | [data: unknown]): number {
+  const source = args.length === 0 ? measuredLine : args[0];
+  if (!isObject(source)) return CONFIDENCE_LINE_FALLBACK;
+  const sureAt = source.sureAt;
+  return typeof sureAt === 'number' &&
+    Number.isFinite(sureAt) &&
+    sureAt >= MIN_CONFIDENCE_LINE &&
+    sureAt <= 1
     ? sureAt
     : CONFIDENCE_LINE_FALLBACK;
 }
@@ -119,15 +125,22 @@ const HIDDEN_SIDE = new Set<Job>(['record', 'other']);
 const NOT_SHOWN_SECTIONS = new Set(['everythingElse', 'records']);
 const MUST_STAY_VISIBLE = new Set<Job>(['ask', 'update', 'newPerson']);
 const GRID_STEPS = 100;
+const MIN_GRID_STEP = Math.round(MIN_CONFIDENCE_LINE * GRID_STEPS);
 
-/** Every grid step and observed confidence, ascending; equality matters because the decider uses `>=`. */
+/** Every grid step at or above `MIN_CONFIDENCE_LINE` and observed confidence in `[0.5, 1]`, ascending. */
 export function confidenceLineCandidates(rows: readonly ConfidenceLineRow[]): number[] {
   const values = new Map<string, number>();
   const add = (value: number) => {
-    if (Number.isFinite(value) && value >= 0 && value <= 1) values.set(String(value), value);
+    if (Number.isFinite(value) && value >= MIN_CONFIDENCE_LINE && value <= 1) {
+      values.set(String(value), value);
+    }
   };
-  for (let step = 0; step <= GRID_STEPS; step += 1) add(step / GRID_STEPS);
-  for (const row of rows) if (row.confidence !== null) add(row.confidence);
+  for (let step = MIN_GRID_STEP; step <= GRID_STEPS; step += 1) {
+    add(step / GRID_STEPS);
+  }
+  for (const row of rows) {
+    if (row.confidence !== null) add(row.confidence);
+  }
   return [...values.values()].sort((a, b) => a - b);
 }
 
@@ -188,10 +201,13 @@ function scoreCandidate(
     const outcome = outcomeAt(row, sureAt);
     const hiddenNow = outcome.hidden;
     const wronglyHiddenNow = MUST_STAY_VISIBLE.has(row.expectedJob) && hiddenNow;
+    const wronglyVisibleNow = HIDDEN_SIDE.has(row.expectedJob) && !hiddenNow;
     if (hiddenNow) hidden += 1;
     if (wronglyHiddenNow) wronglyHidden += 1;
-    // Job 2's baseline measures the job; a correctly named visible job still counts when it is hidden.
-    if (outcome.job !== row.expectedJob || wronglyHiddenNow) wrongPlacement += 1;
+    // Job 2's baseline measures the job; visible mail hidden away or hidden-side mail leaked onto Home also counts.
+    if (outcome.job !== row.expectedJob || wronglyHiddenNow || wronglyVisibleNow) {
+      wrongPlacement += 1;
+    }
   }
   const total = rows.length;
   const baselineWrong = baseline.total - baseline.correct;
@@ -204,7 +220,7 @@ function scoreCandidate(
     wronglyHiddenRate: hidden ? wronglyHidden / hidden : 0,
     wrongPlacement,
     wrongPlacementRate: total ? wrongPlacement / total : 0,
-    passes: sureAt > 0 && total > 0 && wronglyHidden === 0 && noWorse,
+    passes: sureAt >= MIN_CONFIDENCE_LINE && total > 0 && wronglyHidden === 0 && noWorse,
   };
 }
 
@@ -218,8 +234,7 @@ function baselineOf(score: AccuracyScore) {
   };
 }
 
-const NO_SAFE_LINE =
-  'No threshold above zero has zero wrongly hidden mail and stays no worse than the baseline';
+const NO_SAFE_LINE = `No threshold at or above ${MIN_CONFIDENCE_LINE} has zero wrongly hidden mail and stays no worse than the baseline`;
 
 /**
  * Scores every candidate line and picks the lowest usable one. There is no silent unsafe pick: if no candidate has

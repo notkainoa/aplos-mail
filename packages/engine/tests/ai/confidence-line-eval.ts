@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { AiChatRequest, AiChatTurn } from '../../src/ports/ai';
 import { fromPerson, type RecordWrite } from '../../src/ai/record';
 import { localDay } from '../../src/ai/providers';
@@ -18,7 +18,7 @@ import {
   type ConfidenceLineResult,
   type DeciderItem,
 } from '../../src/ai/decider';
-import { JOBS, loadJobCases, type Job, type JobCase } from './jobs-corpus';
+import { corpusVersion, loadJobCases, type Job, type JobCase } from './jobs-corpus';
 
 /*
  * Measures the confidence line on Job 2's 980-case corpus against Groq and, with `--write`, updates
@@ -30,10 +30,46 @@ import { JOBS, loadJobCases, type Job, type JobCase } from './jobs-corpus';
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const DATA_FILE = new URL('../../src/ai/decider/confidence-line.json', import.meta.url);
+const GROQ_TIMEOUT_MS = 60_000;
+const MAX_GROQ_ATTEMPTS = 8;
+const MAX_RETRY_AFTER_SECONDS = 120;
 
 type Baseline = { full: Record<Job | 'overall', AccuracyScore> };
 
+interface GroqBody {
+  choices: { message: { content: string | null }; finish_reason?: string }[];
+  usage?: { prompt_tokens: number; completion_tokens: number };
+}
+
 const sleep = (ms: number) => new Promise(done => setTimeout(done, ms));
+
+/** Validates `DECIDER_EVAL_BATCH` as a positive integer so `chunks()` never receives `NaN` or zero. */
+export function parseBatchSize(raw: string | undefined, fallback: number): number {
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const parsed = Number(raw.trim());
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+    throw new Error(
+      `Invalid DECIDER_EVAL_BATCH=${JSON.stringify(raw)}: expected a positive integer`,
+    );
+  }
+  return parsed;
+}
+
+/** Parses numeric seconds or an HTTP-date `retry-after` header; invalid headers yield 0 instead of `NaN`. */
+export function parseRetryAfterSeconds(header: string | null, nowMs = Date.now()): number {
+  if (!header) return 0;
+  const trimmed = header.trim();
+  if (!trimmed) return 0;
+  const numeric = Number(trimmed);
+  if (Number.isFinite(numeric)) {
+    return numeric > 0 ? numeric : 0;
+  }
+  const targetMs = Date.parse(trimmed);
+  if (Number.isFinite(targetMs)) {
+    return Math.max(0, Math.ceil((targetMs - nowMs) / 1000));
+  }
+  return 0;
+}
 
 function groqBody(req: AiChatRequest) {
   return JSON.stringify({
@@ -49,38 +85,64 @@ async function groqOnce(req: AiChatRequest, key: string) {
     method: 'POST',
     headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
     body: groqBody(req),
+    signal: AbortSignal.timeout(GROQ_TIMEOUT_MS),
   });
 }
 
-/** Retries rate limits and server errors; the decider itself treats any throw as "use the plain facts". */
+function parseGroqTurn(body: GroqBody): AiChatTurn {
+  const choice = body.choices[0];
+  return {
+    content: choice?.message.content ?? '',
+    toolCalls: [],
+    finishReason: choice?.finish_reason,
+    usage: body.usage && {
+      prompt: body.usage.prompt_tokens,
+      completion: body.usage.completion_tokens,
+    },
+  };
+}
+
+async function waitRetry(attempt: number, label: string, detail: string) {
+  const delaySec = 2 * (attempt + 1);
+  console.error(`${label}: ${detail}; waiting ${delaySec}s`);
+  await sleep(delaySec * 1000);
+}
+
+/** Retries transient network errors, timeouts, rate limits and server errors. */
 async function groqChat(req: AiChatRequest, key: string): Promise<AiChatTurn> {
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const response = await groqOnce(req, key);
+  let lastError: unknown;
+  for (let attempt = 0; attempt < MAX_GROQ_ATTEMPTS; attempt += 1) {
+    let response: Response;
+    try {
+      response = await groqOnce(req, key);
+    } catch (error) {
+      lastError = error;
+      if (attempt === MAX_GROQ_ATTEMPTS - 1) throw error;
+      await waitRetry(attempt, 'groq network error', String(error).slice(0, 200));
+      continue;
+    }
     if (response.ok) {
-      const body = (await response.json()) as {
-        choices: { message: { content: string | null }; finish_reason?: string }[];
-        usage?: { prompt_tokens: number; completion_tokens: number };
-      };
-      const choice = body.choices[0];
-      return {
-        content: choice?.message.content ?? '',
-        toolCalls: [],
-        finishReason: choice?.finish_reason,
-        usage: body.usage && {
-          prompt: body.usage.prompt_tokens,
-          completion: body.usage.completion_tokens,
-        },
-      };
+      try {
+        return parseGroqTurn((await response.json()) as GroqBody);
+      } catch (error) {
+        lastError = error;
+        if (attempt === MAX_GROQ_ATTEMPTS - 1) throw error;
+        await waitRetry(attempt, 'groq body read error', String(error).slice(0, 200));
+        continue;
+      }
     }
     if (response.status !== 429 && response.status < 500) {
       throw new Error(`groq ${response.status}: ${(await response.text()).slice(0, 200)}`);
     }
-    const wait = Number(response.headers.get('retry-after') ?? '0');
-    if (wait > 120) throw new Error(`groq ${response.status}: retry after ${wait}s (daily limit?)`);
-    console.error(`groq ${response.status}: waiting ${Math.max(wait, 2 * (attempt + 1))}s`);
-    await sleep(Math.max(wait * 1000, 2000 * (attempt + 1)));
+    const wait = parseRetryAfterSeconds(response.headers.get('retry-after'));
+    if (wait > MAX_RETRY_AFTER_SECONDS) {
+      throw new Error(`groq ${response.status}: retry after ${wait}s (daily limit?)`);
+    }
+    const delaySec = Math.max(wait, 2 * (attempt + 1));
+    console.error(`groq ${response.status}: waiting ${delaySec}s`);
+    await sleep(delaySec * 1000);
   }
-  throw new Error('groq: still rate limited');
+  throw lastError instanceof Error ? lastError : new Error('groq: still rate limited');
 }
 
 function item(c: JobCase): DeciderItem {
@@ -103,25 +165,6 @@ function rowOf(c: JobCase, write: RecordWrite | undefined) {
     },
     write,
   );
-}
-
-function hashFile(hash: ReturnType<typeof createHash>, file: URL) {
-  hash.update(readFileSync(file));
-}
-
-/** `<case count>:<hash>` of the exact corpus JSON bytes in load order. */
-function corpusVersion() {
-  const hash = createHash('sha256');
-  for (const job of JOBS) {
-    hashFile(hash, new URL(`./jobs-corpus/${job}.json`, import.meta.url));
-  }
-  const growth = new URL('./jobs-corpus/growth/', import.meta.url);
-  for (const file of readdirSync(growth)
-    .filter(name => name.endsWith('.json'))
-    .sort()) {
-    hashFile(hash, new URL(file, growth));
-  }
-  return `${loadJobCases().length}:${hash.digest('hex').slice(0, 16)}`;
 }
 
 function percent(rate: number) {
@@ -151,6 +194,9 @@ function report(result: ConfidenceLineResult, data: ConfidenceLineFile) {
     if (fallback) candidateLines(`At fallback ${CONFIDENCE_LINE_FALLBACK}:`, fallback);
     const fewest = Math.min(...result.candidates.map(candidate => candidate.wronglyHidden));
     console.log(`Fewest wrongly hidden at any candidate: ${fewest}`);
+    console.log(
+      'Note: the offline sureAt: 0 capture pass calibrates recorded final answers and does not re-verify 20b -> 120b escalations at a chosen threshold.',
+    );
     return;
   }
   const chosen = result.chosen;
@@ -158,6 +204,21 @@ function report(result: ConfidenceLineResult, data: ConfidenceLineFile) {
   console.log(`Confidence line: ${chosen.sureAt}`);
   console.log(`Passing candidates: ${passing.length}/${result.candidates.length}`);
   candidateLines('Chosen:', chosen);
+  console.log(
+    `Note: the offline sureAt: 0 capture pass calibrates recorded final answers and does not re-verify 20b -> 120b escalations at chosen.sureAt (${chosen.sureAt}).`,
+  );
+}
+
+function writeJsonAtomic(file: URL, data: ConfidenceLineFile) {
+  const targetPath = fileURLToPath(file);
+  const tempPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    writeFileSync(tempPath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+    renameSync(tempPath, targetPath);
+  } catch (error) {
+    rmSync(tempPath, { force: true });
+    throw error;
+  }
 }
 
 function writeData(data: ConfidenceLineFile, failed: number) {
@@ -171,7 +232,7 @@ function writeData(data: ConfidenceLineFile, failed: number) {
     );
     return;
   }
-  writeFileSync(DATA_FILE, `${JSON.stringify(data, null, 2)}\n`);
+  writeJsonAtomic(DATA_FILE, data);
   console.log('Wrote packages/engine/src/ai/decider/confidence-line.json');
 }
 
@@ -201,7 +262,7 @@ async function main() {
   };
   const config = {
     ...DEFAULT_DECIDER_CONFIG,
-    batchSize: Number(process.env.DECIDER_EVAL_BATCH ?? DEFAULT_DECIDER_CONFIG.batchSize),
+    batchSize: parseBatchSize(process.env.DECIDER_EVAL_BATCH, DEFAULT_DECIDER_CONFIG.batchSize),
     dailyCap: { enabled: false, tokens: 0 },
     sureAt: 0,
   };
@@ -216,7 +277,7 @@ async function main() {
   const data = confidenceLineData(result, {
     model: `${config.decisions.model} + ${config.thinking.model}`,
     date: new Date().toISOString(),
-    setVersion: corpusVersion(),
+    setVersion: corpusVersion(cases),
   });
   report(result, data);
   writeData(data, failed);
@@ -225,4 +286,15 @@ async function main() {
   console.log(`Tokens: ${tokens}. Time: ${Math.round((Date.now() - started) / 1000)}s.`);
 }
 
-await main();
+function isEntrypoint() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isEntrypoint()) {
+  await main();
+}

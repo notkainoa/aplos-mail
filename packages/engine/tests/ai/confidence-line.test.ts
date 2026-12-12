@@ -4,8 +4,11 @@ import { readFileSync } from 'node:fs';
 import type { AiChatRequest, AiChatTurn } from '../../src/ports/ai';
 import type { LaneInput } from '../../src/ports/content';
 import { fromPerson } from '../../src/ai/record';
+import measuredLine from '../../src/ai/decider/confidence-line.json' with { type: 'json' };
 import {
   CONFIDENCE_LINE_FALLBACK,
+  MIN_CONFIDENCE_LINE,
+  confidenceLineCandidates,
   confidenceLineData,
   confidenceLineRow,
   decideMany,
@@ -19,7 +22,8 @@ import {
   type ConfidenceLineRow,
   type DeciderItem,
 } from '../../src/ai/decider';
-import { loadJobCases, type Job, type JobCase } from './jobs-corpus';
+import { parseBatchSize, parseRetryAfterSeconds } from './confidence-line-eval';
+import { corpusVersion, loadJobCases, type Job, type JobCase } from './jobs-corpus';
 
 /* The confidence-line scorer and its checked-in measurement, with fake models only: no network and no Groq. */
 
@@ -129,7 +133,18 @@ function baseline(): AccuracyScore {
 }
 
 test('readConfidenceLine reads a valid measured line and falls back on every unsafe shape', () => {
-  assert.equal(readConfidenceLine({ sureAt: 0.72 }), 0.72);
+  assert.equal(readConfidenceLine({ sureAt: MIN_CONFIDENCE_LINE }), MIN_CONFIDENCE_LINE);
+  assert.equal(
+    readConfidenceLine({
+      sureAt: 0.72,
+      model: 'openai/gpt-oss-20b + openai/gpt-oss-120b',
+      date: '2026-12-11T00:00:00.000Z',
+      setVersion: '980:test',
+      reason: null,
+      summary: null,
+    }),
+    0.72,
+  );
   assert.equal(readConfidenceLine({ sureAt: 0.85 }), 0.85);
   assert.equal(readConfidenceLine({ sureAt: 1 }), 1);
   const invalid = [
@@ -141,6 +156,8 @@ test('readConfidenceLine reads a valid measured line and falls back on every uns
     { sureAt: undefined },
     { sureAt: '0.72' },
     { sureAt: 0 },
+    { sureAt: 0.01 },
+    { sureAt: 0.49 },
     { sureAt: -0.1 },
     { sureAt: 1.01 },
     { sureAt: Number.NaN },
@@ -148,6 +165,15 @@ test('readConfidenceLine reads a valid measured line and falls back on every uns
   ];
   for (const value of invalid) {
     assert.equal(readConfidenceLine(value), CONFIDENCE_LINE_FALLBACK);
+  }
+  const mutable = measuredLine as { sureAt: number | null };
+  const previous = mutable.sureAt;
+  try {
+    mutable.sureAt = 0.72;
+    assert.equal(readConfidenceLine(), 0.72);
+    assert.equal(readConfidenceLine(undefined), CONFIDENCE_LINE_FALLBACK);
+  } finally {
+    mutable.sureAt = previous;
   }
 });
 
@@ -158,7 +184,7 @@ test('DEFAULT_DECIDER_CONFIG reads the checked-in line instead of hard-coding th
   for (const field of ['sureAt', 'model', 'date', 'setVersion', 'reason', 'summary']) {
     assert.ok(Object.hasOwn(checked, field), field);
   }
-  assert.match(String(checked.setVersion), /^\d+:[0-9a-f]{16}$/);
+  assert.equal(checked.setVersion, corpusVersion(loadJobCases()));
   if (checked.sureAt === null) {
     assert.ok(checked.model === null || typeof checked.model === 'string');
     assert.ok(checked.date === null || typeof checked.date === 'string');
@@ -170,8 +196,11 @@ test('DEFAULT_DECIDER_CONFIG reads the checked-in line instead of hard-coding th
     assert.equal(typeof checked.date, 'string');
     assert.equal(typeof checked.summary, 'object');
   }
+  assert.equal(DEFAULT_DECIDER_CONFIG.sureAt, readConfidenceLine());
   assert.equal(DEFAULT_DECIDER_CONFIG.sureAt, readConfidenceLine(checked));
-  assert.ok(DEFAULT_DECIDER_CONFIG.sureAt > 0 && DEFAULT_DECIDER_CONFIG.sureAt <= 1);
+  assert.ok(
+    DEFAULT_DECIDER_CONFIG.sureAt >= MIN_CONFIDENCE_LINE && DEFAULT_DECIDER_CONFIG.sureAt <= 1,
+  );
 });
 
 test('decideMany uses a measured custom line for escalation', async () => {
@@ -250,7 +279,7 @@ test('a fake-model run over the full 980-case corpus records labels and applies 
     row =>
       ['ask', 'update', 'newPerson'].includes(row.expectedJob) &&
       row.decidedBy === 'facts' &&
-      (row.section === 'everythingElse' || row.treatment === 'hidden'),
+      (row.section === 'everythingElse' || row.section === 'records' || row.treatment === 'hidden'),
   );
   assert.equal(
     fullResult.ok,
@@ -273,8 +302,14 @@ test('a fake-model run over the full 980-case corpus records labels and applies 
     )
     .slice(0, 4);
   const correctlyHiddenRows = rows
-    .filter(row => row.expectedJob === 'other' && row.job === 'other')
-    .slice(0, 20);
+    .filter(
+      row =>
+        row.expectedJob === 'other' &&
+        row.job === 'other' &&
+        (row.section === 'everythingElse' || row.treatment === 'hidden'),
+    )
+    .slice(0, 20)
+    .map(row => (row.decidedBy === 'decisions' ? { ...row, confidence: 0.9 } : row));
   assert.equal(wronglyHiddenModelRows.length, 4);
   assert.equal(correctlyHiddenRows.length, 20);
   const subset = [...wronglyHiddenModelRows, ...correctlyHiddenRows];
@@ -282,12 +317,17 @@ test('a fake-model run over the full 980-case corpus records labels and applies 
   assert.ok(result.ok, result.reason ?? 'no line');
   assert.equal(result.sureAt, 0.61);
   assert.equal(result.chosen?.wronglyHidden, 0);
+  assert.equal(result.chosen?.hidden, 20);
   assert.ok(result.chosen);
   assert.ok(
     result.chosen.wrongPlacement * baseline().total <=
       (baseline().total - baseline().correct) * result.chosen.total,
     'wrong placement stays no worse than the recorded baseline',
   );
+  const tooHigh = result.candidates.find(candidate => candidate.sureAt === 1);
+  assert.equal(tooHigh?.wronglyHidden, 0);
+  assert.equal(tooHigh?.passes, false);
+  assert.ok((tooHigh?.wrongPlacement ?? 0) > result.chosen.wrongPlacement);
 });
 
 test('the scorer picks the lowest threshold with zero wrongly hidden mail', () => {
@@ -424,4 +464,145 @@ test('the scorer shapes valid checked-in data with exact summary counts', () => 
   });
   assert.equal(readConfidenceLine(data), 0.61);
   assert.deepEqual(JSON.parse(JSON.stringify(data)), data);
+});
+
+test('raising sureAt above legitimate hidden-side mail increases wrongPlacement and fails noWorse', () => {
+  const rows = [
+    scoredRow({ id: 'visible-wrong', expectedJob: 'ask', confidence: 0.85 }),
+    scoredRow({ id: 'promo-1', expectedJob: 'other', job: 'other', confidence: 0.75 }),
+    scoredRow({
+      id: 'receipt-1',
+      expectedJob: 'record',
+      job: 'record',
+      section: 'records',
+      treatment: 'full',
+      confidence: 0.75,
+    }),
+    scoredRow({ id: 'promo-2', expectedJob: 'other', job: 'other', confidence: 0.75 }),
+  ];
+  const result = scoreConfidenceLine(rows, { correct: 3, total: 4 });
+  const at75 = result.candidates.find(candidate => candidate.sureAt === 0.75);
+  assert.equal(at75?.hidden, 4);
+  assert.equal(at75?.wronglyHidden, 1);
+  assert.equal(at75?.wrongPlacement, 1);
+  assert.equal(at75?.passes, false);
+
+  const at86 = result.candidates.find(candidate => candidate.sureAt === 0.86);
+  assert.equal(at86?.hidden, 0);
+  assert.equal(at86?.wronglyHidden, 0);
+  assert.equal(at86?.wrongPlacement, 4);
+  assert.equal(at86?.passes, false);
+
+  const atOne = result.candidates.find(candidate => candidate.sureAt === 1);
+  assert.equal(atOne?.hidden, 0);
+  assert.equal(atOne?.wronglyHidden, 0);
+  assert.equal(atOne?.wrongPlacement, 4);
+  assert.equal(atOne?.passes, false);
+
+  assert.equal(result.ok, false);
+  assert.equal(result.sureAt, null);
+});
+
+test('candidate sweep floors at MIN_CONFIDENCE_LINE and never picks a sub-0.5 threshold', () => {
+  const rows = [
+    scoredRow({ id: 'hidden-1', confidence: 0.9 }),
+    scoredRow({ id: 'hidden-2', confidence: 0.85 }),
+    scoredRow({
+      id: 'low-visible',
+      expectedJob: 'ask',
+      job: 'ask',
+      section: 'needsYou',
+      treatment: 'full',
+      confidence: 0.12,
+    }),
+  ];
+  const candidates = confidenceLineCandidates(rows);
+  assert.equal(candidates[0], MIN_CONFIDENCE_LINE);
+  assert.ok(candidates.every(value => value >= MIN_CONFIDENCE_LINE && value <= 1));
+  const result = scoreConfidenceLine(rows, { correct: 3, total: 3 });
+  assert.equal(result.ok, true);
+  assert.equal(result.sureAt, MIN_CONFIDENCE_LINE);
+});
+
+test('scoreConfidenceLine handles empty rows and rejects invalid baseline scores', () => {
+  const empty = scoreConfidenceLine([], { correct: 3, total: 4 });
+  assert.equal(empty.ok, false);
+  assert.equal(empty.sureAt, null);
+  assert.equal(empty.total, 0);
+  assert.equal(empty.reason, 'No emails were scored');
+  assert.equal(
+    empty.candidates.every(candidate => !candidate.passes),
+    true,
+  );
+
+  const invalidBaselines: AccuracyScore[] = [
+    { correct: 0, total: 0 },
+    { correct: 0, total: -1 },
+    { correct: 5, total: 4 },
+    { correct: -1, total: 4 },
+    { correct: 1.5, total: 4 },
+    { correct: 1, total: 4.5 },
+    { correct: Number.NaN, total: 4 },
+  ];
+  for (const invalid of invalidBaselines) {
+    assert.throws(() => scoreConfidenceLine([], invalid), /baseline score is invalid/);
+  }
+});
+
+test('NaN, out-of-range, null confidences and sure:false rows are never treated as sure', () => {
+  const weirdConfidences: (number | null)[] = [
+    Number.NaN,
+    -0.2,
+    1.5,
+    Number.POSITIVE_INFINITY,
+    null,
+  ];
+  const rows = [
+    ...weirdConfidences.map((confidence, i) =>
+      scoredRow({ id: `weird-visible-${i}`, expectedJob: 'ask', job: 'other', confidence }),
+    ),
+    scoredRow({
+      id: 'unsure-high-visible',
+      expectedJob: 'ask',
+      job: 'other',
+      confidence: 0.99,
+      sure: false,
+    }),
+    scoredRow({
+      id: 'unsure-high-hidden',
+      expectedJob: 'other',
+      job: 'other',
+      confidence: 0.99,
+      sure: false,
+    }),
+  ];
+  const candidates = confidenceLineCandidates(rows);
+  assert.ok(
+    candidates.every(value => Number.isFinite(value) && value >= MIN_CONFIDENCE_LINE && value <= 1),
+  );
+
+  const result = scoreConfidenceLine(rows, { correct: 0, total: rows.length });
+  const atFloor = result.candidates.find(candidate => candidate.sureAt === MIN_CONFIDENCE_LINE);
+  assert.equal(atFloor?.hidden, 0);
+  assert.equal(atFloor?.wronglyHidden, 0);
+  assert.equal(atFloor?.wrongPlacement, rows.length);
+});
+
+test('confidence-line-eval guards batch size and retry-after parsing', () => {
+  assert.equal(parseBatchSize(undefined, 10), 10);
+  assert.equal(parseBatchSize('', 10), 10);
+  assert.equal(parseBatchSize('25', 10), 25);
+  for (const bad of ['abc', 'NaN', '0', '-5', '1.5', 'Infinity']) {
+    assert.throws(() => parseBatchSize(bad, 10), /Invalid DECIDER_EVAL_BATCH/);
+  }
+
+  const now = Date.UTC(2026, 11, 12, 0, 0, 0);
+  assert.equal(parseRetryAfterSeconds(null, now), 0);
+  assert.equal(parseRetryAfterSeconds('', now), 0);
+  assert.equal(parseRetryAfterSeconds('not-a-number', now), 0);
+  assert.equal(parseRetryAfterSeconds('NaN', now), 0);
+  assert.equal(parseRetryAfterSeconds('-3', now), 0);
+  assert.equal(parseRetryAfterSeconds('12', now), 12);
+  assert.equal(parseRetryAfterSeconds(new Date(now + 30_000).toUTCString(), now), 30);
+  assert.equal(parseRetryAfterSeconds(new Date(now - 30_000).toUTCString(), now), 0);
 });
