@@ -20,8 +20,11 @@ test('a section added outside Aplos shows "New section Soccer." with Undo, and U
     const failures: string[] = [];
     page.on('pageerror', error => failures.push(error.message));
     await page.getByRole('button', { name: 'Try demo mail' }).click();
+    const home = page
+      .frameLocator('.panel-host[data-panel="home"] iframe.panel-frame')
+      .getByRole('listbox', { name: 'Home' });
     await expect(
-      page.getByRole('option', { name: /A quieter home for our project/ }).first(),
+      home.getByRole('option', { name: /A quieter home for our project/ }).first(),
     ).toBeVisible();
 
     const file = join(aplos.dataDir, 'blocks', 'sections', 'Soccer.json');
