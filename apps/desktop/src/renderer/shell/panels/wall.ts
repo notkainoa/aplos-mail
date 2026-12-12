@@ -256,18 +256,15 @@ export function createPanelWall(options: WallOptions): PanelWall {
     return record;
   }
 
-  let lastOrder: string[] | undefined;
   let lastLabelsKey = '';
 
   function grantedLabels(
     labels: Readonly<Record<string, string>> | undefined,
   ): Record<string, string> | undefined {
     if (!labels) return undefined;
-    const out: Record<string, string> = {};
-    for (const [section, label] of Object.entries(labels)) {
-      if (sectionGranted(grant, section)) out[section] = label;
-    }
-    return out;
+    return Object.fromEntries(
+      Object.entries(labels).filter(([section]) => sectionGranted(grant, section)),
+    );
   }
 
   function labelsKey(labels: Record<string, string> | undefined): string {
@@ -290,37 +287,20 @@ export function createPanelWall(options: WallOptions): PanelWall {
       const nextKey = orderKey(visibleOrder);
       if (nextKey === lastSectionsKey) return;
       lastSectionsKey = nextKey;
-      lastOrder = visibleOrder;
-      const visibleLabels = grantedLabels(core.sectionLabels?.());
-      lastLabelsKey = labelsKey(visibleLabels);
-      send({
-        v,
-        type: 'sections',
-        sections: visibleOrder,
-        ...(visibleLabels ? { sectionLabels: visibleLabels } : {}),
-      });
+      send({ v, type: 'sections', sections: visibleOrder });
     });
     if (onSections) unsubscribes.push(onSections);
     const onSectionLabels = core.onSectionLabels?.(labels => {
-      const visibleLabels = grantedLabels(labels);
+      const visibleLabels = grantedLabels(labels) ?? {};
       const nextLabelsKey = labelsKey(visibleLabels);
       if (nextLabelsKey === lastLabelsKey) return;
       lastLabelsKey = nextLabelsKey;
-      const visibleOrder = lastOrder ?? grantedOrder(core.sections?.() ?? []);
-      send({
-        v,
-        type: 'sections',
-        sections: visibleOrder,
-        ...(visibleLabels ? { sectionLabels: visibleLabels } : {}),
-      });
+      send({ v, type: 'sectionLabels', sectionLabels: visibleLabels });
     });
     if (onSectionLabels) unsubscribes.push(onSectionLabels);
     const order = core.sections?.();
     const initialOrder = order ? grantedOrder(order) : undefined;
-    if (initialOrder) {
-      lastSectionsKey = orderKey(initialOrder);
-      lastOrder = initialOrder;
-    }
+    if (initialOrder) lastSectionsKey = orderKey(initialOrder);
     const initialLabels = grantedLabels(core.sectionLabels?.());
     lastLabelsKey = labelsKey(initialLabels);
     send({

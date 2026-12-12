@@ -59,6 +59,7 @@ function shows(store: HomeStore, record: PanelRecord): boolean {
 
 export function setSectionLabels(store: HomeStore, labels: Readonly<Record<string, string>>): void {
   store.sectionLabels = { ...labels };
+  changed(store);
 }
 
 /** The core's home order. Returns the sections that are new, to be read; a section that left takes its rows along. */

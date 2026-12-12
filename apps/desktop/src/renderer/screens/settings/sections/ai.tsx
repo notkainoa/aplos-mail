@@ -245,6 +245,7 @@ export function Ai({ data, view, actions }: SectionProps) {
               label="Summarize in the background"
               labelledBy={id}
               checked={settings.ai.background && consent.state === 'granted'}
+              disabled={data.consent === undefined}
               onChange={on => actions.setBackground(on)}
             />
           )}

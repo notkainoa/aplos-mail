@@ -318,12 +318,13 @@ export const CoreToPanel = z.discriminatedUnion('type', [
   /** The panel puts its copy back and shows `reason` with Retry ("Couldn't mark Done."). */
   z.object({ v, type: z.literal('refused'), id: OpId, reason: line(300) }),
   z.object({ v, type: z.literal('changed'), changes: z.array(RecordChange) }),
-  /** The home order or section labels changed (the owner edited the `home` block, or AI sorting turned on/off). */
+  /** The home order changed (the owner edited the `home` block, or a section gained its first conversation). */
+  z.object({ v, type: z.literal('sections'), sections: z.array(SectionName) }),
+  /** Display labels for sections changed (for example, `needsYou: 'Inbox'` when AI sorting turns off/on). */
   z.object({
     v,
-    type: z.literal('sections'),
-    sections: z.array(SectionName),
-    sectionLabels: z.optional(z.record(SectionName, line(100))),
+    type: z.literal('sectionLabels'),
+    sectionLabels: z.record(SectionName, line(100)),
   }),
   /** The reader closed this conversation; a panel going one by one (S) opens the next. */
   z.object({ v, type: z.literal('readerClosed'), ...Conversation }),

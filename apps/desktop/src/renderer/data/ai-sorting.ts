@@ -28,16 +28,15 @@ export function aiSortingStatus(
   if (!settings.ai.background) return { state: 'off' };
   if (!consent.granted) return { state: 'needsConsent' };
   if (consent.needsReconsent) return { state: 'needsReconsent' };
+  if (providers === undefined) return { state: 'loading' };
   const sortingProvider = settings.ai.features.sorting?.provider ?? DEFAULT_SORTING_PROVIDER;
-  if (providers !== undefined) {
-    const row = providers.find(provider => provider.id === sortingProvider);
-    if (row) {
-      if (row.trainsOnInputs) {
-        return { state: 'providerTrains', provider: row.id, label: row.label };
-      }
-      if (!row.keyOptional && row.keySource === 'none') {
-        return { state: 'needsKey', provider: row.id, label: row.label };
-      }
+  const row = providers.find(provider => provider.id === sortingProvider);
+  if (row) {
+    if (row.trainsOnInputs) {
+      return { state: 'providerTrains', provider: row.id, label: row.label };
+    }
+    if (!row.keyOptional && row.keySource === 'none') {
+      return { state: 'needsKey', provider: row.id, label: row.label };
     }
   }
   return { state: 'active' };
@@ -49,10 +48,12 @@ export function isAiSortingActive(status: AiSortingStatus): boolean {
 }
 
 let cachedProviders: readonly AiProvider[] | undefined;
+let providerEpoch = 0;
 const providerListeners = new Set<() => void>();
 
 /** Tells open subscribers (Sidebar, Home) to re-read provider key status after a key change. */
 export function notifyAiProvidersChanged(): void {
+  providerEpoch += 1;
   cachedProviders = undefined;
   for (const listener of providerListeners) listener();
 }
@@ -78,11 +79,13 @@ export function useAiSortingStatus(): AiSortingStatus {
 
   useEffect(() => {
     let alive = true;
+    const epoch = providerEpoch;
     void api.ai
       .providers({})
       .then(({ list }) => {
+        if (!alive || epoch !== providerEpoch) return;
         cachedProviders = list;
-        if (alive) setProviders(list);
+        setProviders(list);
       })
       .catch(() => undefined);
     return () => {

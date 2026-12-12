@@ -28,6 +28,10 @@
   background-color: var(--raised);
 }
 
+.aplos-list-column > .aplos-home-ai-notice {
+  margin-inline: 0;
+}
+
 .aplos-home-ai-notice__actions {
   display: flex;
   flex-shrink: 0;

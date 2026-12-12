@@ -164,13 +164,14 @@ export function createHomePanel(
     for (const queued of queuedKeys.splice(0)) key(queued);
   }
 
-  function onSections(
-    sections: readonly string[],
-    sectionLabels: Readonly<Record<string, string>> | undefined,
-  ): void {
-    if (sectionLabels) store.setSectionLabels(data, sectionLabels);
-    const fresh = sections.length > 0 ? store.setOrder(data, sections) : [];
+  function onSections(sections: readonly string[]): void {
+    const fresh = store.setOrder(data, sections);
     if (phase !== 'starting') for (const section of fresh) readSection(section);
+    render(false);
+  }
+
+  function onSectionLabels(sectionLabels: Readonly<Record<string, string>>): void {
+    store.setSectionLabels(data, sectionLabels);
     render(false);
   }
 
@@ -282,7 +283,9 @@ export function createHomePanel(
           message.sectionLabels,
         );
       case 'sections':
-        return onSections(message.sections, message.sectionLabels);
+        return onSections(message.sections);
+      case 'sectionLabels':
+        return onSectionLabels(message.sectionLabels);
       case 'section':
         return onSection(message.req, message.records, message.next);
       case 'readRefused':

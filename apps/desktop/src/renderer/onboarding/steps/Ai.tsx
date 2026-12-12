@@ -443,15 +443,15 @@ export function AiContainer({ chrome, bindKeys, onDone, ports: given }: AiContai
     // Settings still loading: writing now would replace a stored voice choice with the default. Wait for them.
     if (!i.features) return;
     const features = featuresFor(choice, i);
+    const ask = needsConsent(i.consent, choice);
     dispatch({ type: 'writing' });
     try {
-      await ports.setSettings({ ai: { features } });
+      await ports.setSettings({ ai: { features, ...(!ask ? { background: true } : {}) } });
     } catch {
       dispatch({ type: 'writeFailed' });
       return;
     }
     if (!alive.current) return; // the owner left the step while it saved: never move the window from here
-    const ask = needsConsent(i.consent, choice);
     dispatch({ type: 'written', consent: ask });
     if (!ask) onDone();
   }, [ports, onDone]);
@@ -462,6 +462,7 @@ export function AiContainer({ chrome, bindKeys, onDone, ports: given }: AiContai
     if (choice) {
       try {
         await ports.grantConsent(consentGrant(i.consent, choice));
+        await ports.setSettings({ ai: { background: true } });
       } catch {
         // Without a stored consent the sorting pass is simply omitted; nothing on the mail surface fails.
       }

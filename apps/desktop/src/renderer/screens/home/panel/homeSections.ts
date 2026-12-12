@@ -22,7 +22,7 @@ function known(name: string): HomeSection | undefined {
 
 /** A section the owner added in the `home` block reads as its name in words: `bigClients` is "Big clients". */
 export function sectionLabel(name: string, overrides?: Readonly<Record<string, string>>): string {
-  const custom = overrides?.[name];
+  const custom = overrides && Object.hasOwn(overrides, name) ? overrides[name] : undefined;
   if (custom) return custom;
   const label = known(name)?.label;
   if (label) return label;

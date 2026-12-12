@@ -4,6 +4,8 @@ import { aiSortingStatus, isAiSortingActive } from './ai-sorting';
 import type { AiProvider, Consent, Settings } from './contract-shapes';
 import { topPlaces } from '../shell/nav';
 import { sectionLabel } from '../screens/home/panel/homeSections';
+import { createHomeStore, receivePage, setSectionLabels } from '../screens/home/panel/homeStore';
+import { buildLayout } from '../screens/home/panel/homeLayout';
 import { homeAiNoticeCopy } from '../screens/home/HomeAiNotice';
 
 const baseSettings = (over?: Partial<Settings['ai']>): Pick<Settings, 'ai'> => ({
@@ -50,10 +52,15 @@ const groqProvider = (over?: Partial<AiProvider>): AiProvider => ({
 });
 
 describe('aiSortingStatus and Inbox naming', () => {
-  test('loading until settings and consent arrive; active when consented and keyed', () => {
+  test('loading until settings, consent and providers arrive; active when consented and keyed', () => {
     const loading = aiSortingStatus(undefined, undefined, undefined);
     assert.deepEqual(loading, { state: 'loading' });
     assert.equal(isAiSortingActive(loading), true);
+
+    const waitingProviders = aiSortingStatus(baseSettings(), baseConsent(), undefined);
+    assert.deepEqual(waitingProviders, { state: 'loading' });
+    assert.equal(isAiSortingActive(waitingProviders), true);
+    assert.equal(homeAiNoticeCopy(waitingProviders), null);
 
     const active = aiSortingStatus(baseSettings(), baseConsent(), [groqProvider()]);
     assert.deepEqual(active, { state: 'active' });
@@ -72,6 +79,53 @@ describe('aiSortingStatus and Inbox naming', () => {
     assert.equal(topPlaces(true).find(p => p.id === 'home')?.label, 'Home');
     assert.equal(sectionLabel('needsYou', { needsYou: 'Inbox' }), 'Inbox');
     assert.equal(sectionLabel('needsYou'), 'Needs you');
+    assert.equal(sectionLabel('toString', { needsYou: 'Inbox' }), 'To string');
+  });
+
+  test('setSectionLabels bumps store version and updates Home layout headers', () => {
+    const store = createHomeStore();
+    receivePage(
+      store,
+      'needsYou',
+      [
+        {
+          conversationId: 'c1',
+          accountId: 'a1',
+          decidedFrom: 'm1',
+          job: 'ask',
+          section: 'needsYou',
+          treatment: 'full',
+          why: 'Plain facts.',
+          sure: false,
+          decidedBy: 'facts',
+          decidedAt: 1,
+          headers: {
+            from: { address: 'a@test.example' },
+            subject: 'Hi',
+            date: 1,
+            unread: true,
+            messageCount: 1,
+          },
+        },
+      ],
+      true,
+    );
+    const metrics = {
+      row: 40,
+      header: 32,
+      briefShort: 20,
+      fact: 18,
+      briefEnd: 8,
+      notice: 36,
+      letter: 180,
+      letterFit: 140,
+    };
+    const vBefore = store.version;
+    assert.equal(buildLayout(store, metrics).items[0]?.kind, 'header');
+    setSectionLabels(store, { needsYou: 'Inbox' });
+    assert.ok(store.version > vBefore, 'setSectionLabels increments store.version');
+    const header = buildLayout(store, metrics).items[0];
+    assert.equal(header?.kind === 'header' ? header.label : '', 'Inbox');
   });
 
   test('missing consent, reconsent, missing key and training provider surface clear notices', () => {
