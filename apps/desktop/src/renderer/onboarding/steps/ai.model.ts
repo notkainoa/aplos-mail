@@ -9,6 +9,7 @@
  *   LM Studio, a custom server with its address).
  * - A provider that may learn from what it is sent (`trainsOnInputs`, free-tier Gemini) is never offered for mail.
  * - Continue writes `Settings.ai.features`: Ask, Summaries, Drafts and Plans to the chosen provider's default model;
+ *   Sorting to Groq's 20B default on Groq (preserving the 20B/120B pair) and to the chosen provider/model elsewhere;
  *   Voice to Groq when Groq has a key, else OpenAI when it has one, else Voice is left as it was. Then the consent
  *   card asks before anything runs in the background. "Skip, sort without AI" writes nothing and never causes an error later.
  */
@@ -19,7 +20,7 @@ import type { FocusTarget } from '../flow';
 
 /** One model from `Ai/models`. */
 export type AiModelInfo = Output<'Ai/models'>['list'][number];
-/** The five feature choices in Settings → AI. */
+/** The six feature choices in Settings → AI. */
 export type AiFeatures = Settings['ai']['features'];
 /** One feature's provider and model. */
 export type FeatureChoice = AiFeatures['ask'];
@@ -64,6 +65,9 @@ export const DEFAULT_PROVIDER = 'groq';
 
 /** Voice's default when nothing else resolves: the contract's Voice fallback (Groq's Whisper model). */
 export const DEFAULT_VOICE: FeatureChoice = { provider: 'groq', model: 'whisper-large-v3-turbo' };
+
+/** Sorting's default on Groq: the 20B model of the DECISIONS.md 20B/120B pair. */
+export const DEFAULT_SORTING: FeatureChoice = { provider: 'groq', model: 'openai/gpt-oss-20b' };
 
 export function initialAi(): AiState {
   return {
@@ -219,7 +223,8 @@ export function voiceChoice(inputs: AiInputs): FeatureChoice | undefined {
 /** The whole `features` object Continue writes; a voice that cannot resolve keeps the stored or default one. */
 export function featuresFor(choice: FeatureChoice, inputs: AiInputs): AiFeatures {
   const voice = voiceChoice(inputs) ?? DEFAULT_VOICE;
-  return { ask: choice, summaries: choice, drafts: choice, plans: choice, voice };
+  const sorting = choice.provider === DEFAULT_PROVIDER ? DEFAULT_SORTING : choice;
+  return { ask: choice, summaries: choice, sorting, drafts: choice, plans: choice, voice };
 }
 
 /** Background AI needs a fresh answer unless the stored consent names this provider and model and is current. */

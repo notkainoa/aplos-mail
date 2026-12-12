@@ -156,8 +156,15 @@ async function boot(): Promise<void> {
   if (!engine && !import.meta.env.DEV) return bootFatal();
   startSystemTheme();
   if (engine) serveClose('mail');
-  const [{ App }] = await Promise.all([import('./App'), loadMailStyles()]);
+  const [{ App }, { startThemeBlocks }, { themePanels }] = await Promise.all([
+    import('./App'),
+    import('./data/theme-blocks'),
+    import('./shell/panels/open'),
+    loadMailStyles(),
+  ]);
   if (engine) {
+    // The active theme block goes on the core before the first paint, and every change after it repaints live.
+    startThemeBlocks(themePanels);
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
         <App client={engine.client} />
@@ -172,6 +179,7 @@ async function boot(): Promise<void> {
   // The data layer (hooks and `api`) and a second client on the same engine for the Home boot proof.
   const layer = connectStandInDataLayer({ scenario });
   const client = createClient(layer.engine.connect());
+  startThemeBlocks(themePanels);
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App client={client} />

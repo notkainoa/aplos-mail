@@ -26,6 +26,7 @@ import {
   actThenList,
   mergeAccounts,
   mergePatch,
+  preloadFeatureProviders,
   verboseFrom,
   withoutKeyPath,
   type AccountWrite,
@@ -307,8 +308,8 @@ export function useSettingsState(
     if (section === 'ai') {
       quiet(ports.aiProviders().then(providers => keep({ providers })));
       quiet(ports.aiUsage().then(usage => keep({ usage })));
-      const providers = new Set(Object.values(featuresRef.current).map(f => f.provider));
-      for (const provider of providers) quiet(actions.loadModels(provider));
+      for (const provider of preloadFeatureProviders(featuresRef.current))
+        quiet(actions.loadModels(provider));
     }
     if (section === 'general') {
       quiet(ports.listenerGet().then(listener => keep({ listener })));

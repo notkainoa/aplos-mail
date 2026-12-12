@@ -28,18 +28,21 @@ export interface JobRow {
   last_error: string | null;
 }
 
-/** Which background feature a job kind asks the gate for (consent covers all three, R2B-4). */
-export type FeatureName = 'summaries' | 'plans' | 'drafts';
+/** Which background feature a job kind asks the gate for (consent covers each, R2B-4). */
+export type FeatureName = 'summaries' | 'sorting' | 'plans' | 'drafts';
 export const featureOf = (kind: string): FeatureName =>
   kind === 'plan'
     ? 'plans'
     : kind === 'followup' || kind === 'suggestAction'
       ? 'drafts'
-      : 'summaries';
+      : kind === 'decide'
+        ? 'sorting'
+        : 'summaries';
 
 /** `featureOf`'s inverse for a bulk pause: the job kinds a feature's defer covers ('wake' is never paused). */
 export const KINDS_OF: Record<FeatureName, readonly string[]> = {
-  summaries: ['summary', 'classify', 'decide'],
+  summaries: ['summary', 'classify'],
+  sorting: ['decide'],
   plans: ['plan'],
   drafts: ['followup', 'suggestAction'],
 };

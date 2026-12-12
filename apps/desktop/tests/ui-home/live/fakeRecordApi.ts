@@ -1,6 +1,7 @@
 // A fake of the engine's record calls (`Record/home`, `Record/get`, `Record/correct`, #657): made-up records in
-// memory, paged in the `home` order like the engine, and a `Record` state frame the test fires on each write.
+// memory, paged in the `home` order like the engine, and a records change naming what each turn's writes touched.
 import type { PanelRecord } from '@aplos/contract/panels/protocol';
+import type { RecordsChanged } from '../../../src/renderer/data';
 import type {
   HomeFeedPage,
   RecordCalls,
@@ -14,13 +15,17 @@ export interface FakeRecordApi extends RecordCalls {
   order: readonly string[];
   readonly pages: { after?: string; limit: number }[];
   readonly fixes: RecordFix[];
+  /** Each conversation `get` was asked for, in order. */
+  readonly gets: string[];
   refuseFixes: boolean;
   /** `Record/home` fails while set, as when the engine is away. */
   failHome: boolean;
   write(record: PanelRecord): void;
   remove(conversationId: string): void;
-  /** The `Record` state frame: it names no ids. */
-  onFrame(listener: () => void): () => void;
+  /** Tell every listener this account's records changed, naming no conversation (a backfill page). */
+  changeAccount(accountId: string): void;
+  /** One records change per turn, naming the conversations written or removed in it. */
+  onFrame(listener: (changed: RecordsChanged) => void): () => void;
 }
 
 /** The listed sections, then any other section a record sits in, by name (as the engine orders them). */
@@ -46,13 +51,27 @@ export function createFakeRecordApi(
   listed: readonly string[] = DEFAULT_ORDER,
 ): FakeRecordApi {
   const records = new Map(seed.map(record => [record.conversationId, record]));
-  const frames = new Set<() => void>();
-  const frame = () => queueMicrotask(() => frames.forEach(listener => listener()));
+  const frames = new Set<(changed: RecordsChanged) => void>();
+  const touched = new Set<string>();
+  const accounts = new Set<string>();
+  const tell = () => {
+    const changed = { conversationIds: [...touched], accountIds: [...accounts] };
+    touched.clear();
+    accounts.clear();
+    frames.forEach(listener => listener(changed));
+  };
+  const frame = (ids: readonly string[], accountIds: readonly string[] = []) => {
+    const quiet = touched.size === 0 && accounts.size === 0;
+    ids.forEach(id => touched.add(id));
+    accountIds.forEach(id => accounts.add(id));
+    if (quiet) queueMicrotask(tell);
+  };
   const api: FakeRecordApi = {
     records,
     order: listed,
     pages: [],
     fixes: [],
+    gets: [],
     refuseFixes: false,
     failHome: false,
     async home({ after, limit }): Promise<HomeFeedPage> {
@@ -66,6 +85,7 @@ export function createFakeRecordApi(
       return structuredClone({ order, records: page, ...(next ? { next } : {}) });
     },
     async get(conversationId) {
+      api.gets.push(conversationId);
       const record = records.get(conversationId);
       return record && structuredClone(record);
     },
@@ -78,10 +98,13 @@ export function createFakeRecordApi(
     },
     write(record) {
       records.set(record.conversationId, record);
-      frame();
+      frame([record.conversationId]);
     },
     remove(conversationId) {
-      if (records.delete(conversationId)) frame();
+      if (records.delete(conversationId)) frame([conversationId]);
+    },
+    changeAccount(accountId) {
+      frame([], [accountId]);
     },
     onFrame(listener) {
       frames.add(listener);

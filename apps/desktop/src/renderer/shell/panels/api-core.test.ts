@@ -4,10 +4,18 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { PanelAction, PanelRecord } from '@aplos/contract/panels/protocol';
+import type {
+  PanelAction,
+  PanelGrant,
+  PanelRecord,
+  RecordChange,
+} from '@aplos/contract/panels/protocol';
+import { PanelManifest } from '@aplos/contract/panels/manifest';
 import { createApiCore, type ApiCoreDeps, type Correction, type Triage } from './api-core';
 import { apiRecordPort, type Corrected, type RecordCalls } from './api-records';
-import { FAKE_KEYS, FAKE_THEME } from './fake-core';
+import { createAppPanelCore, type AppPanelPorts } from './core';
+import { createFakeCore, FAKE_KEYS, FAKE_THEME, fakeRecord } from './fake-core';
+import { createPanelWall, REFUSALS } from './wall';
 
 const RECORD: PanelRecord = {
   conversationId: 't1',
@@ -141,12 +149,13 @@ test('the record is the engine’s, and a conversation with none yet reads as mi
   assert.deepEqual(await core.text('t1'), []);
 });
 
-test('a section page keeps that section’s records and the feed’s cursor', async () => {
+test('a section page keeps that section’s records behind an opaque section-bound cursor', async () => {
   const core = coreWith(() => Promise.resolve());
-  assert.deepEqual(await core.readSection('updates', undefined, 10), {
-    records: [LATER],
-    next: 'p2',
-  });
+  const updates = await core.readSection('updates', undefined, 10);
+  assert.deepEqual(updates.records, [LATER]);
+  assert.ok(updates.next !== undefined && updates.next !== 'p2', 'raw cursor never leaks');
+  assert.deepEqual(await core.readSection('needsYou', updates.next, 10), { records: [] });
+  assert.deepEqual(await core.readSection('needsYou', undefined, 10), { records: [RECORD] });
 });
 
 test('emit reaches every listener until it unsubscribes', () => {
@@ -157,4 +166,187 @@ test('emit reaches every listener until it unsubscribes', () => {
   stop();
   core.emit([]);
   assert.deepEqual(heard, [1]);
+});
+
+test('correct rejects moving conversations into ungranted target sections across all four chokepoints', async () => {
+  const grant: PanelGrant = { mail: ['soccer', 'updates'], depth: 'record', irreversible: [] };
+  const c1 = fakeRecord('c1', 'soccer');
+  const manifest = PanelManifest.parse({
+    name: 'soccer-board',
+    title: 'Soccer board',
+    mail: ['soccer', 'updates'],
+    depth: 'record',
+    commands: [],
+    irreversible: [],
+  });
+
+  // 1. PanelWall
+  const fakeCore = createFakeCore([c1]);
+  const posted: unknown[] = [];
+  const wall = createPanelWall({ manifest, grant, core: fakeCore, post: m => posted.push(m) });
+  await wall.receive({ v: 1, type: 'hello', panel: manifest.name });
+  await wall.receive({
+    v: 1,
+    type: 'propose',
+    id: 'op-bad',
+    action: { op: 'correct', conversationId: 'c1', section: 'finance' },
+  });
+  assert.deepEqual(posted.at(-1), {
+    v: 1,
+    type: 'refused',
+    id: 'op-bad',
+    reason: REFUSALS.section,
+  });
+  assert.deepEqual(fakeCore.applied, []);
+  await wall.receive({
+    v: 1,
+    type: 'propose',
+    id: 'op-ok',
+    action: { op: 'correct', conversationId: 'c1', section: 'updates' },
+  });
+  assert.deepEqual(posted.at(-1), { v: 1, type: 'confirmed', id: 'op-ok' });
+
+  // 2. AppPanelCore
+  let coreCorrectCalls = 0;
+  const appPorts: AppPanelPorts = {
+    home: async () => ({ records: [] }),
+    get: async () => c1,
+    correct: async () => {
+      coreCorrectCalls += 1;
+    },
+    act: async () => undefined,
+    subscribe: () => () => undefined,
+    open: () => undefined,
+    messageIds: async () => [],
+    messages: async () => [],
+    body: async () => '',
+    draft: async () => undefined,
+    saveDraft: async () => {
+      throw new Error('unused');
+    },
+    send: async () => undefined,
+    ask: async () => false,
+  };
+  const appCore = createAppPanelCore(appPorts, 'Soccer board', { grant });
+  assert.deepEqual(
+    await appCore.apply('op-1', { op: 'correct', conversationId: 'c1', section: 'finance' }),
+    { ok: false, reason: REFUSALS.section },
+  );
+  assert.deepEqual(
+    await appCore.apply('op-2', { op: 'correct', conversationId: 'c1', section: '' }),
+    { ok: false, reason: REFUSALS.section },
+  );
+  assert.equal(coreCorrectCalls, 0);
+  assert.deepEqual(
+    await appCore.apply('op-3', { op: 'correct', conversationId: 'c1', section: 'updates' }),
+    { ok: true },
+  );
+  assert.equal(coreCorrectCalls, 1);
+
+  // 3. ApiCore
+  let apiCorrectCalls = 0;
+  const apiCore = createApiCore({
+    grant,
+    records: {
+      record: async id => (id === 'c1' ? c1 : undefined),
+      readSection: async () => ({ records: [] }),
+      text: async () => [],
+      correct: async () => {
+        apiCorrectCalls += 1;
+        return { ok: true };
+      },
+    },
+    act: () => Promise.resolve(),
+    refusal: () => 'refused',
+    open: () => undefined,
+    key: () => undefined,
+    keys: () => FAKE_KEYS,
+    theme: () => FAKE_THEME,
+    density: () => 'comfortable',
+  });
+  assert.deepEqual(
+    await apiCore.apply('op-1', { op: 'correct', conversationId: 'c1', section: 'finance' }),
+    { ok: false, reason: REFUSALS.section },
+  );
+  assert.equal(apiCorrectCalls, 0);
+  assert.deepEqual(
+    await apiCore.apply('op-2', { op: 'correct', conversationId: 'c1', section: 'updates' }),
+    { ok: true },
+  );
+  assert.equal(apiCorrectCalls, 1);
+
+  // 4. apiRecordPort
+  let portCorrectCalls = 0;
+  const recordPort = apiRecordPort({
+    grant,
+    calls: {
+      get: async () => ({ record: c1 }),
+      home: async () => ({ order: [], records: [] }),
+      correct: async () => {
+        portCorrectCalls += 1;
+        return { receipt: { opId: 'op-1' }, undo: null, offers: [] } as never;
+      },
+    },
+  });
+  assert.deepEqual(
+    await recordPort.correct({ op: 'correct', conversationId: 'c1', section: 'finance' }),
+    { ok: false, reason: REFUSALS.section },
+  );
+  assert.equal(portCorrectCalls, 0);
+  assert.deepEqual(
+    await recordPort.correct({ op: 'correct', conversationId: 'c1', section: 'updates' }),
+    { ok: true },
+  );
+  assert.equal(portCorrectCalls, 1);
+});
+
+test('ApiCore wraps raw RecordPort cursors in section-bound tokens and bounds seenSections', async () => {
+  const grant: PanelGrant = { mail: ['soccer', 'updates'], depth: 'record', irreversible: [] };
+  const rawAfterCalls: (string | undefined)[] = [];
+  const soccerRec = fakeRecord('c-soc', 'soccer');
+  const apiCore = createApiCore({
+    grant,
+    records: {
+      record: async id => fakeRecord(id, 'soccer'),
+      readSection: async (_section, after) => {
+        rawAfterCalls.push(after);
+        return { records: [soccerRec], next: 'finance|1700000000000|raw-cursor' };
+      },
+      text: async () => [],
+      correct: async () => ({ ok: true }),
+    },
+    act: () => Promise.resolve(),
+    refusal: () => 'refused',
+    open: () => undefined,
+    key: () => undefined,
+    keys: () => FAKE_KEYS,
+    theme: () => FAKE_THEME,
+    density: () => 'comfortable',
+  });
+
+  const page1 = await apiCore.readSection('soccer', undefined, 10);
+  assert.ok(page1.next !== undefined && !page1.next.includes('finance'));
+  assert.notEqual(page1.next, 'finance|1700000000000|raw-cursor');
+
+  // Forged raw cursor or cross-section token never reaches RecordPort.
+  const beforeCalls = rawAfterCalls.length;
+  assert.deepEqual(await apiCore.readSection('soccer', 'finance|1700000000000|raw-cursor', 10), {
+    records: [],
+  });
+  assert.deepEqual(await apiCore.readSection('updates', page1.next, 10), { records: [] });
+  assert.equal(rawAfterCalls.length, beforeCalls);
+
+  // Same-section valid token resolves to the underlying cursor.
+  await apiCore.readSection('soccer', page1.next, 10);
+  assert.equal(rawAfterCalls.at(-1), 'finance|1700000000000|raw-cursor');
+
+  // Reading > 2,000 distinct records evicts the oldest seenSections entry (bounded memory).
+  for (let i = 0; i < 2_005; i++) await apiCore.record(`rec-${i}`);
+  const heard: RecordChange[][] = [];
+  apiCore.onChange(changes => heard.push(changes));
+  apiCore.emit([
+    { change: 'moved', record: fakeRecord('rec-0', 'finance') },
+    { change: 'moved', record: fakeRecord('rec-2004', 'finance') },
+  ]);
+  assert.deepEqual(heard, [[{ change: 'removed', conversationId: 'rec-2004', section: 'soccer' }]]);
 });
