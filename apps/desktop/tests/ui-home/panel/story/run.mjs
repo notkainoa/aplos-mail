@@ -1,4 +1,5 @@
-// node apps/desktop/tests/ui-home/panel/story/run.mjs [--shots] [--out dir]
+// node apps/desktop/tests/ui-home/panel/story/run.mjs [--live] [--shots] [--out dir]
+// --live runs the live path: the real wall and the core over a fake of the record API, instead of the fake host.
 // Builds the Home panel story (Home in a sandboxed frame, fed by the fake host until the real panel
 // host lands on next), then measures the DESIGN §5 budgets in Chrome against 10,000 conversations:
 // scroll frames, ten E presses, J/K. With --shots it also saves a screenshot of every state.
@@ -16,6 +17,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PANEL_MAIN = path.join(HERE, '../../../../src/renderer/screens/home/panel/main.ts');
 const args = process.argv.slice(2);
 const shots = args.includes('--shots');
+const live = args.includes('--live');
 // --serve only builds and serves the story, for looking at it by hand.
 const outFlag = args.indexOf('--out');
 const out =
@@ -33,7 +35,10 @@ const BUDGET = {
 
 async function bundle(dir) {
   await build({
-    entryPoints: { core: path.join(HERE, 'storyCore.ts'), panel: PANEL_MAIN },
+    entryPoints: {
+      core: path.join(HERE, live ? 'liveStoryCore.ts' : 'storyCore.ts'),
+      panel: PANEL_MAIN,
+    },
     bundle: true,
     format: 'esm',
     outdir: dir,
@@ -263,6 +268,9 @@ const STATES = [
   { name: 'why', query: '', keys: ['j', 'i'] },
   { name: 'empty-cleared', query: '', keys: ['e', 'e', 'e', 'e', 'e', 'e', 'e'] },
   { name: 'empty', query: '?empty' },
+  { name: 'no-ai', query: '?noAi', keys: ['j'] },
+  { name: 'new-held', query: '?arrive=600', hover: true, wait: 1500 },
+  { name: 'roomy', query: '?density=roomy', keys: ['j', 'j'] },
   { name: 'reduced-motion', query: '', keys: ['j'], options: { reducedMotion: 'reduce' } },
 ];
 
@@ -270,6 +278,10 @@ async function screenshots(browser, base) {
   const saved = [];
   for (const state of STATES) {
     const { page, frame } = await openStory(browser, base, state.query, state.options);
+    if (state.hover) {
+      await ready(frame);
+      await page.mouse.move(400, 300);
+    }
     if (state.wait) await page.waitForTimeout(state.wait);
     else await ready(frame);
     for (const key of state.keys ?? []) await page.keyboard.press(key);

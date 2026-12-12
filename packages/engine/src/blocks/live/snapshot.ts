@@ -8,6 +8,7 @@ import type { BlockFileKind } from '../types';
 
 type Entry = BlocksSnapshot['blocks'][number];
 type Broken = BlocksSnapshot['broken'][number];
+type Theme = NonNullable<BlocksSnapshot['theme']>;
 
 /** The block a path names even when its file name cannot be a block's, so Settings can list the file. */
 export function refOfPath(path: string): BlockRef | undefined {
@@ -51,10 +52,23 @@ function fallbackOf(set: BlockSet, skipped: SkippedBlock): Broken['fallback'] {
   return ours ? 'ours' : 'none';
 }
 
+/**
+ * The theme Settings picked (`appearance.theme`) when it loads; no pick is Paper, your edit of it included. A missing or
+ * skipped pick, and our own Paper, leave the field out: the core draws Paper from its stylesheet.
+ */
+export function activeThemeOf(set: BlockSet, chosen: string | null | undefined): Theme | undefined {
+  const name = chosen || 'paper';
+  const block = set.blocks.find(b => b.file.kind === 'theme' && b.file.name === name);
+  const file = block?.source === 'user' ? block.file : undefined;
+  if (file?.kind !== 'theme') return undefined;
+  return { name: file.name, light: { ...file.block.light }, night: { ...file.block.night } };
+}
+
 export async function snapshotOf(
   loader: BlockLoader,
   set: BlockSet,
   commands?: CommandRegistry,
+  chosenTheme?: string | null,
 ): Promise<BlocksSnapshot> {
   const versions = async (ref: BlockRef) => (await loader.history(ref)).length;
   const blocks: Entry[] = [];
@@ -74,5 +88,6 @@ export async function snapshotOf(
       versions: kept,
     });
   }
-  return { blocks, broken };
+  const theme = activeThemeOf(set, chosenTheme);
+  return theme ? { blocks, broken, theme } : { blocks, broken };
 }

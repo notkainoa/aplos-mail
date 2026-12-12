@@ -127,6 +127,22 @@ export function accessLine(asked: PanelGrant): string {
   return `${base} May ask to ${list(asked.irreversible.map(op => MAY_ASK[op]))}, asking you each time.`;
 }
 
+/** The card for a settings change the agent asks for after reading your mail: `Add section Soccer`. */
+export function writeCopy(write: BlockWrite, preview: readonly string[] = []): CardCopy {
+  const verb = write.kind === 'home' ? 'change' : FAILED[write.change];
+  const title = `${verb.charAt(0).toUpperCase()}${verb.slice(1)} ${subject(write)}`;
+  return {
+    kicker: 'Change settings',
+    title,
+    consequence: [...preview.map(sentence), 'Asked after reading your mail. You can undo it.'].join(
+      ' ',
+    ),
+    confirmLabel: 'Apply',
+    appliedText: `Applied · ${title}`,
+    declinedText: `Not changed · ${title}`,
+  };
+}
+
 /** The card for adding a panel: what it may read is the grant you give it. */
 export function panelCopy(title: string, asked: PanelGrant): CardCopy {
   return {
@@ -139,12 +155,30 @@ export function panelCopy(title: string, asked: PanelGrant): CardCopy {
   };
 }
 
-/** `Using your Claude Code`. */
-export function powerLine(power: AgentPower): string {
+/** `Using your Claude Code`; for Aplos's agent with no key for its model, what to do instead. */
+export function powerLine(power: AgentPower, keyMissing = false): string {
   if (power.kind === 'claudeCode') return 'Using your Claude Code';
   if (power.kind === 'codex') return 'Using your Codex';
+  if (keyMissing)
+    return "Aplos's agent needs an AI key. Add one in Settings → AI, or pick Claude Code or Codex.";
   const model = power.model ? ` · ${power.model}` : '';
   return `Using Aplos with your ${power.provider} key${model}`;
+}
+
+export type AgentKind = AgentPower['kind'];
+
+/** The sidebar's agent picker, in order. */
+export const AGENT_CHOICES: readonly { kind: AgentKind; label: string; hint: string }[] = [
+  { kind: 'aplos', label: 'Aplos', hint: "Aplos's agent with your API key" },
+  { kind: 'claudeCode', label: 'Claude Code', hint: 'Your Claude Code, on your subscription' },
+  { kind: 'codex', label: 'Codex', hint: 'Your Codex, on your subscription' },
+];
+
+/** The picker's neighbour for ← and →, wrapping at the ends. */
+export function nextAgent(kind: AgentKind, step: 1 | -1): AgentKind {
+  const at = AGENT_CHOICES.findIndex(choice => choice.kind === kind);
+  const next = (at + step + AGENT_CHOICES.length) % AGENT_CHOICES.length;
+  return AGENT_CHOICES[next]!.kind;
 }
 
 /** The provider name a turn shows. */

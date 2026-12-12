@@ -12,7 +12,7 @@ import { settleReturn } from './store-return';
 import type { SettingSection } from '../commands';
 import type { ShellRoute } from './index';
 
-/** The screens the shell can show: a mail view, the calendar, Settings, or a label view. */
+/** The screens the shell can show: a mail view, the calendar, Settings, a label view, or a code panel (`panel` is its name). */
 export type Screen =
   | 'home'
   | 'later'
@@ -24,7 +24,7 @@ export type Screen =
   | 'done'
   | 'calendar'
   | 'settings'
-  | { readonly label: string };
+  | { readonly label: string; readonly panel?: string };
 
 /** A pending Settings deep link. `seq` is new for every `openRoute`, so opening the same row twice still fires. */
 export interface RouteTarget {
@@ -45,7 +45,7 @@ let seq = 0;
 
 function sameScreen(a: Screen, b: Screen): boolean {
   if (typeof a === 'string' || typeof b === 'string') return a === b;
-  return a.label === b.label;
+  return a.label === b.label && a.panel === b.panel;
 }
 
 /**
@@ -55,7 +55,8 @@ function sameScreen(a: Screen, b: Screen): boolean {
 export function setScreen(screen: Screen): void {
   // Showing a screen other than through Esc in the reader drops the places saved for that return (the reader's own
   // pop-out to the compose page is part of the same visit).
-  if (typeof screen === 'string' || !KEEPS_RETURN.includes(screen.label)) settleReturn(screen);
+  if (typeof screen === 'string' || screen.panel || !KEEPS_RETURN.includes(screen.label))
+    settleReturn(screen);
   if (screen !== 'settings' && routeStore.get()) routeStore.set(null);
   if (!sameScreen(screenStore.get(), screen)) screenStore.set(screen);
 }

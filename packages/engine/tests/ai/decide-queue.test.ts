@@ -9,6 +9,7 @@ import { DECIDER_SYSTEM } from '../../src/ai/decider';
 import { localDay } from '../../src/ai/providers';
 import type { RecordWrite } from '../../src/ai/record';
 import { queueDecide } from '../../src/ai/impl/decide-queue';
+import type { BlockFiles } from '../../src/blocks/loader';
 import { runJobs } from '../../src/ai/impl/runner';
 import { ACCOUNT, accountWrite, folderWrites, msg, tempDb } from '../store/helpers';
 import { manualClock, silentDeadlines } from '../runtime.helpers';
@@ -34,7 +35,12 @@ const ANSWER = {
 const isDecider = (req: AiChatRequest) => req.messages[0]?.content === DECIDER_SYSTEM;
 
 function fakeTransport(
-  opts: { keys?: 'env' | 'none'; onDecide?: () => void; fail?: AiCallError } = {},
+  opts: {
+    keys?: 'env' | 'none';
+    onDecide?: () => void;
+    fail?: AiCallError;
+    answer?: Record<string, unknown>;
+  } = {},
 ) {
   const calls: AiChatRequest[] = [];
   const transport: AiTransport = {
@@ -43,7 +49,7 @@ function fakeTransport(
       if (isDecider(req)) opts.onDecide?.();
       if (isDecider(req) && opts.fail) throw opts.fail;
       const content = isDecider(req)
-        ? JSON.stringify({ results: [ANSWER] })
+        ? JSON.stringify({ results: [opts.answer ?? ANSWER] })
         : '{"summary":"A parcel is on its way.","action":null}';
       return { content, toolCalls: [], usage: { prompt: 40, completion: 20 } };
     },
@@ -57,7 +63,7 @@ function fakeTransport(
   return { transport, calls, deciderCalls: () => calls.filter(isDecider) };
 }
 
-async function world(transport: AiTransport) {
+async function world(transport: AiTransport, blockFiles?: { user: BlockFiles }) {
   const file = tempDb();
   const clock = manualClock();
   const store = openStore(file.open(), { now: () => clock.now(), extensions: laneExtensions() });
@@ -72,7 +78,7 @@ async function world(transport: AiTransport) {
       resident: true,
       capabilities: { desktop: true },
     },
-    ports: { deadlines: silentDeadlines() },
+    ports: { deadlines: silentDeadlines(), ...(blockFiles ? { blockFiles } : {}) },
   });
   engine.services.ai.useTransport(transport);
   const window = engine.connect();
@@ -342,4 +348,108 @@ test('saving a key catches up the mail the queue skipped without one', async () 
   await w.call('Ai/setKey', { provider: 'groq', key: 'made-up-test-key' });
   await runJobs(w.services, w.clock.now());
   assert.equal(record(w)?.decided_by, 'decisions');
+});
+
+const placed = (w: World) =>
+  w.services.store.read(q =>
+    q.get<{
+      section: string;
+      treatment: string;
+      facts_json: string | null;
+      topics_json: string | null;
+    }>(
+      `SELECT r.section, r.treatment, r.facts_json, r.topics_json FROM thread_record r
+      JOIN threads t ON t.id = r.thread_id WHERE t.remote_id = 'T-thread'`,
+    ),
+  );
+
+const PARCEL =
+  'Your parcel ships with Pelican Post. Tracking number PP-48213-77. It arrives on 3 December.';
+
+const seedParcel = (w: World) =>
+  w.services.store.commit({
+    opId: 'seed-parcel',
+    origin: 'sync',
+    writes: [
+      { ...accountWrite, aiAllowed: true },
+      ...folderWrites,
+      { ...shipping('m1', 5), snippet: PARCEL },
+    ],
+  });
+
+const PARCEL_ANSWER = {
+  ...ANSWER,
+  kind: 'shipping',
+  short: 'Arrives 3 December with Pelican Post (PP-48213-77).',
+  facts: {
+    'arrival date': '3 December',
+    carrier: 'Pelican Post',
+    'tracking number': 'PP-48213-77',
+  },
+};
+
+test('our shipped blocks place new mail: the shipping brief with its facts copied exactly', async () => {
+  const fake = fakeTransport({ answer: PARCEL_ANSWER });
+  const w = await world(fake.transport);
+  await consentNow(w);
+  seedParcel(w);
+  await runJobs(w.services, w.clock.now());
+  const prompt = fake.deciderCalls()[0].messages[1]?.content ?? '';
+  assert.match(prompt, /Listed kinds: [^\n]*shipping/);
+  assert.match(prompt, /Facts to copy: [^\n]*arrival date; carrier; tracking number/);
+  const got = placed(w);
+  assert.equal(got?.section, 'updates');
+  assert.equal(got?.treatment, 'brief');
+  assert.deepEqual(JSON.parse(got?.facts_json ?? 'null'), [
+    { name: 'arrival date', value: '3 December' },
+    { name: 'carrier', value: 'Pelican Post' },
+    { name: 'tracking number', value: 'PP-48213-77' },
+  ]);
+});
+
+test('a brief missing a fact keeps the exact ones and is shown in full', async () => {
+  const { 'tracking number': _gone, ...two } = PARCEL_ANSWER.facts;
+  const fake = fakeTransport({ answer: { ...PARCEL_ANSWER, facts: two } });
+  const w = await world(fake.transport);
+  await consentNow(w);
+  seedParcel(w);
+  await runJobs(w.services, w.clock.now());
+  const got = placed(w);
+  assert.equal(got?.treatment, 'full');
+  assert.equal(JSON.parse(got?.facts_json ?? 'null').length, 2);
+});
+
+/** Your data folder in memory, read by the real block loader. */
+function userFiles(files: Record<string, unknown>): BlockFiles {
+  const map = new Map(Object.entries(files).map(([path, json]) => [path, JSON.stringify(json)]));
+  return {
+    list: async folder =>
+      [...map.keys()]
+        .filter(p => p.startsWith(folder) && !p.slice(folder.length).includes('/'))
+        .map(p => p.slice(folder.length)),
+    read: async path => map.get(path),
+    write: async (path, text) => void map.set(path, text),
+    remove: async path => void map.delete(path),
+    watch: () => () => undefined,
+  };
+}
+
+test('the running block loader: your topic section is asked about and its match written to the record', async () => {
+  const fake = fakeTransport({
+    answer: { ...ANSWER, topics: [{ topic: 'parcels from pelican', sure: false }] },
+  });
+  const user = userFiles({
+    'home.json': { sections: ['parcels', 'needsYou', 'updates', 'newPeople', 'waitingOn'] },
+    'sections/parcels.json': { title: 'Parcels', match: { topic: 'Parcels from Pelican' } },
+  });
+  const w = await world(fake.transport, { user });
+  await consentNow(w);
+  seedMail(w);
+  await runJobs(w.services, w.clock.now());
+  assert.match(fake.deciderCalls()[0].messages[1]?.content ?? '', /Topics: parcels from pelican/);
+  const got = placed(w);
+  assert.deepEqual(JSON.parse(got?.topics_json ?? 'null'), [
+    { topic: 'parcels from pelican', sure: false },
+  ]);
+  assert.equal(got?.section, 'parcels');
 });

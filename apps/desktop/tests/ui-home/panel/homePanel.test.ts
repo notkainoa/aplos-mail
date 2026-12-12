@@ -28,6 +28,8 @@ const metrics: HomeMetrics = {
   fact: 20,
   briefEnd: 12,
   notice: 40,
+  letter: 192,
+  letterFit: 160,
 };
 
 function key(
@@ -255,8 +257,8 @@ test('a cleared Home is empty, and says how many were handled', () => {
 });
 
 test('changes from elsewhere land without moving the cursor off its conversation', () => {
-  const { link, press, focus, ids } = start();
-  press('j');
+  const { link, panel, focus, ids } = start();
+  panel.focus('c1');
   const record = {
     ...sampleHome()[0],
     conversationId: 'c99',

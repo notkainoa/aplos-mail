@@ -70,6 +70,14 @@ export const CONTRACT_METHODS = {
     gaps: ['F9-8', 'F9-9'],
     notes: 'opId minted; one SubmissionAction per intent; Submission.queuedAt drives the drain bar',
   },
+  'view.query': {
+    method: 'View/query',
+    kind: 'call',
+    gaps: [],
+    notes: 'a code panel reads one thread’s message ids',
+  },
+  'message.get': { method: 'Message/get', kind: 'call', gaps: [], notes: '' },
+  'draft.get': { method: 'Draft/get', kind: 'call', gaps: [], notes: '' },
   'draft.set': {
     method: 'Draft/set',
     kind: 'call',
@@ -198,6 +206,21 @@ export const CONTRACT_METHODS = {
     gaps: [],
     notes: 'the requestId of ai.draft, ai.polish or ai.transcribe; absent cancels all',
   },
+  'record.get': { method: 'Record/get', kind: 'call', gaps: [], notes: '' },
+  'record.home': {
+    method: 'Record/home',
+    kind: 'call',
+    gaps: [],
+    notes:
+      'pass next back as after; subscribeRecords names what changed: re-get those ids, re-read for an account',
+  },
+  'record.correct': {
+    method: 'Record/correct',
+    kind: 'call',
+    gaps: [],
+    notes: 'opId minted; the undo is a Record/undo argument',
+  },
+  'record.undo': { method: 'Record/undo', kind: 'call', gaps: [], notes: 'opId minted' },
   'unsubscribe.run': {
     method: 'Unsubscribe/run',
     kind: 'call',

@@ -8,8 +8,9 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { api, useConsent, useSettings } from '../../data';
-import type { AiProvider, Input, Output } from '../../data';
-import { backFooter, missingMethod, type StepChrome, type StepKeys } from '../flow';
+import type { AiProvider, Input } from '../../data';
+import { backFooter, type StepChrome, type StepKeys } from '../flow';
+import { aiPortsFrom, type AiPorts } from './ai.ports';
 import { reasonOf } from '../reason';
 import { ChoiceRow, ConsentCard, OnboardingStep } from '../../ui/onboarding';
 import { Button } from '../../ui/buttons-keys';
@@ -361,34 +362,9 @@ export function AiStep(props: AiStepProps) {
 
 /* ---------- Container ---------- */
 
-/** The calls the AI step makes. Defaults come from `renderer/data`; the preview and tests pass their own. */
-export interface AiPorts {
-  providers(): Promise<Output<'Ai/providers'>>;
-  models(input: Input<'Ai/models'>): Promise<Output<'Ai/models'>>;
-  setKey(input: Input<'Ai/setKey'>): Promise<Output<'Ai/setKey'>>;
-  testKey(input: Input<'Ai/testKey'>): Promise<Output<'Ai/testKey'>>;
-  setSettings(patch: Input<'Settings/set'>['patch']): Promise<unknown>;
-  grantConsent(input: Input<'Consent/grant'>): Promise<unknown>;
-}
-
-// REQUEST ui-shell: `api.ai.providers`, `api.ai.models`, `api.ai.setKey` and `api.ai.testKey` (contract
-// `Ai/providers`, `Ai/models`, `Ai/setKey`, `Ai/testKey`) are not on the data surface yet.
-export const defaultAiPorts: AiPorts = {
-  providers: async () => {
-    throw missingMethod('Ai/providers');
-  },
-  models: async () => {
-    throw missingMethod('Ai/models');
-  },
-  setKey: async () => {
-    throw missingMethod('Ai/setKey');
-  },
-  testKey: async () => {
-    throw missingMethod('Ai/testKey');
-  },
-  setSettings: async patch => api.settings.set({ patch }),
-  grantConsent: async input => api.consent.grant(input),
-};
+/** The calls the AI step makes, by default over the data surface Settings → AI uses. */
+export type { AiPorts };
+export const defaultAiPorts: AiPorts = aiPortsFrom(api);
 
 export interface AiContainerProps {
   readonly chrome: StepChrome;

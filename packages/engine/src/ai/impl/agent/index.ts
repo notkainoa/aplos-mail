@@ -11,7 +11,17 @@ export { AGENT_SYSTEM, cliPrompt } from './prompt';
 export {
   AGENT_TOOLS,
   askedAction,
+  CONFIRM_REPLY,
   createToolbox,
   type AgentToolbox,
   type ToolboxDeps,
 } from './toolbox';
+export {
+  agentRun,
+  agentStop,
+  agentUndo,
+  agentWrite,
+  NO_BLOCKS,
+  useBlockTool,
+  type AgentCliHost,
+} from './run';

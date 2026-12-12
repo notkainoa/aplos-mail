@@ -23,7 +23,7 @@ interface Rig {
   /** `unwatched`: refreshes happen only when the test calls `refresh`. */
   open(
     how?: 'unwatched',
-    extra?: Pick<BlockLoaderOptions, 'commands'>,
+    extra?: Pick<BlockLoaderOptions, 'commands' | 'onChange'>,
   ): ReturnType<typeof openBlockLoader>;
 }
 
@@ -208,6 +208,24 @@ test('Reset to default deletes your copy, and Undo brings it back', async t => {
   assert.equal(await readFile(join(r.user, 'sections/needs-you.json'), 'utf8'), mine);
   assert.equal(loader.current().blocks[0].source, 'user');
   await assert.rejects(loader.reset(SOCCER_REF), /no default/);
+});
+
+test('a guarded Undo puts the kept version back only while the file still reads what it expects', async t => {
+  const r = await rig(t, { 'sections/needs-you.json': NEEDS_YOU });
+  const mine = '{ "title": "Asks", "match": { "job": "ask" } }';
+  const agents = '{ "title": "Asked", "match": { "job": "ask" } }';
+  await put(r.user, 'sections/needs-you.json', mine);
+  const loader = await r.open();
+  const edit = await loader.save(NEEDS, agents);
+  const reset = loader.reset(NEEDS);
+  const undone = loader.undo(edit?.undo ?? '', { expect: agents });
+  assert.equal((await reset)?.line, 'Section needs-you is back to the default.');
+  assert.deepEqual(await undone, { changedMeanwhile: true }, 'the reset came first, so it stays');
+  assert.equal(existsSync(join(r.user, 'sections/needs-you.json')), false);
+  assert.deepEqual(names(loader), ['default:section/needs-you']);
+  const back = await loader.undo(edit?.undo ?? '', { expect: undefined });
+  assert.ok(back && 'line' in back, 'with what is there now it undoes');
+  assert.equal(await readFile(join(r.user, 'sections/needs-you.json'), 'utf8'), mine);
 });
 
 test('every change keeps a timestamped copy of the old file in .history/, and Undo copies it back', async t => {
@@ -462,4 +480,24 @@ test('a keys file may name a command a panel declares once the loader is given i
   const panel = { id: 'tasks.add', label: 'Add a task', contexts: ['list'] } as const;
   const withPanel = await r.open('unwatched', { commands: [...CORE_COMMANDS, panel] });
   assert.deepEqual(names(withPanel), ['user:keys/tasks']);
+});
+
+test('a keys file loads once a panel adds the command it names, and is skipped again once it goes', async t => {
+  const r = await rig(t);
+  await put(r.user, 'keys/tasks.json', '{ "bindings": { "list": { "t": "tasks.add" } } }');
+  const commands = new Map(CORE_COMMANDS.map(entry => [entry.id, entry]));
+  const sets: string[][] = [];
+  const loader = await r.open('unwatched', {
+    commands,
+    onChange: (_lines, set) => sets.push(set.blocks.map(b => b.path)),
+  });
+  assert.deepEqual(names(loader), []);
+  commands.set('tasks.add', { id: 'tasks.add', label: 'Add a task', contexts: ['list'] });
+  assert.deepEqual(await loader.refresh(), []);
+  assert.deepEqual(names(loader), ['user:keys/tasks']);
+  commands.delete('tasks.add');
+  await loader.refresh();
+  assert.deepEqual(names(loader), []);
+  await loader.refresh();
+  assert.deepEqual(sets, [['keys/tasks.json'], []]);
 });

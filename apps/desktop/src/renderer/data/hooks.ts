@@ -5,6 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { createBlocksSource } from './blocks-source';
+import { createKindsCalls } from './kinds-source';
 import type {
   AccountId,
   Event,
@@ -43,8 +44,10 @@ import type {
 import type { DataLayer } from './layer';
 import { countsFor, pickStatus } from './session';
 import { specKey } from './optimistic';
-import type { CachedRowType, StreamKind, ViewSpecOf } from './ui-types';
+import type { CachedRowType, RecordsChanged, StreamKind, ViewSpecOf } from './ui-types';
 import type { EngineWindow, WindowManager } from './windows';
+
+const ALL_RECORDS: RecordsChanged = { conversationIds: [], accountIds: [], all: true };
 
 const EMPTY_IDS: readonly Id[] = [];
 
@@ -295,6 +298,33 @@ export function createHooks(layer: DataLayer): DataRuntime {
     return store.subscribe(notify);
   }
 
+  /**
+   * `Record/changed` frames, as the ids they name. The engine sends one just before the `state` frame of the same
+   * commits (including header-only thread changes via J4g), so a `state` frame naming `Record` with none before it,
+   * or a `reset`, is heard as `all`. A listener's throw stays with it, as in subscribeOperation.
+   */
+  function subscribeRecords(listener: (changed: RecordsChanged) => void): () => void {
+    let named = false;
+    const tell = (changed: RecordsChanged) => {
+      try {
+        listener(changed);
+      } catch {
+        /* the listener owns its errors */
+      }
+    };
+    return layer.client.subscribe(frame => {
+      if (frame.frame === 'Record/changed') {
+        named = true;
+        tell({ conversationIds: frame.conversationIds, accountIds: frame.accountIds });
+        return;
+      }
+      if (frame.frame !== 'state' && frame.frame !== 'reset') return;
+      const unnamed = frame.frame === 'reset' || (!named && 'Record' in frame.types);
+      named = false;
+      if (unnamed) tell(ALL_RECORDS);
+    });
+  }
+
   function useHold(scope: string) {
     const gate = layer.hold(scope);
     const version = () => gate.version;
@@ -400,6 +430,9 @@ export function createHooks(layer: DataLayer): DataRuntime {
   return {
     useOperation,
     subscribeOperation,
+    subscribeRecords,
+    learn: (conversationId, signal) => layer.learner.learn(conversationId, signal),
+    subscribeOffers: listener => layer.learner.subscribe(listener),
     useView: useView as DataRuntime['useView'],
     useHome,
     useRow: useRow as DataRuntime['useRow'],
@@ -418,6 +451,8 @@ export function createHooks(layer: DataLayer): DataRuntime {
     useSettings: () => useSingleton('settings', readSettings),
     useConsent: () => useSingleton('consent', readConsent),
     blocks: createBlocksSource(layer.client),
+    client: layer.client,
+    kinds: createKindsCalls(layer.client),
     useFrames: useFrames as DataRuntime['useFrames'],
     useNow,
     getNow: () => layer.clock.now(),

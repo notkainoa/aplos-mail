@@ -182,14 +182,14 @@ function coreServices(options: EngineOptions, hub: ReturnType<typeof createFrame
     // actually drains instead of waiting for its next scheduled re-read.
     store: observeCommits(options.store, {
       ...hub,
-      changed: types => {
+      changed: (types, records) => {
         if ('AiJob' in types && !isAbsent(services.deadlines))
           try {
             services.deadlines.changed('jobs');
           } catch {
             // The source re-reads on its own schedule; a registry fault never fails a commit's caller.
           }
-        hub.changed(types);
+        hub.changed(types, records);
       },
     }),
     clock: options.clock,

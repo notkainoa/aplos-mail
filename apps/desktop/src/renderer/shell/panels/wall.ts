@@ -20,7 +20,7 @@ import {
 import type { z } from 'zod/mini';
 import { sectionGranted } from './grant';
 
-type MessageText = z.infer<typeof PanelMessageText>;
+export type MessageText = z.infer<typeof PanelMessageText>;
 type FromPanel = PanelToCore;
 type ToPanel = CoreToPanel;
 type Density = 'roomy' | 'comfortable' | 'compact';
@@ -47,6 +47,9 @@ export interface PanelCore {
   theme(): PanelTheme;
   density(): Density;
   onChange(listener: (changes: RecordChange[]) => void): () => void;
+  /** The home order, once the core knows it. */
+  sections?(): readonly string[] | undefined;
+  onSections?(listener: (sections: readonly string[]) => void): () => void;
 }
 
 /** Why a message did not cross; never the message itself. */
@@ -58,11 +61,18 @@ export interface WallOptions {
   readonly core: PanelCore;
   readonly post: (message: ToPanel) => void;
   readonly onDrop?: (reason: DropReason) => void;
+  /** The panel said hello and has its `init`: commands reach it from now on. */
+  readonly onGreeted?: () => void;
 }
 
 export interface PanelWall {
   /** One raw message from the panel's port. Resolves once it is answered (or dropped). */
   receive(raw: unknown): Promise<void>;
+  /**
+   * Tells the panel which conversation to show (on open, and on every J / K). One outside the grant is never sent;
+   * one before hello waits for init.
+   */
+  show(conversationId: string): Promise<void>;
   /** A palette or key command of the panel's own, by its manifest id. */
   command(id: string): void;
   theme(theme: PanelTheme): void;
@@ -119,13 +129,18 @@ export function createPanelWall(options: WallOptions): PanelWall {
   const answers = new Map<string, Promise<PanelAnswer>>();
   let greeted = false;
   let closed = false;
-  let unsubscribe: (() => void) | undefined;
+  const unsubscribes: (() => void)[] = [];
+  let shown: string | undefined;
 
   function send(message: ToPanel) {
     if (closed) return;
     const parsed = CoreToPanel.safeParse(message);
     if (parsed.success) post(parsed.data);
     else drop('outgoing');
+  }
+
+  function grantedOrder(order: readonly string[]): string[] {
+    return order.filter(section => sectionGranted(grant, section));
   }
 
   async function visible(conversationId: string): Promise<PanelRecord | undefined> {
@@ -137,10 +152,17 @@ export function createPanelWall(options: WallOptions): PanelWall {
     if (panel !== manifest.name) return drop('wrongPanel');
     if (greeted) return undefined;
     greeted = true;
-    unsubscribe = core.onChange(changes => {
-      const seen = visibleChanges(grant, changes);
-      if (seen.length > 0) send({ v, type: 'changed', changes: seen });
+    unsubscribes.push(
+      core.onChange(changes => {
+        const seen = visibleChanges(grant, changes);
+        if (seen.length > 0) send({ v, type: 'changed', changes: seen });
+      }),
+    );
+    const onSections = core.onSections?.(order => {
+      send({ v, type: 'sections', sections: grantedOrder(order) });
     });
+    if (onSections) unsubscribes.push(onSections);
+    const order = core.sections?.();
     send({
       v,
       type: 'init',
@@ -148,8 +170,16 @@ export function createPanelWall(options: WallOptions): PanelWall {
       keys: core.keys(),
       theme: core.theme(),
       density: core.density(),
+      ...(order ? { sections: grantedOrder(order) } : {}),
     });
+    options.onGreeted?.();
+    if (shown !== undefined) void showNow(shown);
     return undefined;
+  }
+
+  async function showNow(conversationId: string) {
+    const inside = await visible(conversationId);
+    if (inside && shown === conversationId) send({ v, type: 'show', conversationId });
   }
 
   async function readSection(
@@ -176,7 +206,8 @@ export function createPanelWall(options: WallOptions): PanelWall {
       return send({ v, type: 'readRefused', req, reason: REFUSALS.depth });
     if (!(await visible(conversationId)))
       return send({ v, type: 'readRefused', req, reason: REFUSALS.outside });
-    const messages = await core.text(conversationId);
+    const messages = await core.text(conversationId).catch(() => undefined);
+    if (!messages) return send({ v, type: 'readRefused', req, reason: REFUSALS.failed });
     return send({ v, type: 'text', req, conversationId, messages });
   }
 
@@ -197,6 +228,8 @@ export function createPanelWall(options: WallOptions): PanelWall {
     }
     const result = await answer;
     if (result.ok) return send({ v, type: 'confirmed', id });
+    // Retry sends the same id, so a refused one may ask the engine again; a confirmed one never applies twice.
+    answers.delete(id);
     return send({ v, type: 'refused', id, reason: result.reason });
   }
 
@@ -240,6 +273,10 @@ export function createPanelWall(options: WallOptions): PanelWall {
       if (!greeted && parsed.data.type !== 'hello') return drop('beforeHello');
       await handle(parsed.data).catch(() => failRead(parsed.data));
     },
+    async show(conversationId) {
+      shown = conversationId;
+      if (greeted) await showNow(conversationId);
+    },
     command(id) {
       if (greeted && manifest.commands.some(command => command.id === id))
         send({ v, type: 'command', command: id });
@@ -249,7 +286,7 @@ export function createPanelWall(options: WallOptions): PanelWall {
     },
     close() {
       closed = true;
-      unsubscribe?.();
+      for (const stop of unsubscribes.splice(0)) stop();
     },
   };
 }

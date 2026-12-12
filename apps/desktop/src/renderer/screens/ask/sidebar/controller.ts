@@ -86,6 +86,7 @@ export function createSidebarAgent(deps: SidebarDeps): SidebarAgent {
     set(addGrant(state, turn, { id, request, state: 'pending' }));
     const answer = new Promise<boolean>(resolve => {
       answers.set(id, resolve);
+      if (signal.aborted) resolve(false);
       signal.addEventListener('abort', () => resolve(false), { once: true });
     });
     return { id, answer };
@@ -103,6 +104,12 @@ export function createSidebarAgent(deps: SidebarDeps): SidebarAgent {
     if (result.ok) set(setWrite(state, id, { undoId: result.undoId }));
     else set(setWrite(state, id, { state: 'refused', reason: result.reason }));
     return result;
+  }
+
+  function showWritten(turn: string, write: BlockWrite, undoId: string) {
+    const id = writeId();
+    set(addWrite(state, turn, { id, write, state: 'applied', retryable: true, undoId }));
+    writes.set(id, Promise.resolve({ ok: true, undoId }));
   }
 
   function toolsFor(turn: string, power: AgentPower, signal: AbortSignal): AgentTools {
@@ -130,6 +137,17 @@ export function createSidebarAgent(deps: SidebarDeps): SidebarAgent {
         const yes = await card.answer;
         set(setGrant(state, card.id, { state: yes ? 'granted' : 'declined' }));
         if (!yes) return { ok: false, reason: 'You said not now.' };
+        return applyWrite(turn, write);
+      },
+      confirmWrite: async (write, preview) => {
+        const card = askGrant(
+          turn,
+          { kind: 'write', write, ...(preview?.length ? { preview } : {}) },
+          signal,
+        );
+        const yes = await card.answer;
+        set(setGrant(state, card.id, { state: yes ? 'granted' : 'declined' }));
+        if (!yes) return { ok: false, reason: signal.aborted ? 'stopped' : 'You said not now.' };
         return applyWrite(turn, write);
       },
       requestAction: async request => {
@@ -170,7 +188,8 @@ export function createSidebarAgent(deps: SidebarDeps): SidebarAgent {
 
   function apply(turn: string, event: AgentEvent) {
     if (event.type === 'step') set(addStep(state, turn, event.text));
-    else set(addText(state, turn, event.text));
+    else if (event.type === 'text') set(addText(state, turn, event.text));
+    else showWritten(turn, event.write, event.undoId);
   }
 
   async function drive(

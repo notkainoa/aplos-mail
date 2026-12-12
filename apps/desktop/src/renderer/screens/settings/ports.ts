@@ -22,6 +22,7 @@ import type {
 } from './settings.model';
 import type { AiProvider } from '../../data';
 import type { BlocksSource } from './blocks/source';
+import type { PanelsHost } from './blocks/PanelsGroup';
 
 /** Everything Settings reads. Values the engine has not answered yet are undefined, and the screen says so quietly. */
 export interface SettingsData {
@@ -74,6 +75,7 @@ export interface SettingsApiPort {
   consentGrant(input: { version: number; provider: string; model: string }): Promise<void>;
   consentRevoke(): Promise<void>;
   listenerSet(enabled: boolean): Promise<void>;
+  systemLogin(enabled: boolean): Promise<{ enabled: boolean }>;
   clientsRevoke(id: string): Promise<void>;
   /** `Clients/grant`: the new tool, with `tokenPath` (where its key file is). The key itself never crosses the contract. */
   clientsGrant(input: {
@@ -128,6 +130,8 @@ export interface SettingsHost {
   openShortcuts?(): void;
   /** The engine's block loader, read by Settings → Blocks (RETHINK.md Part 3 items 15 to 22 and 28). */
   readonly blocks?: BlocksSource;
+  /** Your code panels and their grants, for Settings → Blocks' Revoke (RETHINK.md Part 3 item 14). */
+  readonly panels?: PanelsHost;
   /** The shell's polite live region (DESIGN 11.3). */
   announce?(message: string): void;
 }

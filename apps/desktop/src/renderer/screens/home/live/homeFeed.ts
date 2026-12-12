@@ -1,0 +1,329 @@
+/**
+ * Home's records from the engine's `Record/home` feed: one record per conversation, in the `home` block's section
+ * order. The feed is read whole into sections and served to the panel a page at a time. A records change that names
+ * conversations reads only those again (`Record/get`, plus a one-record page for the order); one that names an
+ * account, or can't say, or comes with a new order, reads the whole feed.
+ * The difference reaches the panel as added, moved and removed.
+ */
+import type { PanelAction, PanelRecord, RecordChange } from '@aplos/contract/panels/protocol';
+import type { RecordsChanged } from '../../../data';
+import type { PanelAnswer } from '../../../shell/panels/wall';
+
+/** One page of `Record/home`. */
+export interface HomeFeedPage {
+  readonly order: readonly string[];
+  readonly records: readonly PanelRecord[];
+  readonly next?: string;
+}
+
+export interface RecordFix {
+  readonly conversationId: string;
+  readonly section: string;
+  readonly treatment: PanelRecord['treatment'];
+}
+
+/** The engine's record calls (`Record/home`, `Record/get`, `Record/correct`); the caller mints the opId. */
+export interface RecordCalls {
+  home(args: { after?: string; limit: number }): Promise<HomeFeedPage>;
+  get(conversationId: string): Promise<PanelRecord | undefined>;
+  correct(fix: RecordFix): Promise<unknown>;
+}
+
+export type Correction = Extract<PanelAction, { op: 'correct' }>;
+
+export interface SectionPage {
+  records: PanelRecord[];
+  next?: string;
+}
+
+export interface HomeFeed {
+  /** The sections in the order Home shows them. */
+  order(): Promise<readonly string[]>;
+  readSection(section: string, after: string | undefined, limit: number): Promise<SectionPage>;
+  record(conversationId: string): Promise<PanelRecord | undefined>;
+  correct(correction: Correction): Promise<PanelAnswer>;
+  /**
+   * Records changed: read again the conversations it names, or the whole feed when it names an account, says `all`, or
+   * is absent. Changes that land while it reads are read once more after.
+   */
+  changed(changed?: RecordsChanged): void;
+  onChange(listener: (changes: RecordChange[]) => void): () => void;
+  /** The `home` order from the last read, or undefined before the first. */
+  sections(): readonly string[] | undefined;
+  onSections(listener: (sections: readonly string[]) => void): () => void;
+}
+
+export interface Snapshot {
+  readonly order: readonly string[];
+  readonly sections: ReadonlyMap<string, readonly PanelRecord[]>;
+  readonly byId: ReadonlyMap<string, PanelRecord>;
+}
+
+/** The largest page `Record/home` serves. */
+export const FEED_PAGE = 1_000;
+
+function keep(sections: Map<string, PanelRecord[]>, record: PanelRecord): void {
+  const list = sections.get(record.section);
+  if (list) list.push(record);
+  else sections.set(record.section, [record]);
+}
+
+export async function readFeed(calls: RecordCalls): Promise<Snapshot> {
+  const sections = new Map<string, PanelRecord[]>();
+  const byId = new Map<string, PanelRecord>();
+  let order: readonly string[] = [];
+  let after: string | undefined;
+  do {
+    const page = await calls.home(
+      after === undefined ? { limit: FEED_PAGE } : { after, limit: FEED_PAGE },
+    );
+    order = page.order;
+    for (const record of page.records) {
+      if (byId.has(record.conversationId)) continue;
+      byId.set(record.conversationId, record);
+      keep(sections, record);
+    }
+    after = page.next;
+  } while (after !== undefined);
+  return { order, sections, byId };
+}
+
+const sameRecord = (a: PanelRecord, b: PanelRecord) => JSON.stringify(a) === JSON.stringify(b);
+
+function changeOf(before: PanelRecord | undefined, record: PanelRecord): RecordChange | null {
+  if (!before) return { change: 'added', record };
+  if (before.section !== record.section) return { change: 'moved', record, from: before.section };
+  return sameRecord(before, record) ? null : { change: 'moved', record };
+}
+
+/** What changed between two reads of the feed, as the protocol's record changes. */
+export function diffFeed(before: Snapshot, after: Snapshot): RecordChange[] {
+  const changes: RecordChange[] = [];
+  for (const [id, record] of after.byId) {
+    const change = changeOf(before.byId.get(id), record);
+    if (change) changes.push(change);
+  }
+  for (const [conversationId, old] of before.byId) {
+    if (!after.byId.has(conversationId))
+      changes.push({ change: 'removed', conversationId, section: old.section });
+  }
+  return changes;
+}
+
+/** Conversations read again at once with `Record/get`. */
+const GET_BATCH = 50;
+
+/** Each conversation's record now, or undefined when it has none. */
+async function readRecords(calls: RecordCalls, ids: readonly string[]) {
+  const found = new Map<string, PanelRecord | undefined>();
+  for (let i = 0; i < ids.length; i += GET_BATCH) {
+    const batch = ids.slice(i, i + GET_BATCH);
+    const records = await Promise.all(batch.map(id => calls.get(id)));
+    batch.forEach((id, j) => found.set(id, records[j]));
+  }
+  return found;
+}
+
+/** Newest first, as `Record/home` orders a section. */
+const newer = (a: PanelRecord, b: PanelRecord) =>
+  a.headers.date > b.headers.date ||
+  (a.headers.date === b.headers.date && a.conversationId.localeCompare(b.conversationId) > 0);
+
+function place(list: PanelRecord[], record: PanelRecord): void {
+  const at = list.findIndex(other => newer(record, other));
+  if (at === -1) list.push(record);
+  else list.splice(at, 0, record);
+}
+
+/**
+ * The snapshot with these records put in place, or undefined when the home order may have changed with them (a
+ * section it doesn't name, or one left empty): then only a whole read can say.
+ */
+export function applyRecords(
+  before: Snapshot,
+  found: ReadonlyMap<string, PanelRecord | undefined>,
+): Snapshot | undefined {
+  const byId = new Map(before.byId);
+  const sections = new Map(before.sections);
+  const copied = new Set<string>();
+  const edit = (section: string) => {
+    if (!copied.has(section)) sections.set(section, [...(sections.get(section) ?? [])]);
+    copied.add(section);
+    return sections.get(section) as PanelRecord[];
+  };
+  for (const [id, record] of found) {
+    const old = byId.get(id);
+    if (old) {
+      const list = edit(old.section);
+      list.splice(
+        list.findIndex(r => r.conversationId === id),
+        1,
+      );
+      byId.delete(id);
+    }
+    if (!record) continue;
+    if (!before.order.includes(record.section)) return undefined;
+    place(edit(record.section), record);
+    byId.set(id, record);
+  }
+  for (const section of copied) if (sections.get(section)!.length === 0) return undefined;
+  return { order: before.order, sections, byId };
+}
+
+/** What changed for these conversations, as the protocol's record changes. */
+function changesFor(
+  before: Snapshot,
+  found: ReadonlyMap<string, PanelRecord | undefined>,
+): RecordChange[] {
+  const changes: RecordChange[] = [];
+  for (const [conversationId, record] of found) {
+    const old = before.byId.get(conversationId);
+    const change = record
+      ? changeOf(old, record)
+      : old && { change: 'removed' as const, conversationId, section: old.section };
+    if (change) changes.push(change);
+  }
+  return changes;
+}
+
+/** A page of one section; the cursor is the last conversation's id. A cursor that has gone ends the section. */
+export function pageOf(
+  list: readonly PanelRecord[],
+  after: string | undefined,
+  limit: number,
+): SectionPage {
+  const start = after === undefined ? 0 : list.findIndex(r => r.conversationId === after) + 1;
+  if (after !== undefined && start === 0) return { records: [] };
+  const records = list.slice(start, start + limit);
+  const last = records.at(-1);
+  return start + limit < list.length && last ? { records, next: last.conversationId } : { records };
+}
+
+function fixOf(correction: Correction, record: PanelRecord): RecordFix {
+  return {
+    conversationId: correction.conversationId,
+    section: correction.section ?? record.section,
+    treatment: correction.treatment ?? record.treatment,
+  };
+}
+
+const refusalOf = (correction: Correction) =>
+  correction.section ? 'Couldn’t move it.' : 'Couldn’t change how it’s shown.';
+
+/** How long a run of `Record` changes may go quiet before the feed is read again: one read per E burst, after the
+ * frame that shows it. */
+export const QUIET_MS = 50;
+
+export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): HomeFeed {
+  const listeners = new Set<(changes: RecordChange[]) => void>();
+  let current: Promise<Snapshot> | null = null;
+  let reading = false;
+  let wholeAsked = false;
+  const asked = new Set<string>();
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  let order: readonly string[] | undefined;
+  const orderListeners = new Set<(sections: readonly string[]) => void>();
+
+  /** Told only once `current` holds the read, so a section read the new order prompts sees its records. */
+  function noteOrder(next: readonly string[]): void {
+    const before = order;
+    order = next;
+    if (!before || before.join('|') !== next.join('|'))
+      for (const listener of orderListeners) listener(next);
+  }
+
+  /** A failed read is forgotten, so the next section read or `Record` change asks again. */
+  function snapshot(): Promise<Snapshot> {
+    if (current) return current;
+    const read = readFeed(calls).then(done => {
+      noteOrder(done.order);
+      return done;
+    });
+    current = read;
+    read.catch(() => {
+      if (current === read) current = null;
+    });
+    return read;
+  }
+
+  async function reread(): Promise<RecordChange[]> {
+    const before = await snapshot();
+    const after = await readFeed(calls);
+    current = Promise.resolve(after);
+    noteOrder(after.order);
+    return diffFeed(before, after);
+  }
+
+  async function refresh(ids: readonly string[]): Promise<RecordChange[]> {
+    const before = await snapshot();
+    const [found, head] = await Promise.all([readRecords(calls, ids), calls.home({ limit: 1 })]);
+    const sameOrder = head.order.join('\n') === before.order.join('\n');
+    const after = sameOrder ? applyRecords(before, found) : undefined;
+    if (!after) return reread();
+    current = Promise.resolve(after);
+    return changesFor(before, found);
+  }
+
+  function nextRead(): Promise<RecordChange[]> {
+    const whole = wholeAsked;
+    const ids = [...asked];
+    wholeAsked = false;
+    asked.clear();
+    return whole ? reread() : refresh(ids);
+  }
+
+  async function drain(): Promise<void> {
+    reading = true;
+    try {
+      while (wholeAsked || asked.size > 0) {
+        const changes = await nextRead();
+        if (changes.length) for (const listener of listeners) listener(changes);
+      }
+    } catch {
+      // A failed incremental or full read may have cleared pending ids; the next change recovers with a full reread.
+      wholeAsked = true;
+    } finally {
+      reading = false;
+    }
+  }
+
+  function settle(): void {
+    waiting = undefined;
+    void drain();
+  }
+
+  const feed: HomeFeed = {
+    order: async () => (await snapshot()).order,
+    async readSection(section, after, limit) {
+      return pageOf((await snapshot()).sections.get(section) ?? [], after, limit);
+    },
+    record: conversationId => calls.get(conversationId),
+    async correct(correction) {
+      const record = (await snapshot()).byId.get(correction.conversationId);
+      if (!record) return { ok: false, reason: 'That conversation isn’t here anymore.' };
+      try {
+        await calls.correct(fixOf(correction, record));
+      } catch {
+        return { ok: false, reason: refusalOf(correction) };
+      }
+      feed.changed({ conversationIds: [correction.conversationId], accountIds: [] });
+      return { ok: true };
+    },
+    changed(changed) {
+      if (!changed || changed.all || changed.accountIds.length > 0) wholeAsked = true;
+      else for (const id of changed.conversationIds) asked.add(id);
+      if (!reading && waiting === undefined && (wholeAsked || asked.size > 0))
+        waiting = setTimeout(settle, quietMs);
+    },
+    onChange(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    sections: () => order,
+    onSections(listener) {
+      orderListeners.add(listener);
+      return () => orderListeners.delete(listener);
+    },
+  };
+  return feed;
+}

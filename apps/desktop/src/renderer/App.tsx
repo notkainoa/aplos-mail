@@ -11,12 +11,13 @@
  * window's `total` (here it only ever shows the section's up-to-three names); there is no cursor, density setting or
  * Low sheet behind the band; rows are never read.
  */
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { ContractError } from '@aplos/contract/contract-error';
 import type { StandIn } from './data/standin';
 import type { ErrorBody, Frame, HomeSectionKey, WindowBody, WindowSection } from './data';
 import { EmptyLine, LowBand, SectionHeader } from './ui/list';
 import {
+  undoStack,
   useAccounts,
   useAccountsLoaded,
   useConnection,
@@ -30,6 +31,8 @@ import {
   navigate,
   openCompose,
   openThread,
+  dismissToast,
+  pushToast,
   useAccountScope,
   useComposeRequest,
   useHomeShellProps,
@@ -38,6 +41,7 @@ import {
   type Screen,
 } from './shell';
 import { HomeScreen as HomeRoute, OneByOneScreen } from './screens/home';
+import { CheckScreen } from './screens/check';
 import { CalendarScreen } from './screens/calendar';
 import { LaterScreen } from './screens/later';
 import { ListScreen, type ListWhich, type OpenKind } from './screens/lists';
@@ -332,6 +336,38 @@ function DoneSlot() {
   return <DoneScreen {...useListProps('done')} />;
 }
 
+/** Check my work in the screen slot: reads real records via Record/home and sends corrections via Record/correct. */
+function CheckSlot({ client }: { readonly client: AppClient }) {
+  return (
+    <CheckScreen
+      client={client}
+      onOpenConversation={id => openThread(id, { from: { label: 'Check my work' } })}
+      onUndoable={({ label, undo }) => {
+        const toastId = `check-${Date.now()}-${label}`;
+        let spent = false;
+        const run = () => {
+          if (spent) return;
+          spent = true;
+          dismissToast(toastId);
+          return undo();
+        };
+        const handle = undoStack.push({ label, undo: run });
+        pushToast({
+          id: toastId,
+          kind: 'info',
+          message: label,
+          undoable: true,
+          actions: [{ id: 'undo', label: 'Undo' }],
+          onAction: () => {
+            handle.forget();
+            void run();
+          },
+        });
+      }}
+    />
+  );
+}
+
 function ListSlot({ which }: { readonly which: ListWhich }) {
   // Keyed by place, so Trash -> Spam -> All mail never carries an open Confirm or a cursor across.
   return <ListScreen key={JSON.stringify(which)} which={which} {...useListProps(which)} />;
@@ -366,15 +402,15 @@ function ComposeSlot() {
 }
 
 /** The Ask dock's host component type, once its chunk has resolved. */
-type AskDockHostComponent = typeof import('./screens/ask').AskDockHost;
+type SidebarDockHostComponent = typeof import('./screens/ask/sidebar').SidebarDockHost;
 
 /**
  * The Ask dock's chunk, split out so this module stays loadable in node tests: the host's own stylesheet import only
  * resolves in the app build. Loaded once, on first call.
  */
-let askDockModule: Promise<typeof import('./screens/ask')> | undefined;
-function loadAskDockModule(): Promise<typeof import('./screens/ask')> {
-  return (askDockModule ??= import('./screens/ask'));
+let sidebarModule: Promise<typeof import('./screens/ask/sidebar')> | undefined;
+function loadSidebarModule(): Promise<typeof import('./screens/ask/sidebar')> {
+  return (sidebarModule ??= import('./screens/ask/sidebar'));
 }
 
 const LIST_PLACES: readonly string[] = ['all', 'drafts', 'sent', 'trash', 'spam'];
@@ -383,12 +419,24 @@ function isListPlace(screen: string): screen is Exclude<ListWhich, { label: stri
   return LIST_PLACES.includes(screen);
 }
 
-/** The screen slot: Home, Later, the lists and Done are `ui-home`'s, the reader is `ui-reader`'s (it goes back to where `openThread` recorded), Search is `ui-ask`'s, Settings is `ui-settings`' mounted by `shell/settingsHost`; nothing (so the placeholder) for the rest. */
-export function renderScreen(_client: AppClient, screen: Screen) {
+/** A code panel's screen, split out with the frame and its stylesheet: loaded the first time a panel opens. */
+const PanelScreen = lazy(() => import('./shell/panels/PanelScreen'));
+
+/** The screen slot: a code panel is `ui-shell`'s (`shell/panels`); Home, Later, the lists and Done are `ui-home`'s, the reader is `ui-reader`'s (it goes back to where `openThread` recorded), Search is `ui-ask`'s, Settings is `ui-settings`' mounted by `shell/settingsHost`; nothing (so the placeholder) for the rest. */
+export function renderScreen(client: AppClient, screen: Screen) {
+  if (typeof screen !== 'string' && screen.panel)
+    return (
+      <Suspense fallback={null}>
+        <PanelScreen name={screen.panel} />
+      </Suspense>
+    );
   if (typeof screen !== 'string' && screen.label === 'thread') return <ReaderScreen />;
   if (typeof screen !== 'string' && screen.label === 'compose') return <ComposeSlot />;
   if (typeof screen !== 'string' && screen.label === 'Search') return <SearchScreen />;
   if (typeof screen !== 'string' && screen.label === 'one by one') return <OneByOneSlot />;
+  if (typeof screen !== 'string' && screen.label === 'Check my work') {
+    return <CheckSlot client={client} />;
+  }
   if (typeof screen !== 'string') return <ListSlot which={{ label: screen.label }} />;
   if (screen === 'home') return <HomeSlot />;
   if (screen === 'calendar') return <CalendarSlot />;
@@ -402,12 +450,12 @@ export function renderScreen(_client: AppClient, screen: Screen) {
 export function App({ client }: AppProps) {
   // The dock chunk resolves once at start-up; until then renderDock returns nothing so the shell mounts no pane.
   // An empty pane for the frame the chunk took would measure zero wide and pop to the dock's width after.
-  const [DockHost, setDockHost] = useState<AskDockHostComponent | null>(null);
+  const [DockHost, setDockHost] = useState<SidebarDockHostComponent | null>(null);
   useEffect(() => {
     let live = true;
-    loadAskDockModule()
+    loadSidebarModule()
       .then(module => {
-        if (live) setDockHost(() => module.AskDockHost);
+        if (live) setDockHost(() => module.SidebarDockHost);
       })
       .catch(() => undefined);
     return () => {
@@ -420,7 +468,7 @@ export function App({ client }: AppProps) {
       renderDock={(tab, onTab, close) =>
         DockHost ? (
           <Suspense fallback={null}>
-            <DockHost tab={tab} onTab={onTab} onClose={close} />
+            <DockHost client={client} tab={tab} onTab={onTab} onClose={close} />
           </Suspense>
         ) : null
       }

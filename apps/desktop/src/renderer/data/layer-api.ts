@@ -32,7 +32,10 @@ export function buildApi({ client, mint, act, undo, command }: ApiParts): DataAp
     thread: { act, why: args => c.thread.why(args), open: args => c.thread.open(args) },
     operation: { undo, retry: args => c.operation.retry(args) },
     submission: { set: args => c.submission.set(op(args) as never) },
+    view: { query: args => c.view.query(args) },
+    message: { get: args => c.message.get(args) },
     draft: {
+      get: args => c.draft.get(args),
       set: args => c.draft.set(op(args) as never),
       destroy: args => c.draft.destroy(op(args) as never),
       resolve: args => c.draft.resolve(op(args) as never),
@@ -194,6 +197,12 @@ export function buildApi({ client, mint, act, undo, command }: ApiParts): DataAp
       followup: args => c.ai.followup(args),
       dismissFollowup: args => c.ai.dismissFollowup(op(args) as never),
       cancel: args => c.ai.cancel(args),
+    },
+    record: {
+      get: args => c.record.get(args),
+      home: args => c.record.home(args),
+      correct: args => c.record.correct(op(args) as never),
+      undo: args => c.record.undo(op(args) as never),
     },
     unsubscribe: { run: args => c.unsubscribe.run(op(args) as never) },
     consent: {

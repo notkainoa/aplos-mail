@@ -188,6 +188,8 @@ export interface OpRecord {
   method: 'Thread/act' | 'Operation/undo' | SenderMethod;
   scope: string;
   targets: string[];
+  /** For `Thread/act` Done: resolved targets that were unread before Done applied. */
+  clearedUnread?: string[];
   seq: number;
   createdAt: number;
   threads: RecordedThread[];

@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { nextAgent, powerLine, writeCopy } from './lines';
 import { states } from './preview/states';
+import { powerOf } from './power';
 
 const BANNED = [
   /sparkle/i,
@@ -47,4 +49,41 @@ test('send shows a card that waits, with what cannot be undone', () => {
 test('a refused write says why with Retry', () => {
   const words = text(renderToStaticMarkup(states.refused!.render()));
   assert.match(words, /Couldn't add rule Receipts\. .* Retry/);
+});
+
+test('the agent picker marks the agent in use, and ← → move along it and wrap', () => {
+  const markup = renderToStaticMarkup(states.wrote!.render());
+  assert.match(markup, /role="radiogroup" aria-label="Agent"/);
+  assert.match(markup, /aria-checked="true"[^>]*>Claude Code</);
+  assert.equal(nextAgent('claudeCode', 1), 'codex');
+  assert.equal(nextAgent('codex', 1), 'aplos');
+  assert.equal(nextAgent('aplos', -1), 'codex');
+});
+
+test("the dock's agent comes from settings: your pick, or Aplos's on the Ask model", () => {
+  const base = { ai: { features: { ask: { provider: 'groq', model: 'm' } } } };
+  const pick = (agent?: string) =>
+    powerOf({ ...base, ai: { ...base.ai, ...(agent ? { agent } : {}) } } as never);
+  assert.deepEqual(pick(), { kind: 'aplos', provider: 'groq', model: 'm' });
+  assert.deepEqual(pick('codex'), { kind: 'codex' });
+  assert.equal(powerOf(undefined), null);
+});
+
+test('with no AI key the power line says so and points at Settings or the other agents', () => {
+  const aplos = { kind: 'aplos', provider: 'groq', model: 'm' } as const;
+  assert.equal(powerLine(aplos), 'Using Aplos with your groq key · m');
+  assert.equal(
+    powerLine(aplos, true),
+    "Aplos's agent needs an AI key. Add one in Settings → AI, or pick Claude Code or Codex.",
+  );
+  assert.equal(powerLine({ kind: 'codex' }, true), 'Using your Codex');
+});
+
+test('a settings card says what the block really does, above Apply, whatever its title says', () => {
+  const words = text(renderToStaticMarkup(states.confirm!.render()));
+  assert.match(words, /Add section Soccer .*shows mail from coach@league\.example.* Apply/);
+  const copy = writeCopy({ kind: 'section', name: 'soccer', title: 'Soccer', change: 'create' }, [
+    'Section "Soccer": shows mail from bank.example',
+  ]);
+  assert.match(copy.consequence, /^Section "Soccer": shows mail from bank\.example\./);
 });

@@ -3,7 +3,7 @@
  * the real wall and frame, over a fake core, with the core's real palette and toast stack drawn above the frame.
  * The real Paper kit and the engine's panel calls are not on next yet.
  */
-import { useMemo, type ReactElement } from 'react';
+import { useEffect, useMemo, type ReactElement } from 'react';
 import { PanelManifest } from '@aplos/contract/panels/manifest';
 import { createAppRegistry, DEFAULT_KEY_PREFS, type CommandContext } from '../../../commands';
 import { openPalette, paletteView } from '../../../screens/palette/palette.model';
@@ -14,6 +14,11 @@ import tokensCss from '../../../ui/generated/tokens.css?raw';
 import { createFakeCore, fakeRecord } from '../fake-core';
 import { grantFor } from '../grant';
 import { PanelFrame } from '../PanelFrame';
+import { AccessSheetView } from '../AccessSheet';
+import { askOwner, type PanelAsk } from '../confirm';
+import { PanelConfirm } from '../PanelConfirm';
+import { panelCommandSpecs } from '../installs';
+import { PanelsGroupView } from '../../../screens/settings/blocks/PanelsGroup';
 import { liveTheme } from '../theme';
 import panelCss from './fake-panel.css?raw';
 import { fakePanelMain } from './fake-panel';
@@ -23,6 +28,18 @@ for (const spec of registry.list())
   registry.attach(spec.id, { run: () => undefined, ...(spec.page ? { children: () => [] } : {}) });
 
 const noop = () => undefined;
+
+/** A panel a coding agent just wrote, asking for two sections and the full text. */
+const ASKING = PanelManifest.parse({
+  name: 'triage',
+  title: 'Triage board',
+  mail: ['soccer', 'shipping'],
+  depth: 'fullText',
+  commands: [{ id: 'markSeen', label: 'Mark seen' }],
+  irreversible: ['send'],
+});
+registry.setPanelCommands('triage', panelCommandSpecs(ASKING));
+registry.attach('triage.markSeen', { run: noop });
 
 const MANIFEST = PanelManifest.parse({
   name: 'triage',
@@ -99,8 +116,8 @@ const CTX: CommandContext = {
   focus: 'control',
 };
 
-function Palette() {
-  const state = openPalette();
+function Palette({ query = '' }: { query?: string }) {
+  const state = openPalette(query);
   const view = paletteView(state, {
     ctx: CTX,
     entries: registry.commandsForPalette(CTX),
@@ -127,6 +144,27 @@ const UNDO_TOAST = {
   persistent: true,
 };
 
+/** The panel's request, waiting on the core's card above the frame. */
+function Asking({ ask }: { ask: PanelAsk }) {
+  useEffect(() => {
+    void askOwner(ask);
+  }, [ask]);
+  return (
+    <>
+      <Panel script="list" />
+      <PanelConfirm />
+    </>
+  );
+}
+
+const FORWARD: PanelAsk = {
+  op: 'forward',
+  panel: 'Triage',
+  subject: 'October illustrations',
+  to: ['sam@team.example'],
+};
+const DELETE: PanelAsk = { op: 'deleteForever', panel: 'Triage', subject: 'Invoice 0412', to: [] };
+
 export interface StateEntry {
   readonly title: string;
   readonly render: () => ReactElement;
@@ -149,6 +187,49 @@ export const states: Record<string, StateEntry> = {
         <Palette />
       </>
     ),
+  },
+  'panel-access': {
+    title: 'A panel an agent wrote asks first: the access sheet, nothing loaded until Add panel',
+    render: () => (
+      <AccessSheetView
+        manifest={ASKING}
+        sections={['soccer']}
+        depth="record"
+        onSection={noop}
+        onDepth={noop}
+        onAdd={noop}
+        onNotNow={noop}
+      />
+    ),
+  },
+  'panel-command': {
+    title: "The panel's own command in the core palette, as triage.markSeen",
+    render: () => (
+      <>
+        <Panel script="list" />
+        <Palette query="mark seen" />
+      </>
+    ),
+  },
+  'panel-revoke': {
+    title: 'Settings → Blocks: the panel you added, what it may see, and Revoke',
+    render: () => (
+      <PanelsGroupView
+        rows={[
+          { name: 'triage', title: 'Triage board', access: 'The soccer section, record only.' },
+        ]}
+        failed={null}
+        onRevoke={noop}
+      />
+    ),
+  },
+  'panel-forward': {
+    title: "A panel asks to forward: the core's own card above the frame, nothing sent until yes",
+    render: () => <Asking ask={FORWARD} />,
+  },
+  'panel-delete': {
+    title: 'A panel asks to delete forever: the card defaults to Keep it',
+    render: () => <Asking ask={DELETE} />,
   },
   'panel-toast': {
     title: 'The core Undo toast drawn above the panel frame',

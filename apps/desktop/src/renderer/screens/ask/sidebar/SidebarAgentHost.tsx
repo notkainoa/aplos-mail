@@ -7,6 +7,7 @@ import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useRegisterCommands } from '../../../shell';
 import { sidebarCommands } from './commands';
 import type { SidebarAgent as Agent } from './controller';
+import type { AgentKind } from './lines';
 import { SidebarAgent, type SidebarHandlers } from './SidebarAgent';
 import './sidebar.css';
 
@@ -20,6 +21,10 @@ export interface SidebarAgentHostProps {
   onClose: () => void;
   onWidthChange: (width: number) => void;
   onOpenSettings: () => void;
+  /** Another agent picked in the sidebar; absent, the picker changes nothing. */
+  onPowerChange?: (kind: AgentKind) => void;
+  /** Aplos's agent has no key for its model. */
+  keyMissing?: boolean;
 }
 
 function toggle(list: readonly string[], id: string): readonly string[] {
@@ -47,6 +52,7 @@ export function SidebarAgentHost(props: SidebarAgentHostProps) {
     onRetryGrant: id => void agent.retryGrant(id),
     onRetryTurn: question => void agent.ask(question),
     onPickSuggestion: question => void agent.ask(question),
+    onPowerChange: props.onPowerChange ?? (() => undefined),
   };
   return (
     <div className="ask-screen" data-keyctx="ask">
@@ -58,6 +64,7 @@ export function SidebarAgentHost(props: SidebarAgentHostProps) {
         expandedSteps={expanded}
         suggestions={props.suggestions}
         handlers={handlers}
+        keyMissing={props.keyMissing}
       />
     </div>
   );

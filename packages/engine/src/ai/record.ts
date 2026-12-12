@@ -85,6 +85,8 @@ export interface RecordRestoreWrite {
   accountId: string;
   remoteThreadId: string;
   historyId: number | null;
+  /** The thread's newest history row once the correction landed: a decision since makes the undo stale (`conflict`). */
+  newest?: number | null;
 }
 
 export const CORRECTION_WHY = 'You moved it.';
@@ -104,7 +106,7 @@ export const JOB_SECTION: Readonly<Record<Job, string>> = {
   other: 'everythingElse',
 };
 
-const PERSON_WHY = 'Plain facts: a person wrote it.';
+export const PERSON_WHY = 'Plain facts: a person wrote it.';
 const AUTOMATED_SENDER =
   /^((no|donot)repl(y|ies).*|mailerdaemon|postmaster|bounces?|notifications?)$/;
 const BULK_PRECEDENCE = /^(bulk|list|junk)$/;
@@ -234,6 +236,13 @@ interface Target {
   threadId: number;
 }
 
+/** The thread's rollups and a `Record` change: by conversation id, or one per account in a coarse commit. */
+function touched(tx: CommitExtensionTx, accountId: string, remoteThreadId: string, op: 'u' | 'd') {
+  tx.touchThread(accountId, remoteThreadId);
+  if (tx.coarse) tx.mark('Record', accountId, '*');
+  else tx.mark('Record', `${accountId}:${remoteThreadId}`, op);
+}
+
 /** Writes `next` as the current record: a different decision moves the stored one to history first. */
 function put(tx: CommitExtensionTx, t: Target, stored: StoredRow | undefined, next: Row) {
   const same = stored !== undefined && sameDecision(stored, next);
@@ -241,14 +250,15 @@ function put(tx: CommitExtensionTx, t: Target, stored: StoredRow | undefined, ne
     return;
   if (stored && !same) keepHistory(tx, t.threadId);
   tx.run(
-    `INSERT INTO thread_record(thread_id, account_id, ${COLS.join(', ')})
-    VALUES(?, ?, ${COLS.map(() => '?').join(', ')})
-    ON CONFLICT(thread_id) DO UPDATE SET ${COLS.map(col => `${col} = excluded.${col}`).join(', ')}`,
+    `INSERT INTO thread_record(thread_id, account_id, last_date, ${COLS.join(', ')})
+    VALUES(?1, ?2, (SELECT last_date FROM threads WHERE id = ?1), ${COLS.map(() => '?').join(', ')})
+    ON CONFLICT(thread_id) DO UPDATE SET last_date = excluded.last_date,
+    ${COLS.map(col => `${col} = excluded.${col}`).join(', ')}`,
     t.threadId,
     t.accountId,
     ...COLS.map(col => next[col]),
   );
-  tx.touchThread(t.accountId, t.remoteThreadId);
+  touched(tx, t.accountId, t.remoteThreadId, 'u');
 }
 
 function applyRecord(w: RecordWrite, tx: CommitExtensionTx) {
@@ -301,6 +311,8 @@ function applyRestore(w: RecordRestoreWrite, tx: CommitExtensionTx) {
   if (!w.accountId || !w.remoteThreadId) invalid('A restore needs an account and a thread');
   const threadId = threadOf(tx, w.accountId, w.remoteThreadId);
   if (threadId === undefined) return;
+  if (w.newest !== undefined && newestHistory(tx, threadId) !== w.newest)
+    throw new StoreError('conflict', 'The record changed after that correction');
   const stored = storedRow(tx, threadId);
   if (w.historyId === null) return unrecord(tx, { ...w, threadId }, stored);
   const before = tx.get<StoredRow>(
@@ -313,12 +325,20 @@ function applyRestore(w: RecordRestoreWrite, tx: CommitExtensionTx) {
   put(tx, { ...w, threadId }, stored, before);
 }
 
+export function newestHistory(q: Pick<CommitExtensionTx, 'get'>, threadId: number): number | null {
+  const row = q.get<{ id: number | null }>(
+    'SELECT MAX(id) AS id FROM thread_record_history WHERE thread_id = ?',
+    threadId,
+  );
+  return row?.id ?? null;
+}
+
 /** Undo of a first record: the correction moves to history and the plain facts decide again. */
 function unrecord(tx: CommitExtensionTx, t: Target, stored: StoredRow | undefined) {
   if (stored) {
     keepHistory(tx, t.threadId);
     tx.run('DELETE FROM thread_record WHERE thread_id = ?', t.threadId);
-    tx.touchThread(t.accountId, t.remoteThreadId);
+    touched(tx, t.accountId, t.remoteThreadId, 'd');
   }
   fill(tx, t.accountId, t.remoteThreadId);
 }
@@ -398,7 +418,7 @@ function retire(tx: CommitExtensionTx, accountId: string, remoteThreadId: string
   if (!current || current.decided_by === 'you') return;
   keepHistory(tx, current.thread_id);
   tx.run('DELETE FROM thread_record WHERE thread_id = ?', current.thread_id);
-  tx.touchThread(accountId, remoteThreadId);
+  touched(tx, accountId, remoteThreadId, 'd');
 }
 
 function fill(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
@@ -407,7 +427,29 @@ function fill(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) 
   const current = currentRecord(tx, accountId, remoteThreadId);
   if (!factsMayReplace(current, decision.messageRemoteId)) return;
   const write = factsRecord(accountId, remoteThreadId, decision.messageRemoteId, decision.input);
-  if (write) applyRecord(write, tx);
+  if (write) applyRecord(placedFacts(write, tx), tx);
+}
+
+/** Places a plain-facts record by the blocks' fixed fields (Part 3 item 12) inside the commit that writes it. */
+export type FactsPlacement = (write: RecordWrite, tx: CommitExtensionTx) => RecordWrite;
+
+let placement: FactsPlacement | undefined;
+
+/** Set by the record's lane once the blocks load; the answer takes it away again if it is still the one set. */
+export function useFactsPlacement(next: FactsPlacement) {
+  placement = next;
+  return () => {
+    if (placement === next) placement = undefined;
+  };
+}
+
+/** Before the blocks load, or if placing fails, the plain facts' own section and treatment stand. */
+function placedFacts(write: RecordWrite, tx: CommitExtensionTx) {
+  try {
+    return placement ? placement(write, tx) : write;
+  } catch {
+    return write;
+  }
 }
 
 /** Threads given a record per sync commit while mail stored before the record existed is caught up. */
@@ -448,7 +490,44 @@ function unrecordedThreads(tx: CommitExtensionTx) {
  * is decided again from its newest inbound email.
  */
 function recordThreads(threads: readonly ChangedThread[], tx: CommitExtensionTx) {
-  for (const t of threads) fill(tx, t.accountId, t.remoteThreadId);
+  for (const t of threads) {
+    fill(tx, t.accountId, t.remoteThreadId);
+    followDate(tx, t.accountId, t.remoteThreadId);
+    shown(tx, t.accountId, t.remoteThreadId);
+  }
+}
+
+/**
+ * Home and panels show a record's headers (read, star, labels, subject, date, count) from the thread, so a header-only
+ * change names the conversation in `Record/changed` even when the decision held.
+ */
+function shown(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
+  const row = tx.get<{ thread_id: number }>(
+    `SELECT r.thread_id FROM thread_record r JOIN threads t ON t.id = r.thread_id
+    WHERE t.account_id = ? AND t.remote_id = ?`,
+    accountId,
+    remoteThreadId,
+  );
+  if (!row) return;
+  if (tx.coarse) tx.mark('Record', accountId, '*');
+  else tx.mark('Record', `${accountId}:${remoteThreadId}`, 'u');
+}
+
+/** Home's sort key (`thread_record.last_date`, 0009) follows the thread's newest email, even when the decision holds. */
+function followDate(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
+  const row = tx.get<{ thread_id: number; last_date: number }>(
+    `SELECT r.thread_id, t.last_date FROM thread_record r JOIN threads t ON t.id = r.thread_id
+    WHERE t.account_id = ? AND t.remote_id = ? AND r.last_date != t.last_date`,
+    accountId,
+    remoteThreadId,
+  );
+  if (!row) return;
+  tx.run(
+    'UPDATE thread_record SET last_date = ? WHERE thread_id = ?',
+    row.last_date,
+    row.thread_id,
+  );
+  touched(tx, accountId, remoteThreadId, 'u');
 }
 
 /** Each sync commit gives a batch of conversations stored before the record existed their first one. */
@@ -461,7 +540,7 @@ function recordCatchUp(tx: CommitExtensionTx) {
 export const recordExtension: CommitExtension = {
   lane: 'eng-ai',
   kinds: ['record', 'correction', 'recordRestore'],
-  changeTypes: [],
+  changeTypes: ['Record'],
   apply,
   threads: recordThreads,
   catchUp: recordCatchUp,

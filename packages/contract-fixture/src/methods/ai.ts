@@ -17,6 +17,8 @@ import { requireScope } from '@aplos/contract/access';
 import { clean, fail, getRows, must, plainHtml, type Part } from './util';
 import { askBlocks, askCitations, askProposals, askTimeline, type Block } from './ai-ask';
 
+const NO_RECORD = 'That conversation has no record yet.';
+
 type Feature = 'ask' | 'summaries' | 'drafts' | 'plans' | 'voice';
 
 /** A loopback host: mail sent there stays on this Mac. */
@@ -361,6 +363,15 @@ export function ai(fx: Fixture) {
         tools: (curatedModels[m.provider] ?? []).find(x => x.id === m.model)?.tools ?? true,
       };
     },
+    // The fixture's demo mail has no records (the engine's record lives in its store): Home is empty.
+    'Record/get': () => fail('notFound', NO_RECORD),
+    'Record/home': () => ({
+      order: ['needsYou', 'updates', 'newPeople', 'waitingOn'],
+      records: [],
+    }),
+    'Record/correct': () => fail('notFound', NO_RECORD),
+    'Record/undo': () => fail('notFound', NO_RECORD),
+    'Record/learn': () => fail('notFound', NO_RECORD),
 
     'Ask/run': ({ question, conversationId, scope, context }, cx) => {
       need('ask');
@@ -588,6 +599,22 @@ export function ai(fx: Fixture) {
       );
       return clean({ receipt, draftId, eventId });
     },
+    'Agent/run': () => {
+      need('ask');
+      const runId = `agent-${fx.id('n')}`;
+      const progress = (frame: Record<string, unknown>) =>
+        fx.emit({ frame: 'progress', runId, source: 'agent', ...frame } as never);
+      progress({
+        kind: 'step',
+        step: { id: 'search', text: 'Searching your mail', state: 'done' },
+      });
+      progress({ kind: 'text', delta: 'Nothing needs you today.' });
+      progress({ kind: 'done' });
+      return { runId };
+    },
+    'Agent/stop': () => ({ stopped: false }),
+    'Agent/write': () => ({ ok: false, reason: "Settings changes aren't available yet." }),
+    'Agent/undo': () => ({ ok: false, reason: 'There is nothing to undo.' }),
     'Ask/suggestions': () => ({
       list: [
         'What needs my reply today?',

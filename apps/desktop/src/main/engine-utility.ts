@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { hostname } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 import type { EngineSession } from '@aplos/contract/client';
 import { appScopes } from '@aplos/contract/access';
@@ -172,7 +172,11 @@ export async function realComposeOptions(
       fetch: globalThis.fetch,
       env: aiEnv(),
       vaultPath: join(init.dataDir, 'ai-keys.json'),
+      // Sealed like the token vault; without the key (a locked keychain) no AI key is saved or read.
+      ...(cipher ? { seal: cipher } : {}),
       addresses: () => aiAddressesOf(init.dataDir),
+      // Where the owner's own Claude Code and Codex are looked for (the sidebar agent, S7c).
+      home: homedir(),
     }),
     postNotification: async item =>
       (await bridge.request({ op: 'notify', item })) === 'posted' ? 'posted' : 'dropped',

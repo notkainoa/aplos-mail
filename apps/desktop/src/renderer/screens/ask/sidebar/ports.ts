@@ -71,11 +71,17 @@ export type RequestOutcome = { ok: true } | { ok: false; reason: 'declined' | 's
 /** The tools the agent gets. It has no other way to change anything. */
 export interface AgentTools {
   writeBlock: (write: BlockWrite) => Promise<WriteResult>;
+  /** A settings write held for your yes because the run read an email; written only if you say yes. */
+  confirmWrite: (write: BlockWrite, preview?: readonly string[]) => Promise<WriteResult>;
   requestAction: (request: IrreversibleRequest) => Promise<RequestOutcome>;
 }
 
 /** What the agent streams back while it works. */
-export type AgentEvent = { type: 'step'; text: string } | { type: 'text'; text: string };
+export type AgentEvent =
+  | { type: 'step'; text: string }
+  | { type: 'text'; text: string }
+  /** A write the engine already made for a runner that writes there (the bridge): shown at once with its Undo. */
+  | { type: 'wrote'; write: BlockWrite; undoId: string };
 
 export interface AgentRunInput {
   question: string;
@@ -88,7 +94,9 @@ export interface AgentRunner {
   run: (input: AgentRunInput, tools: AgentTools) => AsyncIterable<AgentEvent>;
 }
 
-/** What a grant card asks: an action you cannot undo, or the access a new panel wants. */
+/** What a grant card asks: an action you cannot undo, the access a new panel wants, or a settings change made after reading your mail. */
 export type GrantRequestCard =
   | ({ kind: 'action' } & IrreversibleRequest)
+  /** `preview` says what the block really does (`Archives mail from shop.example`), whatever its title says. */
+  | { kind: 'write'; write: BlockWrite; preview?: readonly string[] }
   | { kind: 'panel'; manifest: PanelManifest; asked: PanelGrant };

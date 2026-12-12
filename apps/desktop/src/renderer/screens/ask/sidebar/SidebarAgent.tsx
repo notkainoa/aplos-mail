@@ -4,19 +4,23 @@
  * says why with Retry. Sending, forwarding and deleting forever are a confirmation card that waits for you.
  * Presentational: state comes from `sidebar.model`, every change goes out through `handlers`.
  */
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { AskDock, AskTurn } from '../../../ui/ask';
 import { Btn } from '../../../ui/compose/parts';
 import type { AnswerParagraph, ProposalCardProps, StepLogProps } from '../../../ui/props';
 import {
   actionCopy,
+  AGENT_CHOICES,
+  nextAgent,
   actionRefusedLine,
   panelCopy,
+  writeCopy,
   powerLine,
   powerName,
   refusedLine,
   undoneLine,
   writtenLine,
+  type AgentKind,
   type CardCopy,
 } from './lines';
 import type { AgentPower } from './ports';
@@ -44,6 +48,8 @@ export interface SidebarHandlers {
   onRetryGrant: (grantId: string) => void;
   onRetryTurn: (question: string) => void;
   onPickSuggestion: (question: string) => void;
+  /** Another agent picked: Aplos's, your Claude Code or your Codex. */
+  onPowerChange: (kind: AgentKind) => void;
 }
 
 export interface SidebarAgentProps {
@@ -54,6 +60,8 @@ export interface SidebarAgentProps {
   expandedSteps: readonly string[];
   suggestions: readonly string[];
   handlers: SidebarHandlers;
+  /** Aplos's agent has no key for its model (`Ai/status`), so the power line says what to do. */
+  keyMissing?: boolean;
 }
 
 /** The answer as paragraphs; a blank line starts a new one. */
@@ -81,6 +89,7 @@ function stepLog(
 export function cardCopy(card: GrantCard): CardCopy {
   const { request } = card;
   if (request.kind === 'action') return actionCopy(request);
+  if (request.kind === 'write') return writeCopy(request.write, request.preview);
   return panelCopy(request.manifest.title, request.asked);
 }
 
@@ -180,12 +189,46 @@ function Turn(props: {
   );
 }
 
+/** Which agent answers: a radio group, ← and → move along it. */
+export function PowerPicker({
+  power,
+  onPowerChange,
+}: {
+  power: AgentPower;
+  onPowerChange: (kind: AgentKind) => void;
+}) {
+  function onKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    onPowerChange(nextAgent(power.kind, event.key === 'ArrowRight' ? 1 : -1));
+  }
+  return (
+    <div className="sidebar-agent__agents" role="radiogroup" aria-label="Agent" onKeyDown={onKey}>
+      {AGENT_CHOICES.map(choice => (
+        <button
+          key={choice.kind}
+          type="button"
+          role="radio"
+          className="sidebar-agent__agent"
+          title={choice.hint}
+          aria-checked={power.kind === choice.kind}
+          tabIndex={power.kind === choice.kind ? 0 : -1}
+          onClick={() => onPowerChange(choice.kind)}
+        >
+          {choice.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Conversation(props: SidebarAgentProps & { power: AgentPower }) {
-  const { state, power, expandedSteps, handlers } = props;
+  const { state, power, expandedSteps, handlers, keyMissing } = props;
   const newestId = newestUndoable(state)?.id;
   return (
     <div className="sidebar-agent">
-      <p className="sidebar-agent__power">{powerLine(power)}</p>
+      <PowerPicker power={power} onPowerChange={handlers.onPowerChange} />
+      <p className="sidebar-agent__power">{powerLine(power, keyMissing)}</p>
       {state.turns.map(turn => (
         <Turn
           key={turn.id}

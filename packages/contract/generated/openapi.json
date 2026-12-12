@@ -399,6 +399,48 @@
         }
       }
     },
+    "/call/Blocks/save": {
+      "post": {
+        "operationId": "Blocks_save",
+        "summary": "Saves one whole block file as yours: a new one, or your copy of ours, keeping what it replaced in history for Undo. The first run's kinds review writes its answers here.",
+        "tags": ["blocks"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "admin",
+        "x-aplos-audit": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Blocks_save_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockWrite"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/call/Blocks/restore": {
       "post": {
         "operationId": "Blocks_restore",
@@ -424,6 +466,47 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BlockWrite"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Blocks/preview": {
+      "post": {
+        "operationId": "Blocks_preview",
+        "summary": "Runs the block loader's schema check and plain-words preview on a block file without writing it.",
+        "tags": ["blocks"],
+        "x-aplos-kind": "query",
+        "x-aplos-scope": "read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Blocks_preview_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockPreviewResult"
                 }
               }
             }
@@ -916,7 +999,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Receipt"
+                  "$ref": "#/components/schemas/Thread_act_output"
                 }
               }
             }
@@ -2753,6 +2836,211 @@
         }
       }
     },
+    "/call/Record/get": {
+      "post": {
+        "operationId": "Record_get",
+        "summary": "One conversation's record (RETHINK.md Part 3 item 31): its job, section, treatment, short version, facts and reason. A change arrives as a `Record` state change.",
+        "tags": ["ai"],
+        "x-aplos-kind": "query",
+        "x-aplos-scope": "read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Record_get_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record_get_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Record/home": {
+      "post": {
+        "operationId": "Record_home",
+        "summary": "Home's records, in the `home` file's section order and newest first within a section, one page at a time. Pass `next` back as `after`; a `Record` state change means re-read.",
+        "tags": ["ai"],
+        "x-aplos-kind": "query",
+        "x-aplos-scope": "read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Record_home_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record_home_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Record/correct": {
+      "post": {
+        "operationId": "Record_correct",
+        "summary": "Fix one conversation (item 32): its section and treatment, decided by you, in one commit. Returns the undo and the \"do this for all\" offers as block files; nothing is written to your blocks.",
+        "tags": ["ai"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "triage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Record_correct_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record_correct_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Record/learn": {
+      "post": {
+        "operationId": "Record_learn",
+        "summary": "Tell Aplos what you did with one conversation (RETHINK.md Part 1 item 8): `seeFull` when you pressed \"See full email\", `clearedUnread` when you cleared it without reading it. Every press is counted per kind (or per sender for mail from a person). After about three, the answer carries one offer, asked once, to always show that mail in full or to shorten it; offers change only how mail is shown, never where it goes. Nothing is written to your blocks.",
+        "tags": ["ai"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "triage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Record_learn_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record_learn_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Record/undo": {
+      "post": {
+        "operationId": "Record_undo",
+        "summary": "Undo a correction: puts back exactly the record it replaced, in one write.",
+        "tags": ["ai"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "triage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Record_undo_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record_undo_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/call/Ask/run": {
       "post": {
         "operationId": "Ask_run",
@@ -2902,6 +3190,170 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Ask_suggestions_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Agent/run": {
+      "post": {
+        "operationId": "Agent_run",
+        "summary": "Ask the sidebar agent (RETHINK Part 4 items 1 and 2) on Aplos's own agent with your key, or your own Claude Code or Codex. Returns a run id at once and streams `progress` frames with `source: 'agent'`: `step`, `text`, `wrote` (a settings block it changed, with its Undo id), `confirm` (a block write held for your yes because the run read an email; `Agent/write` applies it) and `request` (a send, forward or delete forever it asks for, which nothing performs). A missing key or CLI ends the run with one `error` frame whose `problem.message` says why.",
+        "tags": ["ask"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "ai",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent_run_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent_run_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Agent/stop": {
+      "post": {
+        "operationId": "Agent_stop",
+        "summary": "Stop a sidebar agent run; nothing it had not started yet runs.",
+        "tags": ["ask"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "ai",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent_stop_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent_stop_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Agent/write": {
+      "post": {
+        "operationId": "Agent_write",
+        "summary": "Write one settings block with the block tool, as the agent would (a Retry after a refusal). `ok: false` carries the plain reason; never a panel.",
+        "tags": ["ask"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "ai",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent_write_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent_write_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Agent/undo": {
+      "post": {
+        "operationId": "Agent_undo",
+        "summary": "Undo one block write by the `undoId` its `wrote` frame or `Agent/write` gave. A file changed since is not overwritten: `ok: false` says so.",
+        "tags": ["ask"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "ai",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent_undo_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent_undo_output"
                 }
               }
             }
@@ -5975,6 +6427,23 @@
           }
         ]
       },
+      "ActiveTheme": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "light": {
+            "$ref": "#/components/schemas/ThemeColours"
+          },
+          "night": {
+            "$ref": "#/components/schemas/ThemeColours"
+          }
+        },
+        "required": ["name", "light", "night"]
+      },
       "Address": {
         "type": "object",
         "properties": {
@@ -5988,6 +6457,118 @@
           }
         },
         "required": ["address"]
+      },
+      "Agent_run_input": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 20000
+          },
+          "power": {
+            "type": "string",
+            "enum": ["aplos", "claudeCode", "codex"]
+          }
+        },
+        "required": ["question", "power"]
+      },
+      "Agent_run_output": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": ["runId"]
+      },
+      "Agent_stop_input": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": ["runId"]
+      },
+      "Agent_stop_output": {
+        "type": "object",
+        "properties": {
+          "stopped": {
+            "type": "boolean"
+          }
+        },
+        "required": ["stopped"]
+      },
+      "Agent_undo_input": {
+        "type": "object",
+        "properties": {
+          "undoId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": ["undoId"]
+      },
+      "Agent_undo_output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "line": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          }
+        },
+        "required": ["ok"]
+      },
+      "Agent_write_input": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["create", "edit", "delete"]
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 20,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "block": {}
+        },
+        "required": ["action", "kind"]
+      },
+      "Agent_write_output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "line": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "undoId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          }
+        },
+        "required": ["ok"]
       },
       "Ai_cancel_input": {
         "type": "object",
@@ -6728,6 +7309,10 @@
               }
             }
           },
+          "agent": {
+            "type": "string",
+            "enum": ["aplos", "claudeCode", "codex"]
+          },
           "background": {
             "type": "boolean"
           },
@@ -6797,6 +7382,24 @@
           }
         },
         "required": ["day", "backgroundTokens", "byModel"]
+      },
+      "AppearanceSettings": {
+        "type": "object",
+        "properties": {
+          "theme": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^[^\\r\\n]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["theme"]
       },
       "Ask_cancel_input": {
         "type": "object",
@@ -7342,6 +7945,52 @@
         "type": "string",
         "enum": ["section", "treatment", "rule", "theme", "keys"]
       },
+      "BlockPreviewResult": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": true
+              },
+              "summary": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 2000
+                }
+              },
+              "speed": {
+                "$ref": "#/components/schemas/BlockPreviewSpeed"
+              }
+            },
+            "required": ["ok", "summary", "details", "speed"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": false
+              },
+              "reason": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            },
+            "required": ["ok", "reason"]
+          }
+        ]
+      },
+      "BlockPreviewSpeed": {
+        "type": "string",
+        "enum": ["immediate", "batched", "none"]
+      },
       "BlockRef": {
         "type": "object",
         "properties": {
@@ -7395,6 +8044,19 @@
         },
         "required": ["ref"]
       },
+      "Blocks_preview_input": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/BlockRef"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 65536
+          }
+        },
+        "required": ["ref", "text"]
+      },
       "Blocks_reset_input": {
         "type": "object",
         "properties": {
@@ -7418,6 +8080,19 @@
         },
         "required": ["ref", "versionId"]
       },
+      "Blocks_save_input": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "$ref": "#/components/schemas/BlockRef"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 65536
+          }
+        },
+        "required": ["ref", "text"]
+      },
       "BlocksSnapshot": {
         "type": "object",
         "properties": {
@@ -7432,6 +8107,9 @@
             "items": {
               "$ref": "#/components/schemas/BrokenBlock"
             }
+          },
+          "theme": {
+            "$ref": "#/components/schemas/ActiveTheme"
           }
         },
         "required": ["blocks", "broken"]
@@ -7688,7 +8366,8 @@
               "Consent",
               "SenderRule",
               "Client",
-              "Queue"
+              "Queue",
+              "Record"
             ]
           },
           {
@@ -9847,7 +10526,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "enum": ["ask", "search", "ai", "transcribe", "setup"]
+                    "enum": ["ask", "search", "ai", "transcribe", "setup", "agent"]
                   },
                   {
                     "type": "string"
@@ -9858,7 +10537,18 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "enum": ["step", "text", "citation", "proposal", "done", "error", "usage"]
+                    "enum": [
+                      "step",
+                      "text",
+                      "citation",
+                      "proposal",
+                      "done",
+                      "error",
+                      "usage",
+                      "wrote",
+                      "request",
+                      "confirm"
+                    ]
                   },
                   {
                     "type": "string"
@@ -9908,6 +10598,155 @@
               },
               "proposal": {
                 "$ref": "#/components/schemas/Proposal"
+              },
+              "wrote": {
+                "type": "object",
+                "properties": {
+                  "line": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "undoId": {
+                    "$ref": "#/components/schemas/Id"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "change": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["create", "update", "delete"]
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "required": ["line", "kind", "name", "change"]
+              },
+              "confirm": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "change": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["create", "update", "delete"]
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "preview": {
+                    "maxItems": 8,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 300,
+                      "pattern": "^[^\\r\\n]*$"
+                    }
+                  },
+                  "block": {}
+                },
+                "required": ["kind", "name", "change"]
+              },
+              "request": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "const": "send"
+                          },
+                          "draftId": {
+                            "$ref": "#/components/schemas/Id"
+                          }
+                        },
+                        "required": ["op", "draftId"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "const": "forward"
+                          },
+                          "conversationId": {
+                            "$ref": "#/components/schemas/Id"
+                          },
+                          "to": {
+                            "minItems": 1,
+                            "maxItems": 50,
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/Address"
+                            }
+                          }
+                        },
+                        "required": ["op", "conversationId", "to"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "const": "deleteForever"
+                          },
+                          "conversationId": {
+                            "$ref": "#/components/schemas/Id"
+                          }
+                        },
+                        "required": ["op", "conversationId"]
+                      }
+                    ]
+                  },
+                  "target": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "detail": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "pattern": "^[^\\r\\n]*$"
+                  }
+                },
+                "required": ["action", "target", "detail"]
               },
               "problem": {
                 "$ref": "#/components/schemas/Problem"
@@ -10050,6 +10889,37 @@
               }
             },
             "required": ["frame", "dbEpoch", "seq", "snapshot"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "frame": {
+                "type": "string",
+                "const": "Record/changed"
+              },
+              "dbEpoch": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[^\\r\\n]*$"
+              },
+              "seq": {
+                "$ref": "#/components/schemas/Count"
+              },
+              "conversationIds": {
+                "maxItems": 1000,
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Id"
+                }
+              },
+              "accountIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Id"
+                }
+              }
+            },
+            "required": ["frame", "dbEpoch", "seq", "conversationIds", "accountIds"]
           },
           {
             "type": "object",
@@ -11872,6 +12742,784 @@
         },
         "required": ["opId", "appliedState"]
       },
+      "Record_correct_input": {
+        "type": "object",
+        "properties": {
+          "opId": {
+            "$ref": "#/components/schemas/OpId"
+          },
+          "conversationId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "job": {
+            "type": "string",
+            "enum": ["ask", "update", "read", "newPerson", "record", "other"]
+          },
+          "section": {
+            "type": "string",
+            "maxLength": 64,
+            "allOf": [
+              {
+                "pattern": "^[^\\r\\n]*$"
+              },
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+              }
+            ]
+          },
+          "treatment": {
+            "type": "string",
+            "enum": ["line", "brief", "full", "hidden"]
+          }
+        },
+        "required": ["opId", "conversationId", "section", "treatment"]
+      },
+      "Record_correct_output": {
+        "type": "object",
+        "properties": {
+          "receipt": {
+            "$ref": "#/components/schemas/Receipt"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "conversationId": {
+                    "$ref": "#/components/schemas/Id"
+                  },
+                  "historyId": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Count"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "newest": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Count"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["conversationId", "historyId", "newest"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": ["sender", "kind"]
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["section", "treatment"]
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "allOf": [
+                    {
+                      "pattern": "^[^\\r\\n]*$"
+                    },
+                    {
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+                    }
+                  ]
+                },
+                "block": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10000
+                }
+              },
+              "required": ["scope", "kind", "name", "block"]
+            }
+          }
+        },
+        "required": ["receipt", "undo", "offers"]
+      },
+      "Record_get_input": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "required": ["conversationId"]
+      },
+      "Record_get_output": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "properties": {
+              "conversationId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "accountId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "decidedFrom": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "seenUpTo": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "job": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["ask", "update", "read", "newPerson", "record", "other"]
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[^\\r\\n]*$"
+              },
+              "section": {
+                "type": "string",
+                "maxLength": 64,
+                "allOf": [
+                  {
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  {
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+                  }
+                ]
+              },
+              "treatment": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["line", "brief", "full", "hidden"]
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "short": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "facts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "maxLength": 100,
+                      "pattern": "^[^\\r\\n]*$"
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 1000
+                    }
+                  },
+                  "required": ["name", "value"]
+                }
+              },
+              "why": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "topics": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "topic": {
+                      "type": "string",
+                      "maxLength": 200,
+                      "pattern": "^[^\\r\\n]*$"
+                    },
+                    "sure": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["topic", "sure"]
+                }
+              },
+              "confidence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "sure": {
+                "type": "boolean"
+              },
+              "decidedBy": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["you", "facts", "decisions", "thinking"]
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "model": {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^[^\\r\\n]*$"
+              },
+              "decidedAt": {
+                "$ref": "#/components/schemas/EpochMs"
+              },
+              "due": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "$ref": "#/components/schemas/LocalDate"
+                  },
+                  "source": {
+                    "$ref": "#/components/schemas/DueSource"
+                  }
+                },
+                "required": ["date", "source"]
+              },
+              "back": {
+                "$ref": "#/components/schemas/EpochMs"
+              },
+              "invite": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "start": {
+                    "$ref": "#/components/schemas/EventTime"
+                  },
+                  "end": {
+                    "$ref": "#/components/schemas/EventTime"
+                  },
+                  "allDay": {
+                    "type": "boolean"
+                  },
+                  "location": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "conference": {
+                    "type": "object",
+                    "properties": {
+                      "url": {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      "label": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^[^\\r\\n]*$"
+                      }
+                    },
+                    "required": ["url"]
+                  },
+                  "organizer": {
+                    "$ref": "#/components/schemas/Attendee"
+                  },
+                  "attendees": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Attendee"
+                    }
+                  },
+                  "answer": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["yes", "maybe", "no"]
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "canAnswer": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["title", "start", "end", "allDay", "attendees", "canAnswer"]
+              },
+              "headers": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^[^\\r\\n]*$"
+                      },
+                      "address": {
+                        "type": "string",
+                        "maxLength": 320,
+                        "pattern": "^[^\\r\\n]*$"
+                      }
+                    }
+                  },
+                  "subject": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "date": {
+                    "$ref": "#/components/schemas/EpochMs"
+                  },
+                  "unread": {
+                    "type": "boolean"
+                  },
+                  "messageCount": {
+                    "$ref": "#/components/schemas/Count"
+                  }
+                },
+                "required": ["from", "subject", "date", "unread", "messageCount"]
+              }
+            },
+            "required": [
+              "conversationId",
+              "accountId",
+              "decidedFrom",
+              "job",
+              "section",
+              "treatment",
+              "why",
+              "sure",
+              "decidedBy",
+              "decidedAt",
+              "headers"
+            ]
+          }
+        },
+        "required": ["record"]
+      },
+      "Record_home_input": {
+        "type": "object",
+        "properties": {
+          "after": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        }
+      },
+      "Record_home_output": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "allOf": [
+                {
+                  "pattern": "^[^\\r\\n]*$"
+                },
+                {
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+                }
+              ]
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "conversationId": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "accountId": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "decidedFrom": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "seenUpTo": {
+                  "$ref": "#/components/schemas/Id"
+                },
+                "job": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["ask", "update", "read", "newPerson", "record", "other"]
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "kind": {
+                  "type": "string",
+                  "maxLength": 100,
+                  "pattern": "^[^\\r\\n]*$"
+                },
+                "section": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "allOf": [
+                    {
+                      "pattern": "^[^\\r\\n]*$"
+                    },
+                    {
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+                    }
+                  ]
+                },
+                "treatment": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["line", "brief", "full", "hidden"]
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "short": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "facts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 100,
+                        "pattern": "^[^\\r\\n]*$"
+                      },
+                      "value": {
+                        "type": "string",
+                        "maxLength": 1000
+                      }
+                    },
+                    "required": ["name", "value"]
+                  }
+                },
+                "why": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "topics": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "topic": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^[^\\r\\n]*$"
+                      },
+                      "sure": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": ["topic", "sure"]
+                  }
+                },
+                "confidence": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "sure": {
+                  "type": "boolean"
+                },
+                "decidedBy": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["you", "facts", "decisions", "thinking"]
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "model": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "^[^\\r\\n]*$"
+                },
+                "decidedAt": {
+                  "$ref": "#/components/schemas/EpochMs"
+                },
+                "due": {
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "$ref": "#/components/schemas/LocalDate"
+                    },
+                    "source": {
+                      "$ref": "#/components/schemas/DueSource"
+                    }
+                  },
+                  "required": ["date", "source"]
+                },
+                "back": {
+                  "$ref": "#/components/schemas/EpochMs"
+                },
+                "invite": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "maxLength": 1000
+                    },
+                    "start": {
+                      "$ref": "#/components/schemas/EventTime"
+                    },
+                    "end": {
+                      "$ref": "#/components/schemas/EventTime"
+                    },
+                    "allDay": {
+                      "type": "boolean"
+                    },
+                    "location": {
+                      "type": "string",
+                      "maxLength": 2000
+                    },
+                    "conference": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string",
+                          "maxLength": 2000
+                        },
+                        "label": {
+                          "type": "string",
+                          "maxLength": 200,
+                          "pattern": "^[^\\r\\n]*$"
+                        }
+                      },
+                      "required": ["url"]
+                    },
+                    "organizer": {
+                      "$ref": "#/components/schemas/Attendee"
+                    },
+                    "attendees": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Attendee"
+                      }
+                    },
+                    "answer": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["yes", "maybe", "no"]
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "canAnswer": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["title", "start", "end", "allDay", "attendees", "canAnswer"]
+                },
+                "headers": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "maxLength": 200,
+                          "pattern": "^[^\\r\\n]*$"
+                        },
+                        "address": {
+                          "type": "string",
+                          "maxLength": 320,
+                          "pattern": "^[^\\r\\n]*$"
+                        }
+                      }
+                    },
+                    "subject": {
+                      "type": "string",
+                      "maxLength": 2000,
+                      "pattern": "^[^\\r\\n]*$"
+                    },
+                    "date": {
+                      "$ref": "#/components/schemas/EpochMs"
+                    },
+                    "unread": {
+                      "type": "boolean"
+                    },
+                    "messageCount": {
+                      "$ref": "#/components/schemas/Count"
+                    }
+                  },
+                  "required": ["from", "subject", "date", "unread", "messageCount"]
+                }
+              },
+              "required": [
+                "conversationId",
+                "accountId",
+                "decidedFrom",
+                "job",
+                "section",
+                "treatment",
+                "why",
+                "sure",
+                "decidedBy",
+                "decidedAt",
+                "headers"
+              ]
+            }
+          },
+          "next": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          }
+        },
+        "required": ["order", "records"]
+      },
+      "Record_learn_input": {
+        "type": "object",
+        "properties": {
+          "opId": {
+            "$ref": "#/components/schemas/OpId"
+          },
+          "conversationId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "signal": {
+            "type": "string",
+            "enum": ["seeFull", "clearedUnread"]
+          }
+        },
+        "required": ["opId", "conversationId", "signal"]
+      },
+      "Record_learn_output": {
+        "type": "object",
+        "properties": {
+          "receipt": {
+            "$ref": "#/components/schemas/Receipt"
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": ["sender", "kind"]
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["section", "treatment"]
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "allOf": [
+                    {
+                      "pattern": "^[^\\r\\n]*$"
+                    },
+                    {
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+                    }
+                  ]
+                },
+                "block": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10000
+                }
+              },
+              "required": ["scope", "kind", "name", "block"]
+            }
+          }
+        },
+        "required": ["receipt", "offers"]
+      },
+      "Record_undo_input": {
+        "type": "object",
+        "properties": {
+          "opId": {
+            "$ref": "#/components/schemas/OpId"
+          },
+          "undo": {
+            "type": "object",
+            "properties": {
+              "conversationId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "historyId": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Count"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "newest": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Count"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["conversationId", "historyId", "newest"]
+          }
+        },
+        "required": ["opId", "undo"]
+      },
+      "Record_undo_output": {
+        "type": "object",
+        "properties": {
+          "receipt": {
+            "$ref": "#/components/schemas/Receipt"
+          }
+        },
+        "required": ["receipt"]
+      },
       "Reminder_ack_input": {
         "type": "object",
         "properties": {
@@ -12579,6 +14227,9 @@
           "ui": {
             "$ref": "#/components/schemas/UiSettings"
           },
+          "appearance": {
+            "$ref": "#/components/schemas/AppearanceSettings"
+          },
           "mail": {
             "$ref": "#/components/schemas/MailSettings"
           },
@@ -12734,6 +14385,23 @@
                     "maximum": 6
                   }
                 }
+              }
+            }
+          },
+          "appearance": {
+            "type": "object",
+            "properties": {
+              "theme": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           },
@@ -12966,6 +14634,10 @@
                     }
                   }
                 }
+              },
+              "agent": {
+                "type": "string",
+                "enum": ["aplos", "claudeCode", "codex"]
               },
               "background": {
                 "type": "boolean"
@@ -13890,6 +15562,33 @@
         },
         "required": ["accounts"]
       },
+      "ThemeColours": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string",
+          "maxLength": 64,
+          "allOf": [
+            {
+              "pattern": "^[^\\r\\n]*$"
+            },
+            {
+              "pattern": "^--[a-z0-9-]+$"
+            }
+          ]
+        },
+        "additionalProperties": {
+          "type": "string",
+          "maxLength": 9,
+          "allOf": [
+            {
+              "pattern": "^[^\\r\\n]*$"
+            },
+            {
+              "pattern": "^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+            }
+          ]
+        }
+      },
       "Thread_act_input": {
         "type": "object",
         "properties": {
@@ -13911,6 +15610,30 @@
           }
         },
         "required": ["opId", "action"]
+      },
+      "Thread_act_output": {
+        "type": "object",
+        "properties": {
+          "opId": {
+            "$ref": "#/components/schemas/OpId"
+          },
+          "appliedState": {
+            "$ref": "#/components/schemas/State"
+          },
+          "undoUntil": {
+            "$ref": "#/components/schemas/EpochMs"
+          },
+          "undoable": {
+            "type": "boolean"
+          },
+          "clearedUnread": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        },
+        "required": ["opId", "appliedState"]
       },
       "Thread_get_output": {
         "type": "object",

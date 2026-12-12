@@ -8,7 +8,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { PanelToCore } from '@aplos/contract/panels/protocol';
 import { createFakeHost } from '../../src/renderer/onboarding/firstLook/fakeHost';
 import { firstSyncCommands } from '../../src/renderer/onboarding/firstSync/model';
-import { blockName, promosWrite, treatmentWrite } from '../../src/renderer/onboarding/kinds/blocks';
+import {
+  blockName,
+  homeWithPromos,
+  promosWrites,
+  treatmentWrite,
+} from '../../src/renderer/onboarding/kinds/blocks';
 import { createFakeBlockWriter } from '../../src/renderer/onboarding/kinds/fakeBlocks';
 import { fakeKindRecords } from '../../src/renderer/onboarding/kinds/fakeKinds';
 import { KindsReview } from '../../src/renderer/onboarding/kinds/KindsReview';
@@ -199,7 +204,7 @@ describe('kinds review: each choice is a settings block', () => {
     const shipping = kinds()[0]!;
     assert.deepEqual(treatmentWrite(shipping.match, 'brief', shipping.facts), {
       kind: 'treatment',
-      name: 'kind-shipping',
+      name: 'shipping',
       block: {
         match: { kind: 'shipping' },
         shape: 'brief',
@@ -208,39 +213,60 @@ describe('kinds review: each choice is a settings block', () => {
     });
   });
 
-  test('mail with no kind is matched by its job', () => {
+  test('mail with no kind is matched by its job, under our default file for that job', () => {
     const newsletters = kinds()[5]!;
     assert.deepEqual(treatmentWrite(newsletters.match, 'full', []), {
       kind: 'treatment',
-      name: 'job-read',
+      name: 'newsletters',
       block: { match: { job: 'read' }, shape: 'full' },
     });
   });
 
-  test('promos: show is a Promos section, hidden is a not-shown treatment', () => {
-    assert.deepEqual(promosWrite(true), {
-      kind: 'section',
-      name: 'promos',
-      block: { title: 'Promos', match: { kind: 'promo' } },
-    });
-    assert.deepEqual(promosWrite(false), {
-      kind: 'treatment',
-      name: 'promos',
-      block: { match: { kind: 'promo' }, shape: 'hidden' },
-    });
+  test('promos: hidden is a not-shown treatment; show is a Promos section of lines before Everything else', () => {
+    const match = { kind: 'promo' };
+    assert.deepEqual(promosWrites(false, ['needsYou', 'everythingElse']), [
+      { kind: 'treatment', name: 'promos', block: { match, shape: 'hidden' } },
+    ]);
+    assert.deepEqual(promosWrites(true, ['needsYou', 'everythingElse', 'records']), [
+      { kind: 'section', name: 'promos', block: { title: 'Promos', match } },
+      { kind: 'treatment', name: 'promos', block: { match, shape: 'line' } },
+      {
+        kind: 'home',
+        name: 'home',
+        block: { sections: ['needsYou', 'promos', 'everythingElse', 'records'] },
+      },
+    ]);
+    assert.equal(promosWrites(true, []).length, 2, 'without an order, the order is left alone');
   });
 
-  test('block names fit the block tool', () => {
-    assert.equal(blockName('kind', 'Sign-in codes!'), 'kind-sign-in-codes');
-    assert.match(blockName('kind', 'x'.repeat(100)), /^[a-z0-9][a-z0-9_-]{0,63}$/);
+  test('Home with Promos: before Everything else, once, or last', () => {
+    assert.deepEqual(homeWithPromos(['a', 'promos', 'everythingElse']), [
+      'a',
+      'promos',
+      'everythingElse',
+    ]);
+    assert.deepEqual(homeWithPromos(['a', 'b']), ['a', 'b', 'promos']);
+  });
+
+  test("a kind named like one of our job files gets its own file, never the job's", () => {
+    assert.equal(treatmentWrite({ kind: 'newsletters' }, 'line', []).name, 'newslettersKind');
+    assert.equal(treatmentWrite({ job: 'read' }, 'line', []).name, 'newsletters');
+    assert.equal(treatmentWrite({ kind: 'shipping' }, 'line', []).name, 'shipping');
+  });
+
+  test("block names fit the block tool, in our defaults' style", () => {
+    assert.equal(blockName('sign-in codes'), 'signInCodes');
+    assert.equal(blockName('Sign-in codes!'), 'signInCodes');
+    assert.equal(blockName('!!'), 'mail');
+    assert.match(blockName('x'.repeat(100)), /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/);
   });
 
   test('the fake writer keeps each write and can refuse', async () => {
     const writer = createFakeBlockWriter();
-    assert.deepEqual(await writer.write(promosWrite(false)), { ok: true });
+    assert.deepEqual(await writer.write(promosWrites(false, [])[0]!), { ok: true });
     assert.equal(writer.writes.length, 1);
     const refusing = createFakeBlockWriter({ refuse: true });
-    assert.equal((await refusing.write(promosWrite(true))).ok, false);
+    assert.equal((await refusing.write(promosWrites(true, [])[0]!)).ok, false);
   });
 });
 

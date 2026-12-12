@@ -74,8 +74,20 @@ export interface DataApi {
     /** One intent per call: `send` (after the undo window, or at `notBefore` for send later; `alsoDone` is ⌘⇧Return, one operation and one notice), `undo`, `sendNow`, `reschedule`, `sendAnyway` (uncertain), `retry` (failed). Watch the result's submission with `useRow('Submission', id)`. */
     readonly set: Command<'Submission/set'>;
   };
+  /** One-shot view reads. */
+  readonly view: {
+    /** `View/query`: a view read once, no window kept open (a code panel reading one thread's message ids). */
+    readonly query: ClientApi['view']['query'];
+  };
+  /** Message headers. */
+  readonly message: {
+    /** `Message/get`: headers and attachment lists, no bodies (prefer `useRow('Message', id)` in components). */
+    readonly get: ClientApi['message']['get'];
+  };
   /** Drafts (compare-and-set by `revision`, ARCH 7.4). */
   readonly draft: {
+    /** `Draft/get`: drafts by id (prefer `useRow('Draft', id)` in components). */
+    readonly get: ClientApi['draft']['get'];
     /** `Draft/set`: create (no `id`) or save with `baseRevision`; rejects with `stateMismatch` on a stale base. `fields.mode` and `replyToMessageId` say reply, reply all or forward; forward copies attachments through `DraftAttachment.source`. */
     readonly set: Command<'Draft/set'>;
     /** `Draft/destroy`: discard; refused while it is sending. */
@@ -310,6 +322,17 @@ export interface DataApi {
     readonly dismissFollowup: Command<'Ai/dismissFollowup'>;
     /** `Ai/cancel {requestId?}`: Esc during `draft`, `polish` or `transcribe`, naming the request's `requestId`; absent cancels every interactive request. Ask's own Esc is `ask.cancel`. */
     readonly cancel: ClientApi['ai']['cancel'];
+  };
+  /** Conversation records (RETHINK Part 3 items 31 and 32): what Home and the panels read, at record depth only. `subscribeRecords` names the conversations and accounts whose records changed. */
+  readonly record: {
+    /** `Record/get {conversationId}`: one conversation's record: job, section, treatment, short version, facts and reason. */
+    readonly get: ClientApi['record']['get'];
+    /** `Record/home {after?, limit?}`: Home's records in the `home` block's section order, newest first within a section, a page at a time; `order` names every section. */
+    readonly home: ClientApi['record']['home'];
+    /** `Record/correct`: fix one conversation's section and treatment, decided by you. Returns the undo and the "do this for all" offers; writes nothing to your blocks. */
+    readonly correct: Command<'Record/correct'>;
+    /** `Record/undo {undo}`: put back the record a correction replaced. */
+    readonly undo: Command<'Record/undo'>;
   };
   /** Unsubscribe. */
   readonly unsubscribe: {

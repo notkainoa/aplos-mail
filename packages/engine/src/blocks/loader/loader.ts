@@ -50,12 +50,28 @@ export interface BlockLoader {
   keepMine(ref: BlockRef): Promise<void>;
   /** Puts back the version a history entry kept (the `undo` of a line). Undo is a change too, so it can be undone. */
   undo(id: string): Promise<ChangeLine | undefined>;
+  /**
+   * Undo only while your file still reads `expect` (`undefined`: no file), checked in the same step as the write, so no
+   * other change through the loader (a Settings reset) can slip in between. Otherwise the file is left alone.
+   */
+  undo(id: string, guard: UndoGuard): Promise<ChangeLine | ChangedMeanwhile | undefined>;
   history(ref: BlockRef): Promise<HistoryEntry[]>;
   /** Our default's text, to compare with your copy. */
   original(ref: BlockRef): Promise<string | undefined>;
   /** Stops watching and waits for any refresh or change still running. */
   close(): Promise<void>;
 }
+
+export interface UndoGuard {
+  expect: string | undefined;
+}
+
+/** What a guarded undo returns when the file no longer reads what it expected. */
+export interface ChangedMeanwhile {
+  changedMeanwhile: true;
+}
+
+const CHANGED_MEANWHILE: ChangedMeanwhile = { changedMeanwhile: true };
 
 interface State {
   user: Scan;
@@ -109,6 +125,13 @@ function problemOf(
   return check.ok ? undefined : check.reason;
 }
 
+/** Which files are in use and which are skipped, and why. */
+function shapeOf(set: BlockSet): string {
+  const used = set.blocks.map(block => `${block.source}:${block.path}`);
+  const skipped = set.skipped.map(skip => `${skip.source}:${skip.path}:${skip.reason}`);
+  return JSON.stringify([used, skipped]);
+}
+
 function serialQueue() {
   let tail: Promise<unknown> = Promise.resolve();
   return <T>(task: () => Promise<T>): Promise<T> => {
@@ -121,19 +144,37 @@ function serialQueue() {
 export async function openBlockLoader(options: BlockLoaderOptions): Promise<BlockLoader> {
   const { user, defaults, clock } = options;
   const serial = serialQueue();
-  const first = await scanRoot(user);
-  const ours = await scanRoot(defaults);
+  // Watch before the first scan, so a file saved while the loader opens is refreshed once it has.
+  let changedWhileOpening = false;
+  let noticed = () => {
+    changedWhileOpening = true;
+  };
+  const stop = user.watch(path => {
+    if (!path.startsWith(HISTORY_FOLDER)) noticed();
+  });
+  const opening = <T>(work: Promise<T>) =>
+    work.catch((error: unknown) => {
+      stop();
+      throw error;
+    });
+  const first = await opening(scanRoot(user));
+  const ours = await opening(scanRoot(defaults));
   const state: State = {
     user: first,
     defaults: ours,
-    editedFrom: await readEditedFrom(user),
+    editedFrom: await opening(readEditedFrom(user)),
     set: { blocks: [], skipped: [] },
   };
 
+  let opened = false;
   async function rebuild(lines: ChangeLine[]): Promise<ChangeLine[]> {
     await syncEditedFrom(state, user);
+    const before = shapeOf(state.set);
     state.set = await buildSet(state.user, state.defaults, state.editedFrom, options.commands);
-    if (lines.length > 0) options.onChange?.(lines, state.set);
+    // A live `commands` map can change with no file changing (a panel added or revoked): a keys file then loads or is
+    // skipped, and that is a change too.
+    const reshaped = opened && shapeOf(state.set) !== before;
+    if (lines.length > 0 || reshaped) options.onChange?.(lines, state.set);
     return lines;
   }
 
@@ -147,8 +188,17 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     after: string | undefined,
     line?: string,
   ): Promise<ChangeLine | undefined> {
+    return replace(ref, await onDisk(blockPath(ref)), after, line);
+  }
+
+  /** Replaces `before`, the text just read from disk, with `after`. */
+  async function replace(
+    ref: BlockRef,
+    before: string | undefined,
+    after: string | undefined,
+    line?: string,
+  ): Promise<ChangeLine | undefined> {
     const path = blockPath(ref);
-    const before = await onDisk(path);
     const unreadable = before === undefined && state.user.unreadable.has(path);
     if (before === after && !unreadable) return undefined;
     // A file Aplos cannot read cannot be kept, so its change has no Undo (an `.absent` entry would not bring it back).
@@ -255,10 +305,23 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     }).catch(() => undefined);
   }
 
-  await rebuild([]);
-  const stop = user.watch(path => {
-    if (!path.startsWith(HISTORY_FOLDER)) scheduleRefresh();
-  });
+  function undo(id: string): Promise<ChangeLine | undefined>;
+  function undo(id: string, guard: UndoGuard): Promise<ChangeLine | ChangedMeanwhile | undefined>;
+  function undo(id: string, guard?: UndoGuard) {
+    return serial(async () => {
+      const entry = historyEntry(id);
+      if (!entry) throw new Error('not an earlier version');
+      const kept = await readVersion(user, entry);
+      const before = await onDisk(blockPath(entry.ref));
+      if (guard && before !== guard.expect) return CHANGED_MEANWHILE;
+      return replace(entry.ref, before, kept);
+    });
+  }
+
+  await opening(rebuild([]));
+  opened = true;
+  noticed = scheduleRefresh;
+  if (changedWhileOpening) scheduleRefresh();
 
   return {
     current: () => state.set,
@@ -290,12 +353,7 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
         await rebuild([]);
         options.onChange?.([], state.set);
       }),
-    undo: id =>
-      serial(async () => {
-        const entry = historyEntry(id);
-        if (!entry) throw new Error('not an earlier version');
-        return apply(entry.ref, await readVersion(user, entry));
-      }),
+    undo,
     history: ref => serial(() => listHistory(user, ref)),
     original: ref => Promise.resolve(state.defaults.texts.get(blockPath(ref))),
     close: async () => {

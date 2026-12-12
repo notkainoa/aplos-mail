@@ -7,6 +7,8 @@ import type { AreaHandlers } from './types';
  */
 const I = () => import('../ai/impl/ai-methods');
 const R = () => import('../ai/impl/ai-reads');
+const Rec = () => import('../ai/impl/record-api');
+const Learn = () => import('../ai/impl/learn');
 
 export const handlers: AreaHandlers<'ai'> = {
   'Ai/request': async (args, ctx) => (await I()).request(args, ctx),
@@ -25,4 +27,9 @@ export const handlers: AreaHandlers<'ai'> = {
   'Ai/removeKey': async (args, ctx) => (await I()).removeKey(args, ctx),
   'Ai/testKey': async (args, ctx) => (await I()).testKey(args, ctx),
   'Ai/test': async (args, ctx) => (await I()).test(args, ctx),
+  'Record/get': async (args, ctx) => (await Rec()).recordGet(args, ctx),
+  'Record/home': async (args, ctx) => (await Rec()).recordHome(args, ctx),
+  'Record/correct': async (args, ctx) => (await Rec()).recordCorrect(args, ctx),
+  'Record/undo': async (args, ctx) => (await Rec()).recordUndo(args, ctx),
+  'Record/learn': async (args, ctx) => (await Learn()).recordLearn(args, ctx),
 };

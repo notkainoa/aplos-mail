@@ -22,6 +22,9 @@
  */
 
 import type { BlocksSource } from '../screens/settings/blocks/source';
+import type { DataClient } from './client';
+import type { KindsCalls } from './kinds-source';
+import type { LearnOffer, LearnSignal, OffersListener } from './learn';
 import type {
   Account,
   AccountId,
@@ -64,6 +67,7 @@ import type {
   HomeSection,
   KnownValues,
   OperationState,
+  RecordsChanged,
   RowTypeMap,
   StreamFrameMap,
   StreamKind,
@@ -74,6 +78,7 @@ import type { DataApi } from './data-api';
 
 export type * from './contract-shapes';
 export type * from './ui-types';
+export type { LearnedOffers, LearnOffer, LearnSignal, OffersListener } from './learn';
 
 // ---------------------------------------------------------------------------
 // Lane marker and the not-implemented error
@@ -113,6 +118,9 @@ export class DataLayerNotConnectedError extends NotImplementedError {
 export interface DataRuntime {
   readonly useOperation: typeof useOperation;
   readonly subscribeOperation: typeof subscribeOperation;
+  readonly subscribeRecords: typeof subscribeRecords;
+  readonly learn: typeof learn;
+  readonly subscribeOffers: typeof subscribeOffers;
   readonly useView: typeof useView;
   readonly useHome: typeof useHome;
   readonly useRow: typeof useRow;
@@ -139,6 +147,10 @@ export interface DataRuntime {
   readonly api: DataApi;
   /** Settings → Blocks over the engine (`./blocks-source.ts`). */
   readonly blocks?: BlocksSource;
+  /** The connected engine client for live screens and sheets (`Record/*`, `Blocks/*`). */
+  readonly client?: DataClient;
+  /** The first run's kinds review over the engine (`./kinds-source.ts`). */
+  readonly kinds?: KindsCalls;
 }
 
 let runtime: DataRuntime | null = null;
@@ -148,6 +160,15 @@ export function blocksSource(): BlocksSource | undefined {
   return runtime?.blocks;
 }
 
+/** The connected engine client; undefined until a data layer is connected. */
+export function dataClient(): DataClient | undefined {
+  return runtime?.client;
+}
+
+/** The kinds review's engine calls; undefined until a data layer is connected. */
+export function kindsCalls(): KindsCalls | undefined {
+  return runtime?.kinds;
+}
 /** Installs the data runtime (`connectDataLayer()` does this), or removes it with null. */
 export function installDataRuntime(next: DataRuntime | null): void {
   runtime = next;
@@ -275,6 +296,29 @@ export function subscribeOperation(
   listener: (view: OperationView | undefined) => void,
 ): () => void {
   return connected('subscribeOperation').subscribeOperation(opId, listener);
+}
+
+/**
+ * Hear which records changed: the conversation ids to read again with `api.record.get`, and the accounts (or `all`)
+ * whose records to read again with `api.record.home`. The listener runs once per engine frame window; the return
+ * unsubscribes.
+ */
+export function subscribeRecords(listener: (changed: RecordsChanged) => void): () => void {
+  return connected('subscribeRecords').subscribeRecords(listener);
+}
+
+/**
+ * Tell the engine what the user did with one conversation (`Record/learn`, RETHINK Part 1 item 8): `seeFull` for a
+ * "See full email" press. Done on unread mail is told by `api.thread.act` itself. Best effort: settles with the offers,
+ * empty when the call failed or no data layer is connected, and never rejects.
+ */
+export function learn(conversationId: Id, signal: LearnSignal): Promise<readonly LearnOffer[]> {
+  return runtime ? runtime.learn(conversationId, signal) : Promise.resolve([]);
+}
+
+/** Hear each `Record/learn` answer that carries offers ("always show these in full?"); the return unsubscribes. */
+export function subscribeOffers(listener: OffersListener): () => void {
+  return connected('subscribeOffers').subscribeOffers(listener);
 }
 
 // ---------------------------------------------------------------------------
@@ -864,7 +908,14 @@ export const api: DataApi = {
     set: ((...args: unknown[]) =>
       forward('submission', 'set', args)) as DataApi['submission']['set'],
   },
+  view: {
+    query: ((...args: unknown[]) => forward('view', 'query', args)) as DataApi['view']['query'],
+  },
+  message: {
+    get: ((...args: unknown[]) => forward('message', 'get', args)) as DataApi['message']['get'],
+  },
   draft: {
+    get: ((...args: unknown[]) => forward('draft', 'get', args)) as DataApi['draft']['get'],
     set: ((...args: unknown[]) => forward('draft', 'set', args)) as DataApi['draft']['set'],
     destroy: ((...args: unknown[]) =>
       forward('draft', 'destroy', args)) as DataApi['draft']['destroy'],
@@ -962,6 +1013,13 @@ export const api: DataApi = {
     dismissFollowup: ((...args: unknown[]) =>
       forward('ai', 'dismissFollowup', args)) as DataApi['ai']['dismissFollowup'],
     cancel: ((...args: unknown[]) => forward('ai', 'cancel', args)) as DataApi['ai']['cancel'],
+  },
+  record: {
+    get: ((...args: unknown[]) => forward('record', 'get', args)) as DataApi['record']['get'],
+    home: ((...args: unknown[]) => forward('record', 'home', args)) as DataApi['record']['home'],
+    correct: ((...args: unknown[]) =>
+      forward('record', 'correct', args)) as DataApi['record']['correct'],
+    undo: ((...args: unknown[]) => forward('record', 'undo', args)) as DataApi['record']['undo'],
   },
   unsubscribe: {
     run: ((...args: unknown[]) =>

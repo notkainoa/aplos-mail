@@ -56,6 +56,17 @@ function senderOf(item: CheckItem): string {
   return item.record.headers.from.name ?? item.record.headers.from.address ?? 'No sender';
 }
 
+let checkOpSeq = 0;
+
+function nextCheckOpId(): string {
+  checkOpSeq += 1;
+  const suffix =
+    typeof globalThis.crypto?.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID()
+      : `${Date.now()}-${checkOpSeq}`;
+  return `chk-${checkOpSeq}-${suffix}`;
+}
+
 export function CheckPanel({
   items,
   port,
@@ -66,7 +77,6 @@ export function CheckPanel({
   const [state, setState] = useState<CheckState>(() => initialState ?? createCheckState(items));
   const stateRef = useRef(state);
   stateRef.current = state;
-  const opSeq = useRef(0);
   const headingId = useId();
   const columnRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -96,7 +106,7 @@ export function CheckPanel({
 
   const submitCorrection = useCallback(
     (index: number, correction: CheckCorrection) => {
-      const opId = `chk-${++opSeq.current}`;
+      const opId = nextCheckOpId();
       const result = applyOptimisticCorrection(stateRef.current, index, correction, opId);
       if (!result.op) return;
 
