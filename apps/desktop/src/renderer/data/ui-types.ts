@@ -98,3 +98,14 @@ export interface StreamFrameMap {
 
 /** A stream `useFrames` accepts. */
 export type StreamKind = keyof StreamFrameMap;
+
+/**
+ * What `subscribeRecords` hears: the conversations whose record changed (an engine `Record/changed` frame), and the
+ * accounts whose records changed too many to name or went with the account. `all` means the layer can't say which
+ * (a reset or an unnamed `Record` change): read every record again.
+ */
+export interface RecordsChanged {
+  readonly conversationIds: readonly string[];
+  readonly accountIds: readonly string[];
+  readonly all?: true;
+}

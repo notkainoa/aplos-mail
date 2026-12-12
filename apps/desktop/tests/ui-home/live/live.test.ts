@@ -3,17 +3,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as tick, setTimeout as delay } from 'node:timers/promises';
 import { PAPER_COLOR_TOKENS } from '@aplos/contract/panels/kit';
-import type { PanelAction, PanelTheme } from '@aplos/contract/panels/protocol';
+import type { PanelTheme } from '@aplos/contract/panels/protocol';
+import type { ThreadAction } from '../../../src/renderer/data';
+import type { PushedToast } from '../../../src/renderer/shell';
 import { createHomePanel } from '../../../src/renderer/screens/home/panel/homePanel';
 import { HOME_PANEL_MANIFEST } from '../../../src/renderer/screens/home/panel/homePanelManifest';
 import { homeRows } from '../../../src/renderer/screens/home/panel/homeStore';
 import { grantFor } from '../../../src/renderer/shell/panels/grant';
-import { createPanelWall, type PanelAnswer } from '../../../src/renderer/shell/panels/wall';
+import { createPanelWall } from '../../../src/renderer/shell/panels/wall';
 import { FAKE_KEYS } from '../panel/fakeHomeHost';
 import { homeRecord, largeHome, sampleHome } from '../panel/homeFixtures';
 import { createHomeFeed } from '../../../src/renderer/screens/home/live/homeFeed';
 import { createFakeRecordApi } from './fakeRecordApi';
-import { createLiveCore } from './liveCore';
+import { createHomeCore } from '../../../src/renderer/screens/home/live/homeCore';
 
 const theme: PanelTheme = {
   scheme: 'light',
@@ -30,26 +32,39 @@ async function settle() {
   for (let i = 0; i < 20; i += 1) await (i % 2 ? tick() : delay(0));
 }
 
-function start(seed = sampleHome(), refuse?: (action: PanelAction) => string | null) {
+interface Acted {
+  readonly id: string;
+  readonly action: ThreadAction;
+}
+
+function start(seed = sampleHome(), refuse?: (action: ThreadAction) => boolean) {
   const port = createFakeRecordApi(seed);
   const feed = createHomeFeed(port, 0);
-  port.onFrame(() => feed.changed());
-  const acted: PanelAction[] = [];
+  port.onFrame(changed => feed.changed(changed));
+  const acted: Acted[] = [];
   const opened: string[] = [];
   const handed: string[] = [];
-  const act = async (action: PanelAction): Promise<PanelAnswer> => {
-    acted.push(action);
-    const reason = refuse?.(action);
-    if (reason) return { ok: false, reason };
-    if (action.op === 'done' || action.op === 'trash') port.remove(action.conversationId);
-    return { ok: true };
+  const toasts: PushedToast[] = [];
+  const dismissed: string[] = [];
+  const undone: string[] = [];
+  const act = (id: string, action: ThreadAction) => {
+    acted.push({ id, action });
+    const opId = `op${acted.length}`;
+    if (refuse?.(action)) return { opId, receipt: Promise.reject(new Error('offline')) };
+    if (action.type === 'done' || action.type === 'trash') port.remove(id);
+    return { opId, receipt: Promise.resolve({}) };
   };
-  const core = createLiveCore(feed, {
+  const core = createHomeCore({
+    feed,
     act,
+    push: toast => void toasts.push(toast),
+    dismiss: id => void dismissed.push(id),
+    undo: opId => void undone.push(opId),
     open: id => void opened.push(id),
     key: chord => void handed.push(chord),
-    keys: FAKE_KEYS,
-    theme,
+    keys: () => FAKE_KEYS,
+    theme: () => theme,
+    density: () => 'comfortable',
   });
   let toPanel: (message: unknown) => void = () => {};
   const wall = createPanelWall({
@@ -69,7 +84,7 @@ function start(seed = sampleHome(), refuse?: (action: PanelAction) => string | n
     { setTimer: () => {} },
   );
   const ids = () => homeRows(panel.store).map(row => row.record.conversationId);
-  return { port, panel, acted, opened, handed, ids };
+  return { port, panel, acted, opened, handed, ids, toasts, dismissed, undone };
 }
 
 test('live Home reads every section through the wall and keeps each record whole', async () => {
@@ -142,14 +157,44 @@ test('a record the engine changes moves on Home', async () => {
 });
 
 test('Done goes to the core, and a refusal brings the row back with Retry', async () => {
-  const { panel, acted, ids } = start(sampleHome(), () => 'Gmail is offline.');
+  const { panel, acted, ids, toasts, dismissed } = start(sampleHome(), () => true);
   await settle();
   panel.key(key('e'));
   assert.ok(!ids().includes('c0'), 'gone at once');
   await settle();
-  assert.deepEqual(acted[0], { op: 'done', conversationId: 'c0' });
+  assert.deepEqual(acted[0], { id: 'c0', action: { type: 'done' } });
   assert.equal(ids()[0], 'c0');
-  assert.equal(panel.store.errors.get('c0'), 'Gmail is offline.');
+  assert.equal(panel.store.errors.get('c0'), 'Couldn’t mark it done.');
+  assert.deepEqual(dismissed, [toasts[0]!.id], 'the refused change takes its toast with it');
+});
+
+test('Done is one Thread/act with a toast that names the sender, and its Undo undoes that operation', async () => {
+  const { panel, acted, ids, toasts, undone, dismissed } = start();
+  await settle();
+  panel.key(key('e'));
+  await settle();
+  assert.deepEqual(acted, [{ id: 'c0', action: { type: 'done' } }]);
+  assert.ok(!ids().includes('c0'), 'the engine took it off Home');
+  assert.equal(toasts.length, 1);
+  const toast = toasts[0]!;
+  assert.equal(toast.id, 'op1', 'one operation, one toast');
+  assert.match(toast.message, /^Done · /);
+  assert.deepEqual(
+    toast.actions?.map(a => a.id),
+    ['undo'],
+  );
+  toast.onAction?.('undo');
+  assert.deepEqual(undone, ['op1']);
+  assert.deepEqual(dismissed, ['op1']);
+});
+
+test('marking read stays quiet: no toast', async () => {
+  const { panel, acted, toasts } = start();
+  await settle();
+  panel.key(key('u'));
+  await settle();
+  assert.equal(acted[0]?.action.type, 'read');
+  assert.equal(toasts.length, 0);
 });
 
 test('Return opens the reader through the core; keys Home lacks go to the core', async () => {

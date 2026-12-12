@@ -140,7 +140,7 @@ function factNames(json: string | null) {
 }
 
 /** A file name from a sender or kind: `hidden-news-shop-example`. */
-function blockName(text: string) {
+export function blockName(text: string) {
   return text
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')

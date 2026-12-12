@@ -33,6 +33,7 @@ import { Pane } from '../ui/surfaces';
 import type { CommandId } from '../commands';
 import type { PaneHeaderProps } from '../ui/props';
 import { AccountMenu } from './AccountMenu';
+import { watchOutsideBlockChanges } from './blockChanges';
 import { listenFullscreen, macChrome, toggleCollapsed, useChrome } from './chrome';
 import { focusRegion, type RegionRoot } from './regions';
 import { KeysProviders, useRunCommand } from './KeysProviders';
@@ -533,6 +534,7 @@ function ShellFrame({ renderScreen, renderDock }: ShellProps) {
   const chrome = useChrome();
   const mac = useMemo(macChrome, []);
   useEffect(() => listenFullscreen(window.aplos), []);
+  useEffect(() => watchOutsideBlockChanges(), []);
   const accounts = useAccounts();
   const accountsLoaded = useAccountsLoaded();
   const scope = useAccountScope();

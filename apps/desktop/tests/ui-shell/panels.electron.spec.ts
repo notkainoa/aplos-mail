@@ -33,7 +33,8 @@ async function installPanel(aplos: AplosApp): Promise<string> {
   return folder;
 }
 
-const panelFrame = (page: Page) => page.locator('iframe.panel-frame');
+const PANEL_FRAME = `.panel-host[data-panel="${NAME}"] iframe.panel-frame`;
+const panelFrame = (page: Page) => page.locator(PANEL_FRAME);
 const panelEntry = (page: Page) =>
   page.getByRole('navigation', { name: 'Panels' }).getByRole('button', { name: TITLE });
 
@@ -48,9 +49,7 @@ async function addPanel(page: Page) {
 
 async function expectPanelOpen(page: Page) {
   await expect(panelFrame(page)).toHaveAttribute('src', `aplos-panel://${NAME}/index.html`);
-  await expect(
-    page.frameLocator('iframe.panel-frame').getByText('Test board is up.'),
-  ).toBeVisible();
+  await expect(page.frameLocator(PANEL_FRAME).getByText('Test board is up.')).toBeVisible();
 }
 
 test('an installed panel asks first, opens from the sidebar and ⌘K, and closes when revoked', async () => {

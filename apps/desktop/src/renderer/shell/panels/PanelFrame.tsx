@@ -10,12 +10,13 @@ import { PANEL_PORT_MESSAGE, PANEL_SANDBOX, panelUrl } from './frame';
 import { replayCoreChord, type PanelChordSubscribe, bridgeChords } from './keys';
 import { createPanelWall, type DropReason, type PanelCore, type PanelWall } from './wall';
 import { panelGone, panelGreeted } from './open';
-import './panels.css';
 
 export interface PanelFrameProps {
   readonly manifest: PanelManifest;
   readonly grant: PanelGrant;
   readonly core: PanelCore;
+  /** The conversation to show; a new one goes to the same frame as `show`, with no reload (J / K). */
+  readonly conversationId?: string;
   /** Default: the live panel origin. The preview passes a stand-in page. */
   readonly src?: string;
   /** The preview's stand-in page, in place of `src`. */
@@ -23,6 +24,7 @@ export interface PanelFrameProps {
   /** Main's relay of Esc / ⌘K caught over the frame; null in the browser preview. */
   readonly subscribeChords?: PanelChordSubscribe | null;
   readonly onWall?: (wall: PanelWall | null) => void;
+  readonly onGreeted?: () => void;
   readonly onDrop?: (reason: DropReason) => void;
 }
 
@@ -46,7 +48,10 @@ function connect(frame: HTMLIFrameElement, props: PanelFrameProps): () => void {
     const wall: PanelWall = createPanelWall({
       ...props,
       post: message => port.postMessage(message),
-      onGreeted: () => panelGreeted(props.manifest.name, wall),
+      onGreeted: () => {
+        panelGreeted(props.manifest.name, wall);
+        props.onGreeted?.();
+      },
     });
     port.onmessage = event => void wall.receive(event.data);
     port.onmessageerror = () => props.onDrop?.('invalid');
@@ -70,7 +75,7 @@ export function PanelFrame(props: PanelFrameProps): JSX.Element | null {
   useEffect(() => {
     latest.current = props;
   });
-  const { manifest, grant, core, subscribeChords } = props;
+  const { manifest, grant, core, subscribeChords, conversationId } = props;
   const srcDoc = props.srcDoc;
   const src = srcDoc === undefined ? (props.src ?? panelUrl(manifest.name)) : undefined;
   useEffect(() => {
@@ -78,10 +83,26 @@ export function PanelFrame(props: PanelFrameProps): JSX.Element | null {
     if (!node) return undefined;
     const onWall = (next: PanelWall | null) => {
       wall.current = next;
+      const shown = latest.current.conversationId;
+      if (next && shown !== undefined) void next.show(shown);
       latest.current.onWall?.(next);
     };
-    return connect(node, { ...latest.current, manifest, grant, core, onWall });
+    const onGreeted = () => latest.current.onGreeted?.();
+    return connect(node, { ...latest.current, manifest, grant, core, onWall, onGreeted });
   }, [manifest, grant, core, src, srcDoc]);
+  useEffect(() => {
+    if (conversationId !== undefined) void wall.current?.show(conversationId);
+  }, [conversationId]);
+  // Light / night changes on the core's root (the Theme setting or the system appearance) reach the panel live.
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined') return undefined;
+    const observer = new MutationObserver(() => wall.current?.theme(latest.current.core.theme()));
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     const subscribe = subscribeChords === undefined ? bridgeChords() : subscribeChords;
     return subscribe?.(chord => replayCoreChord(chord));

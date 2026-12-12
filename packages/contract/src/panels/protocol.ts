@@ -7,12 +7,23 @@ import {
   EpochMs,
   Id,
   line,
+  LocalDate,
   OpId,
   openEnum,
   text,
 } from '../schemas/common';
+import { Attendee, EventTime } from '../schemas/calendar';
+import { DueSource } from '../schemas/mail';
 import { PAPER_COLOR_TOKENS } from './kit';
-import { IrreversibleAction, PanelDepth, PanelMail, PanelName, SectionName } from './manifest';
+import {
+  HELD_ACTIONS,
+  HeldAction,
+  IrreversibleAction,
+  PanelDepth,
+  PanelMail,
+  PanelName,
+  SectionName,
+} from './manifest';
 
 /**
  * The messages between the core and a panel, over the wall (RETHINK.md Part 3 items 13, 14, 19 and 30): a sandboxed
@@ -35,6 +46,67 @@ const Cursor = line(500);
 /** One fact a brief names, with its value copied exactly (item 16). */
 export const PanelRecordFact = z.object({ name: line(100), value: text(1_000) });
 export const PanelTopicMatch = z.object({ topic: line(200), sure: z.boolean() });
+
+/** An answer to an invitation, in the words Home's buttons use. */
+export const RsvpAnswer = choice(['yes', 'maybe', 'no']);
+export type RsvpAnswer = z.infer<typeof RsvpAnswer>;
+
+/** When a conversation is due and where that date came from (DESIGN.md §7.2). */
+export const PanelRecordDue = z.object({ date: LocalDate, source: DueSource });
+export type PanelRecordDue = z.infer<typeof PanelRecordDue>;
+
+/**
+ * The invitation a conversation carries, as the reader's invitation card shows it (DESIGN.md §7.5): enough for the
+ * card's words and for Yes, Maybe and No in Needs you. `answer` is yours so far; absent, you haven't answered.
+ */
+export const PanelInvite = z.object({
+  title: text(1_000),
+  start: EventTime,
+  end: EventTime,
+  allDay: z.boolean(),
+  location: z.optional(text(2_000)),
+  conference: z.optional(z.object({ url: text(2_000), label: z.optional(line(200)) })),
+  organizer: z.optional(Attendee),
+  attendees: z.array(Attendee).check(z.maxLength(200)),
+  answer: z.optional(openEnum(['yes', 'maybe', 'no'])),
+  /** False when the calendar won't take an answer (you organised it, or it was cancelled): no buttons. */
+  canAnswer: z.boolean(),
+});
+export type PanelInvite = z.infer<typeof PanelInvite>;
+
+const BlockText = text(10_000).check(z.minLength(1));
+
+/**
+ * "Do this for all from this sender / of this kind" (RETHINK.md Part 3 item 32, Part 1 item 8): the block file a yes
+ * would write, as JSON text. A correction's and a learning offer's shape alike.
+ */
+export const BlockOffer = z.object({
+  scope: choice(['sender', 'kind']),
+  kind: choice(['section', 'treatment']),
+  name: SectionName,
+  block: BlockText,
+});
+export type BlockOffer = z.infer<typeof BlockOffer>;
+
+/**
+ * A block offer that crosses the panel wall: only treatment blocks, so a panel can offer and accept changes to how mail
+ * is shown and never where it goes.
+ */
+export const PanelOffer = z.object({
+  scope: choice(['sender', 'kind']),
+  kind: z.literal('treatment'),
+  name: SectionName,
+  block: BlockText,
+});
+export type PanelOffer = z.infer<typeof PanelOffer>;
+
+/** Where first sync stands, for "Your first mail is on its way." over an empty Home (DESIGN.md §7.2, §7.12). */
+export const PanelStatus = z.object({
+  state: openEnum(['ready', 'backfilling', 'paused']),
+  /** The status slot's plain reason, when it has one. */
+  reason: z.optional(line(300)),
+});
+export type PanelStatus = z.infer<typeof PanelStatus>;
 
 /**
  * One conversation as a panel sees it with the record grant: item 31's fields plus the headers a row shows. None of it
@@ -64,6 +136,11 @@ export const PanelRecord = z.object({
   /** The model's name, for `decisions` and `thinking`. */
   model: z.optional(line(200)),
   decidedAt: EpochMs,
+  /** When it's due (a bill, a reply someone asked for by a date); the core orders Needs you by it. */
+  due: z.optional(PanelRecordDue),
+  /** When it came back from Later, until you act on it. */
+  back: z.optional(EpochMs),
+  invite: z.optional(PanelInvite),
   headers: z.object({
     from: z.object({ name: z.optional(line(200)), address: z.optional(line(320)) }),
     subject: line(2_000),
@@ -99,14 +176,16 @@ export const PanelGrant = z.object({
   mail: PanelMail,
   depth: PanelDepth,
   irreversible: z.array(IrreversibleAction),
+  held: z.optional(z.array(HeldAction).check(z.maxLength(HELD_ACTIONS.length))),
 });
 export type PanelGrant = z.infer<typeof PanelGrant>;
 
 const Conversation = { conversationId: Id };
 
 /**
- * A change the panel proposes after applying it to its own copy. The first seven can be undone, so they just happen
- * (item 8). `send`, `forward` and `deleteForever` cannot: the core refuses them unless the grant lists them, and asks
+ * A change the panel proposes after applying it to its own copy. Most can be undone, so they just happen (item 8).
+ * `rsvp` tells the organiser, so the core refuses it unless the grant holds it, then holds it with Undo like Undo Send.
+ * `send`, `forward` and `deleteForever` cannot be undone: the core refuses them unless the grant lists them, and asks
  * you first.
  */
 export const PanelAction = z.discriminatedUnion('op', [
@@ -130,6 +209,9 @@ export const PanelAction = z.discriminatedUnion('op', [
     section: z.optional(SectionName),
     treatment: z.optional(choice(['line', 'brief', 'full', 'hidden'])),
   }),
+  /** Yes to an offer the core sent with `confirmed`: it writes that treatment block file, with history and Undo, and no other. */
+  z.object({ op: z.literal('acceptOffer'), offer: PanelOffer }),
+  z.object({ op: z.literal('rsvp'), ...Conversation, answer: RsvpAnswer }),
   z.object({ op: z.literal('send'), draftId: Id }),
   z.object({
     op: z.literal('forward'),
@@ -162,8 +244,18 @@ export const PanelToCore = z.discriminatedUnion('type', [
   z.object({ v, type: z.literal('propose'), id: OpId, action: PanelAction }),
   /** Show this conversation; the core renders its body in its own safe frame. */
   z.object({ v, type: z.literal('open'), ...Conversation }),
-  /** A key the panel has no binding for, handed on so the core's own keys (C, /, ⌃1) still work. */
-  z.object({ v, type: z.literal('key'), chord: line(40) }),
+  /**
+   * A key the panel has no binding for, handed on so the core's own keys (C, /, ⌃1) still work. `conversationId` is the
+   * one under the panel's cursor, for the keys about it (R, F, D, B, Space); `selectedIds` is the checked selection for
+   * bulk keys such as Trash.
+   */
+  z.object({
+    v,
+    type: z.literal('key'),
+    chord: line(40),
+    conversationId: z.optional(Id),
+    selectedIds: z.optional(z.array(Id).check(z.maxLength(10_000))),
+  }),
 ]);
 export type PanelToCore = z.infer<typeof PanelToCore>;
 
@@ -188,6 +280,8 @@ export const CoreToPanel = z.discriminatedUnion('type', [
     density: openEnum(['roomy', 'comfortable', 'compact']),
     /** The granted sections in home order (the `home` block's), when the core knows it; absent, the panel's own. */
     sections: z.optional(z.array(SectionName)),
+    /** Absent when the core has nothing to say: Home shows inbox zero when empty. */
+    status: z.optional(PanelStatus),
   }),
   z.object({
     v,
@@ -212,13 +306,28 @@ export const CoreToPanel = z.discriminatedUnion('type', [
   }),
   /** A read outside the grant, or one that failed. `reason` is a plain sentence. */
   z.object({ v, type: z.literal('readRefused'), req: Req, reason: line(300) }),
-  z.object({ v, type: z.literal('confirmed'), id: OpId }),
+  /** `offers`: after a correction, what a yes would do for all such mail (only offers that change how mail is shown). */
+  z.object({
+    v,
+    type: z.literal('confirmed'),
+    id: OpId,
+    offers: z.optional(z.array(PanelOffer).check(z.maxLength(20))),
+  }),
   /** The panel puts its copy back and shows `reason` with Retry ("Couldn't mark Done."). */
   z.object({ v, type: z.literal('refused'), id: OpId, reason: line(300) }),
   z.object({ v, type: z.literal('changed'), changes: z.array(RecordChange) }),
   /** The home order changed (the owner edited the `home` block, or a section gained its first conversation). */
   z.object({ v, type: z.literal('sections'), sections: z.array(SectionName) }),
+  /** The reader closed this conversation; a panel going one by one (S) opens the next. */
+  z.object({ v, type: z.literal('readerClosed'), ...Conversation }),
+  /** First sync's state changed. */
+  z.object({ v, type: z.literal('status'), status: PanelStatus }),
   /** The palette ran one of the panel's declared commands (its id without the panel prefix). */
   z.object({ v, type: z.literal('command'), command: line(64) }),
+  /**
+   * The conversation to show: sent when the core opens the panel on one, and again on every J / K, so one frame serves
+   * the whole reading. Only ever inside the grant; a panel drops one it was not granted.
+   */
+  z.object({ v, type: z.literal('show'), ...Conversation }),
 ]);
 export type CoreToPanel = z.infer<typeof CoreToPanel>;

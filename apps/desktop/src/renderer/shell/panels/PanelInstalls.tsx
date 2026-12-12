@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
 import { openSheet, useSheet } from '../index';
 import { useShellRegistry } from '../ShellRegistry';
 import { mayLoad, nextToAsk, syncPanelCommands, usePanels, type InstalledPanel } from './installs';
-import { runPanelCommand } from './open';
+import { opensWithConversation, panelShowing, runPanelCommand } from './open';
 import type { Registry } from '../../commands';
 
 /** Every command of a panel that may load runs from the palette or a key: it opens the panel first when it is not showing. */
@@ -19,6 +19,7 @@ export function attachPanelCommands(
       .filter(command => registry.get(`${panel.manifest.name}.${command.id}`) !== undefined)
       .map(command =>
         registry.attach(`${panel.manifest.name}.${command.id}`, {
+          ...(opensWithConversation(panel) ? { when: () => panelShowing(panel) } : {}),
           run: () => runPanelCommand(panel, command.id),
         }),
       ),

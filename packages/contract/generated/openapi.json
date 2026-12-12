@@ -999,7 +999,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Receipt"
+                  "$ref": "#/components/schemas/Thread_act_output"
                 }
               }
             }
@@ -2942,6 +2942,47 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Record_correct_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Record/learn": {
+      "post": {
+        "operationId": "Record_learn",
+        "summary": "Tell Aplos what you did with one conversation (RETHINK.md Part 1 item 8): `seeFull` when you pressed \"See full email\", `clearedUnread` when you cleared it without reading it. Every press is counted per kind (or per sender for mail from a person). After about three, the answer carries one offer, asked once, to always show that mail in full or to shorten it; offers change only how mail is shown, never where it goes. Nothing is written to your blocks.",
+        "tags": ["ai"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "triage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Record_learn_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record_learn_output"
                 }
               }
             }
@@ -6923,7 +6964,7 @@
         "anyOf": [
           {
             "type": "string",
-            "enum": ["ask", "summaries", "drafts", "plans", "voice"]
+            "enum": ["ask", "summaries", "sorting", "drafts", "plans", "voice"]
           },
           {
             "type": "string"
@@ -7183,6 +7224,22 @@
                 "required": ["provider", "model"]
               },
               "summaries": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "model": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "^[^\\r\\n]*$"
+                  }
+                },
+                "required": ["provider", "model"]
+              },
+              "sorting": {
                 "type": "object",
                 "properties": {
                   "provider": {
@@ -7849,6 +7906,27 @@
           }
         },
         "required": ["blobId"]
+      },
+      "BlockChange": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "ref": {
+            "$ref": "#/components/schemas/BlockRef"
+          },
+          "undo": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "problem": {
+            "type": "boolean"
+          }
+        },
+        "required": ["line"]
       },
       "BlockComparison": {
         "type": "object",
@@ -10845,6 +10923,12 @@
               },
               "snapshot": {
                 "$ref": "#/components/schemas/BlocksSnapshot"
+              },
+              "changes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BlockChange"
+                }
               }
             },
             "required": ["frame", "dbEpoch", "seq", "snapshot"]
@@ -12802,6 +12886,7 @@
                 },
                 "block": {
                   "type": "string",
+                  "minLength": 1,
                   "maxLength": 10000
                 }
               },
@@ -12946,6 +13031,83 @@
               },
               "decidedAt": {
                 "$ref": "#/components/schemas/EpochMs"
+              },
+              "due": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "$ref": "#/components/schemas/LocalDate"
+                  },
+                  "source": {
+                    "$ref": "#/components/schemas/DueSource"
+                  }
+                },
+                "required": ["date", "source"]
+              },
+              "back": {
+                "$ref": "#/components/schemas/EpochMs"
+              },
+              "invite": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "start": {
+                    "$ref": "#/components/schemas/EventTime"
+                  },
+                  "end": {
+                    "$ref": "#/components/schemas/EventTime"
+                  },
+                  "allDay": {
+                    "type": "boolean"
+                  },
+                  "location": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "conference": {
+                    "type": "object",
+                    "properties": {
+                      "url": {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      "label": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^[^\\r\\n]*$"
+                      }
+                    },
+                    "required": ["url"]
+                  },
+                  "organizer": {
+                    "$ref": "#/components/schemas/Attendee"
+                  },
+                  "attendees": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Attendee"
+                    }
+                  },
+                  "answer": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["yes", "maybe", "no"]
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "canAnswer": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["title", "start", "end", "allDay", "attendees", "canAnswer"]
               },
               "headers": {
                 "type": "object",
@@ -13159,6 +13321,83 @@
                 "decidedAt": {
                   "$ref": "#/components/schemas/EpochMs"
                 },
+                "due": {
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "$ref": "#/components/schemas/LocalDate"
+                    },
+                    "source": {
+                      "$ref": "#/components/schemas/DueSource"
+                    }
+                  },
+                  "required": ["date", "source"]
+                },
+                "back": {
+                  "$ref": "#/components/schemas/EpochMs"
+                },
+                "invite": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "maxLength": 1000
+                    },
+                    "start": {
+                      "$ref": "#/components/schemas/EventTime"
+                    },
+                    "end": {
+                      "$ref": "#/components/schemas/EventTime"
+                    },
+                    "allDay": {
+                      "type": "boolean"
+                    },
+                    "location": {
+                      "type": "string",
+                      "maxLength": 2000
+                    },
+                    "conference": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string",
+                          "maxLength": 2000
+                        },
+                        "label": {
+                          "type": "string",
+                          "maxLength": 200,
+                          "pattern": "^[^\\r\\n]*$"
+                        }
+                      },
+                      "required": ["url"]
+                    },
+                    "organizer": {
+                      "$ref": "#/components/schemas/Attendee"
+                    },
+                    "attendees": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Attendee"
+                      }
+                    },
+                    "answer": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["yes", "maybe", "no"]
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "canAnswer": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["title", "start", "end", "allDay", "attendees", "canAnswer"]
+                },
                 "headers": {
                   "type": "object",
                   "properties": {
@@ -13217,6 +13456,65 @@
           }
         },
         "required": ["order", "records"]
+      },
+      "Record_learn_input": {
+        "type": "object",
+        "properties": {
+          "opId": {
+            "$ref": "#/components/schemas/OpId"
+          },
+          "conversationId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "signal": {
+            "type": "string",
+            "enum": ["seeFull", "clearedUnread"]
+          }
+        },
+        "required": ["opId", "conversationId", "signal"]
+      },
+      "Record_learn_output": {
+        "type": "object",
+        "properties": {
+          "receipt": {
+            "$ref": "#/components/schemas/Receipt"
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": ["sender", "kind"]
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["section", "treatment"]
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "allOf": [
+                    {
+                      "pattern": "^[^\\r\\n]*$"
+                    },
+                    {
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+                    }
+                  ]
+                },
+                "block": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10000
+                }
+              },
+              "required": ["scope", "kind", "name", "block"]
+            }
+          }
+        },
+        "required": ["receipt", "offers"]
       },
       "Record_undo_input": {
         "type": "object",
@@ -14310,6 +14608,22 @@
                     },
                     "required": ["provider", "model"]
                   },
+                  "sorting": {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string",
+                        "maxLength": 60,
+                        "pattern": "^[^\\r\\n]*$"
+                      },
+                      "model": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^[^\\r\\n]*$"
+                      }
+                    },
+                    "required": ["provider", "model"]
+                  },
                   "drafts": {
                     "type": "object",
                     "properties": {
@@ -15355,6 +15669,30 @@
           }
         },
         "required": ["opId", "action"]
+      },
+      "Thread_act_output": {
+        "type": "object",
+        "properties": {
+          "opId": {
+            "$ref": "#/components/schemas/OpId"
+          },
+          "appliedState": {
+            "$ref": "#/components/schemas/State"
+          },
+          "undoUntil": {
+            "$ref": "#/components/schemas/EpochMs"
+          },
+          "undoable": {
+            "type": "boolean"
+          },
+          "clearedUnread": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        },
+        "required": ["opId", "appliedState"]
       },
       "Thread_get_output": {
         "type": "object",

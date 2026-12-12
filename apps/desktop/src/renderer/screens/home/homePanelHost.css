@@ -1,0 +1,17 @@
+/* Home's panel fills the pane, as the list Home it replaces did; the frame inside it fills the rest. */
+.aplos-screen:has(> .aplos-home-panel) {
+  display: flex;
+  flex-direction: column;
+}
+
+.aplos-home-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Before the panel has greeted, clicks stay in the shell so keys are not lost to a booting frame. */
+.aplos-home-panel[data-ready='false'] iframe {
+  pointer-events: none;
+}

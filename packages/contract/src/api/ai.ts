@@ -31,7 +31,7 @@ import {
 } from '../schemas/ai';
 import { SetupStatus } from '../schemas/session';
 import { SectionName } from '../panels/manifest';
-import { PanelRecord } from '../panels/protocol';
+import { BlockOffer, PanelRecord } from '../panels/protocol';
 
 const provider = choice([
   'groq',
@@ -60,13 +60,6 @@ const RecordUndo = z.object({
   conversationId: Id,
   historyId: z.nullable(Count),
   newest: z.nullable(Count),
-});
-/** "Do this for all from this sender / of this kind": the block file a yes would write, as JSON text. */
-const BlockOffer = z.object({
-  scope: choice(['sender', 'kind']),
-  kind: choice(['section', 'treatment']),
-  name: SectionName,
-  block: text(10_000),
 });
 
 export const ai = area('ai', {
@@ -264,6 +257,18 @@ export const ai = area('ai', {
       undo: z.nullable(RecordUndo),
       offers: z.array(BlockOffer),
     }),
+  },
+  'Record/learn': {
+    summary:
+      'Tell Aplos what you did with one conversation (RETHINK.md Part 1 item 8): `seeFull` when you pressed "See full email", `clearedUnread` when you cleared it without reading it. Every press is counted per kind (or per sender for mail from a person). After about three, the answer carries one offer, asked once, to always show that mail in full or to shorten it; offers change only how mail is shown, never where it goes. Nothing is written to your blocks.',
+    kind: 'command',
+    scope: 'triage',
+    input: z.object({
+      opId: OpId,
+      conversationId: Id,
+      signal: choice(['seeFull', 'clearedUnread']),
+    }),
+    output: z.object({ receipt: Receipt, offers: z.array(BlockOffer) }),
   },
   'Record/undo': {
     summary: 'Undo a correction: puts back exactly the record it replaced, in one write.',
