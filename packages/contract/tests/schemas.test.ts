@@ -105,6 +105,14 @@ test("validation failures carry today's human sentences and the field path", () 
     failure('Settings/set', { opId: 'o1', patch: { ui: { zen: 'yes' } } }).message,
     'Invalid checkbox value.',
   );
+  assert.deepEqual(
+    failure('Settings/set', { opId: 'o1', patch: { retention: { maxBodyBytes: 0 } } }),
+    {
+      message: 'Enter a valid number.',
+      path: ['patch', 'retention', 'maxBodyBytes'],
+      type: 'validation',
+    },
+  );
   assert.equal(
     failure('Thread/act', {
       opId: 'o1',

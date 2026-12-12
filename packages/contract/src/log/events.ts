@@ -310,7 +310,7 @@ export const logEvents = {
   // AI (ARCH 8, plan 10 E5). `model` is the provider's model id.
   'ai.job.done': event('debug', ['eng-ai'], {
     job: f.id(),
-    feature: f.oneOf(['ask', 'summaries', 'drafts', 'plans', 'voice', 'triage']),
+    feature: f.oneOf(['ask', 'summaries', 'sorting', 'drafts', 'plans', 'voice', 'triage']),
     provider: f.code(),
     model: f.code(),
     tokensIn: opt(f.count()),
@@ -319,7 +319,7 @@ export const logEvents = {
   }),
   'ai.job.failed': event('warn', ['eng-ai'], {
     job: f.id(),
-    feature: f.oneOf(['ask', 'summaries', 'drafts', 'plans', 'voice', 'triage']),
+    feature: f.oneOf(['ask', 'summaries', 'sorting', 'drafts', 'plans', 'voice', 'triage']),
     provider: f.code(),
     model: f.code(),
     /** Set on a retryable 'failed' settle and on the dead-letter: the attempt that just ran. */

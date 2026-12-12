@@ -196,7 +196,7 @@ test('your own Groq key: saved through Ai/setKey, every feature on Groq, the key
   if (needsConsent(inputs.consent, choice!))
     await app.ports.grantConsent(consentGrant(inputs.consent, choice!));
   flow = reduceFlow(flow, { type: 'next' }).state;
-  assert.equal(flow.step, 'firstLook');
+  assert.equal(flow.step, 'permissions');
 
   const settings = await app.call('Settings/get', {});
   for (const feature of ['ask', 'summaries', 'drafts', 'plans'] as const)
@@ -233,7 +233,7 @@ test('Esc on the AI step writes nothing; Skip, sort without AI leaves the plain-
 
   // Back to the step, then "Skip, sort without AI": the step's onDone, with no call.
   flow = walk(flow, [{ type: 'next' }, { type: 'next' }]);
-  assert.equal(flow.step, 'firstLook');
+  assert.equal(flow.step, 'permissions');
   assert.deepEqual(await app.call('Settings/get', {}), before);
   assert.equal(app.auditCount(), audits);
 

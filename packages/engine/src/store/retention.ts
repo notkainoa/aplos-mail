@@ -1,5 +1,5 @@
 import type { EngineServices } from '../runtime/services';
-import { parseStored, withDefaults } from '../runtime/settings';
+import { defaultSettings, parseStored, withDefaults } from '../runtime/settings';
 import type { CommitExtensionTx } from './port';
 import type { ThreadDbRow } from '../views/rows';
 
@@ -29,6 +29,9 @@ declare module './port' {
 /**
  * - `read`: `Thread/open` opened the thread's messages at `at` (the engine clock, the one the pass compares against).
  *   Only a message with no stamp, or one older than `RESTAMP_MS`, gets the new one (see `markOpened`).
+ * - `readMessage`: `MessageBody/get` or `Mail/frame` read one message interactively at `at`. With `force` (a body just
+ *   re-fetched from the provider after eviction or absence), any older stamp moves to `at`; otherwise `RESTAMP_MS`
+ *   throttles writes the same way `read` does.
  * - `evict`: drops the stored bodies (`messages.id`s, never on the wire) the pass planned. Every row is checked again
  *   here, since the plan was read across yields: a draft, a local-only message, one not yet in the search index, or one
  *   opened after `before` keeps its body; with `rule` (the age rule, not the size cap) a starred or unread message
@@ -37,6 +40,7 @@ declare module './port' {
  */
 export type RetentionWrite =
   | { kind: 'retention'; op: 'read'; thread: number; at: number }
+  | { kind: 'retention'; op: 'readMessage'; message: number; at: number; force?: boolean }
   | { kind: 'retention'; op: 'evict'; ids: readonly number[]; before: number; rule: boolean }
   | { kind: 'retention'; op: 'vacuum'; pages: number };
 type EvictWrite = Extract<RetentionWrite, { op: 'evict' }>;
@@ -55,6 +59,17 @@ export function write(write: { kind: string }, tx: CommitExtensionTx): void {
       at,
       w.thread,
       at - RESTAMP_MS,
+    );
+    return;
+  }
+  if (w.op === 'readMessage') {
+    const at = Number(w.at) || tx.now();
+    const cutoff = w.force ? at : at - RESTAMP_MS;
+    tx.run(
+      'UPDATE messages SET last_read_at = ? WHERE id = ? AND (last_read_at IS NULL OR last_read_at < ?)',
+      at,
+      w.message,
+      cutoff,
     );
     return;
   }
@@ -101,12 +116,43 @@ export function markOpened(services: EngineServices, thread: ThreadDbRow): void 
   });
 }
 
+/**
+ * `MessageBody/get` / `Mail/frame` (interactive lane): stamps the message as opened so an on-demand body read (and
+ * especially a re-fetch of an evicted body) cannot be immediately re-evicted ahead of older mail. When `force` is
+ * false, a stamp within `RESTAMP_MS` writes nothing; when `force` is true (a body just re-fetched from the provider),
+ * any older stamp moves to `now`.
+ */
+export function markMessageOpened(
+  services: EngineServices,
+  ref: { accountId: string; remoteId: string; rowId: number },
+  force = false,
+): void {
+  const { store, clock } = services;
+  const at = clock.now();
+  const cutoff = force ? at : at - RESTAMP_MS;
+  const stale = store.read(q =>
+    q.get(
+      'SELECT 1 FROM messages WHERE id = ? AND (last_read_at IS NULL OR last_read_at < ?) LIMIT 1',
+      ref.rowId,
+      cutoff,
+    ),
+  );
+  if (!stale) return;
+  store.commit({
+    opId: `read-msg:${ref.accountId}:${ref.remoteId}:${at}`,
+    origin: 'local',
+    writes: [{ kind: 'retention', op: 'readMessage', message: ref.rowId, at, force }],
+  });
+}
+
 /** Body rows read per scan step. */
 export const SCAN_BATCH = 2000;
 /** Bodies dropped per commit. */
 export const EVICT_BATCH = 200;
 /** Pages one `incremental_vacuum` step frees (4 KB pages: 8 MB). */
 export const VACUUM_PAGES = 2048;
+/** Low-watermark target fraction of `maxBodyBytes` once over cap (7/8: e.g. 2 GiB -> 1.75 GiB). */
+export const CAP_LOW_WATERMARK_RATIO = 0.875;
 /** First pass after start, then the interval between passes. */
 export const FIRST_PASS_MS = 10 * 60_000;
 export const PASS_EVERY_MS = 6 * 3_600_000;
@@ -130,6 +176,8 @@ export interface RetentionOptions {
   /** Tests: smaller steps than `SCAN_BATCH` and `EVICT_BATCH`. */
   scanBatch?: number;
   evictBatch?: number;
+  /** Target fraction of `maxBodyBytes` to evict down to once over cap; defaults to `CAP_LOW_WATERMARK_RATIO`. */
+  lowWatermarkRatio?: number;
 }
 
 interface Candidate {
@@ -161,27 +209,44 @@ interface Scan {
   candidates: Candidate[];
 }
 
+function readRetentionSettings(services: EngineServices): {
+  bodyDays: number;
+  maxBodyBytes: number;
+} {
+  const fallback = defaultSettings().retention;
+  const stored = withDefaults(
+    parseStored(
+      services.store.read(
+        q => q.get<{ data: string }>('SELECT data FROM settings WHERE id = 1')?.data,
+      ),
+    ),
+  ).retention;
+  const bodyDays =
+    Number.isFinite(stored.bodyDays) && stored.bodyDays > 0 ? stored.bodyDays : fallback.bodyDays;
+  const maxBodyBytes =
+    Number.isFinite(stored.maxBodyBytes) && stored.maxBodyBytes > 0
+      ? stored.maxBodyBytes
+      : fallback.maxBodyBytes;
+  return { bodyDays, maxBodyBytes };
+}
+
 /** One retention pass. Safe to run at any time and idempotent: a second pass right after finds nothing to drop. */
 export async function retainBodies(
   services: EngineServices,
   options: RetentionOptions = {},
 ): Promise<RetentionResult> {
-  const { store, clock } = services;
+  const { clock } = services;
   const signal = options.signal;
   const pause = options.pause ?? (() => clock.sleep(0, signal));
   const result: RetentionResult = { bodies: 0, bytes: 0, byAge: 0, byCap: 0, vacuumSteps: 0 };
   if (backfilling(services)) return { ...result, skipped: 'backfill' };
-  const { bodyDays, maxBodyBytes } = withDefaults(
-    parseStored(
-      store.read(q => q.get<{ data: string }>('SELECT data FROM settings WHERE id = 1')?.data),
-    ),
-  ).retention;
+  const { bodyDays, maxBodyBytes } = readRetentionSettings(services);
   const started = clock.now();
   const scan = await scanBodies(services, started - bodyDays * DAY, options, pause);
   if (!scan) return { ...result, skipped: 'aborted' };
   result.bodies = scan.bodies;
   result.bytes = scan.bytes;
-  const byCap = overCap(scan, maxBodyBytes);
+  const byCap = overCap(scan, maxBodyBytes, options.lowWatermarkRatio);
 
   // Drop in small commits; the writer checks every row again.
   const step = { size: options.evictBatch ?? EVICT_BATCH, pause, signal };
@@ -236,16 +301,30 @@ function sort(scan: Scan, r: ScanRow, cutoff: number) {
     });
 }
 
-/** Over the cap: unmarked bodies go first, then marked ones, least recently read first, until the rest fits. */
-function overCap(scan: Scan, maxBodyBytes: number): number[] {
+function capTargetBytes(maxBodyBytes: number, lowWatermarkRatio?: number): number {
+  const ratio =
+    lowWatermarkRatio !== undefined && Number.isFinite(lowWatermarkRatio) && lowWatermarkRatio > 0
+      ? Math.min(1, lowWatermarkRatio)
+      : CAP_LOW_WATERMARK_RATIO;
+  return Math.min(maxBodyBytes, Math.max(1, Math.floor(maxBodyBytes * ratio)));
+}
+
+/**
+ * Over the cap: unmarked bodies go first, then marked ones, least recently read first, until the rest fits under the
+ * low-watermark target (so one new message does not immediately trigger another eviction and vacuum pass).
+ */
+function overCap(scan: Scan, maxBodyBytes: number, lowWatermarkRatio?: number): number[] {
   let total = scan.kept + scan.candidates.reduce((sum, c) => sum + c.size, 0);
   const byCap: number[] = [];
   if (total <= maxBodyBytes) return byCap;
+  const target = capTargetBytes(maxBodyBytes, lowWatermarkRatio);
+  // If exempt bodies alone exceed the low watermark, evict only back to maxBodyBytes instead of wiping every candidate.
+  const stopAt = scan.kept > target ? maxBodyBytes : target;
   const order = [...scan.candidates].sort(
     (a, b) => Number(a.marked) - Number(b.marked) || a.key - b.key || a.id - b.id,
   );
   for (const c of order) {
-    if (total <= maxBodyBytes) break;
+    if (total <= stopAt) break;
     byCap.push(c.id);
     total -= c.size;
   }

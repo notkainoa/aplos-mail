@@ -220,6 +220,15 @@ export function createFrameHub(deps: { store: StorePort; clock: Clock }): FrameH
   };
 }
 
+/** Longest known account prefix of a conversation id (`accountId:remoteId`, as `splitId` reads it). */
+function accountPrefix(known: readonly string[], id: string): string | undefined {
+  let best: string | undefined;
+  for (const a of known) {
+    if (id.startsWith(`${a}:`) && (best === undefined || a.length > best.length)) best = a;
+  }
+  return best;
+}
+
 /**
  * The `Record/changed` body: past `RECORD_CHANGED_MAX` conversations, each one's account stands in for it (an account id
  * is the longest account prefix of the conversation id, as `splitId` reads it).
@@ -233,9 +242,7 @@ function recordsFrame(
     return { conversationIds: [...records.conversations], accountIds: [...accountIds] };
   const known = store.read(q => q.all<{ id: string }>('SELECT id FROM accounts').map(a => a.id));
   for (const id of records.conversations) {
-    const account = known
-      .filter(a => id.startsWith(`${a}:`))
-      .sort((a, b) => b.length - a.length)[0];
+    const account = accountPrefix(known, id);
     if (account !== undefined) accountIds.add(account);
   }
   return { conversationIds: [], accountIds: [...accountIds] };
@@ -267,22 +274,34 @@ export function observeCommits(
 }
 
 /**
- * A `Record` row names its conversation (`*`: its account). A record also goes when its thread or account is deleted,
- * by cascade with no `Record` row, so a deleted Thread names its conversation, and a removed Account or a folded Thread
- * (`*`) its account.
+ * A `Record` row names its conversation (`*`: its account). A conversation's Home membership also changes on workflow
+ * updates (`Thread` `u` without a `Record` mark: Done, Later, Clear from Home, Undo, setDue), thread deletion/folding,
+ * or account removal. Workflow updates also name the account so `HomeFeed` re-reads `Record/home` authoritatively
+ * instead of trusting `Record/get`, which still returns records for Done/Later threads.
  */
 function noteRecords(
   { type, id, op }: { type: string; id: string; op: string },
   records: { conversationIds: string[]; accountIds: string[] },
-) {
-  const cascades = op !== 'u' && (type === 'Thread' || type === 'Account');
-  if (type !== 'Record' && !cascades) return;
-  (op === '*' || type === 'Account' ? records.accountIds : records.conversationIds).push(id);
+  recordIds: Set<string>,
+  threadUpdates: Set<string>,
+): boolean {
+  const affects = type === 'Record' || type === 'Thread' || (type === 'Account' && op !== 'u');
+  if (!affects) return false;
+  if (op === '*' || type === 'Account') {
+    records.accountIds.push(id);
+  } else {
+    records.conversationIds.push(id);
+    if (type === 'Record') recordIds.add(id);
+    else if (type === 'Thread' && op === 'u') threadUpdates.add(id);
+  }
+  return true;
 }
 
 function touchedSince(store: StorePort, from: number) {
   const types: Record<string, number> = {};
   const records = { conversationIds: [] as string[], accountIds: [] as string[] };
+  const recordIds = new Set<string>();
+  const threadUpdates = new Set<string>();
   let since = from;
   for (;;) {
     const page = store.changesSince(since);
@@ -291,9 +310,21 @@ function touchedSince(store: StorePort, from: number) {
       const put = (t: string) => (types[t] = Math.max(change.seq, types[t] ?? 0));
       put(change.type);
       if (COUNTS_TYPES.includes(` ${change.type} `)) put('Counts');
-      noteRecords(change, records);
+      if (noteRecords(change, records, recordIds, threadUpdates)) put('Record');
     }
-    if (!page.hasMore || page.toSeq <= since) return { types, records };
+    if (!page.hasMore || page.toSeq <= since) {
+      const workflowOnly = [...threadUpdates].filter(id => !recordIds.has(id));
+      if (workflowOnly.length > 0) {
+        const known = store.read(q =>
+          q.all<{ id: string }>('SELECT id FROM accounts').map(a => a.id),
+        );
+        for (const id of workflowOnly) {
+          const accountId = accountPrefix(known, id);
+          if (accountId !== undefined) records.accountIds.push(accountId);
+        }
+      }
+      return { types, records };
+    }
     since = page.toSeq;
   }
 }

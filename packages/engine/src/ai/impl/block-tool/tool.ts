@@ -39,6 +39,9 @@ export type BlockUndoResult = { ok: true; line: string } | { ok: false; reason: 
 
 const KINDS: readonly BlockFileKind[] = ['section', 'treatment', 'rule', 'theme', 'keys', 'home'];
 const ACTIONS: readonly BlockToolAction[] = ['create', 'edit', 'delete'];
+const KIND_SET = new Set<string>(KINDS);
+const ACTION_SET = new Set<string>(ACTIONS);
+const CALL_KEYS = new Set<string>(['action', 'kind', 'name', 'block']);
 
 export const BLOCK_TOOL: AiToolSpec = {
   name: 'write_block',
@@ -89,12 +92,16 @@ function refuse(reason: string): { ok: false; reason: string } {
   return { ok: false, reason };
 }
 
+function own(obj: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(obj, key) ? obj[key] : undefined;
+}
+
 function parseKind(kind: unknown): BlockFileKind | { reason: string } {
   if (kind === 'panel')
     return {
       reason: 'Panels are code, so they cannot be written here; ask your coding agent instead.',
     };
-  if (KINDS.includes(kind as BlockFileKind)) return kind as BlockFileKind;
+  if (typeof kind === 'string' && KIND_SET.has(kind)) return kind as BlockFileKind;
   return { reason: `kind must be one of ${KINDS.join(', ')}.` };
 }
 
@@ -110,16 +117,25 @@ function parseName(kind: BlockFileKind, name: unknown): string | { reason: strin
 export function parseCall(args: string): Call | { reason: string } {
   const raw = parseJson(args);
   if (!isObject(raw)) return { reason: 'The arguments are not a JSON object.' };
-  if (!ACTIONS.includes(raw.action as BlockToolAction))
+  for (const key of Object.keys(raw)) {
+    if (!CALL_KEYS.has(key)) return { reason: `Unknown argument: ${key.slice(0, 64)}.` };
+  }
+  const rawAction = own(raw, 'action');
+  if (typeof rawAction !== 'string' || !ACTION_SET.has(rawAction))
     return { reason: 'action must be create, edit or delete.' };
-  const kind = parseKind(raw.kind);
+  const kind = parseKind(own(raw, 'kind'));
   if (typeof kind !== 'string') return kind;
-  const name = parseName(kind, raw.name);
+  const name = parseName(kind, own(raw, 'name'));
   if (typeof name !== 'string') return name;
-  const action = raw.action as BlockToolAction;
-  if (action !== 'delete' && !isObject(raw.block))
+  const action = rawAction as BlockToolAction;
+  const rawBlock = own(raw, 'block');
+  if (action !== 'delete' && !isObject(rawBlock))
     return { reason: `${action} needs the whole block.` };
-  return { action, ref: { kind, name }, block: isObject(raw.block) ? raw.block : undefined };
+  return {
+    action,
+    ref: { kind, name },
+    block: action !== 'delete' && isObject(rawBlock) ? rawBlock : undefined,
+  };
 }
 
 /** "section Soccer", or "the Home order" for the home file. */
@@ -186,11 +202,22 @@ async function remove(call: Call, deps: BlockToolDeps): Promise<BlockToolResult>
   return answer(await deps.loader.remove(call.ref), call.ref);
 }
 
+const ACTION_HANDLERS = new Map<
+  BlockToolAction,
+  (call: Call, deps: BlockToolDeps) => Promise<BlockToolResult>
+>([
+  ['create', write],
+  ['edit', write],
+  ['delete', remove],
+]);
+
 /** Runs one `write_block` call from the model's raw arguments. */
 export async function runBlockTool(args: string, deps: BlockToolDeps): Promise<BlockToolResult> {
   const call = parseCall(args);
   if ('reason' in call) return refuse(call.reason);
-  return call.action === 'delete' ? remove(call, deps) : write(call, deps);
+  const handler = ACTION_HANDLERS.get(call.action);
+  if (!handler) return refuse('action must be create, edit or delete.');
+  return handler(call, deps);
 }
 
 /** The tool message the model reads back: the plain line, or the refusal it should fix. */

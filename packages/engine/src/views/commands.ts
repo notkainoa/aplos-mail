@@ -1,4 +1,4 @@
-import type { Input, Operation, Receipt } from '@aplos/contract';
+import type { Input, Operation, Output, Receipt } from '@aplos/contract';
 import { ContractError } from '@aplos/contract/contract-error';
 import type { Caller } from '../methods/types';
 import type { StoreReader } from '../store';
@@ -16,9 +16,11 @@ import { retryOperation, undoOperation } from './undo';
  * (`undo.ts`) enqueues the inverse and never delays a commit (DESIGN section 5 rule 11).
  */
 
+type ActReceipt = Output<'Thread/act'>;
+
 /** The commands as `services.threadOps`. */
 export interface ThreadOps {
-  act(args: Input<'Thread/act'>, caller: Caller): Receipt;
+  act(args: Input<'Thread/act'>, caller: Caller): ActReceipt;
   undo(args: Input<'Operation/undo'>, caller: Caller): Receipt;
   retry(args: Input<'Operation/retry'>, caller: Caller): Receipt;
   get(opIds: readonly string[]): { list: Operation[]; notFound: string[] };
@@ -31,7 +33,7 @@ export function createThreadOps(
 ): ThreadOps {
   const full: CommandDeps = { ...deps, journal };
   return {
-    act: (args, _caller) => act(full, args),
+    act: (args, caller) => act(full, args, caller),
     undo: (args, caller) => undoOperation(full, args, caller),
     retry: (args, caller) => retryOperation(full, args, caller),
     get: opIds => getOperations(full, opIds),
@@ -56,6 +58,7 @@ function build(deps: CommandDeps, q: StoreReader, args: Input<'Thread/act'>): Bu
   const env = readEnv(deps, q);
   const read = factsReader(q);
   const out = emptyBuilt();
+  if (args.action.type === 'done') out.clearedUnread = [];
   const wanted = new Map<string, { facts: ThreadFacts; lane: 'do' | 'update' | 'low' }>();
   for (const id of targetIds(deps, q, args, env)) {
     const facts = read(id);
@@ -63,6 +66,7 @@ function build(deps: CommandDeps, q: StoreReader, args: Input<'Thread/act'>): Bu
     const plan = planThread(facts, args.action, env);
     if (!plan) continue;
     addThread(out, facts, plan, args.opId, 'Thread/act');
+    if (out.clearedUnread && facts.row.unread_count > 0) out.clearedUnread.push(id);
     if (plan.patch.lane && alsoForSender(args.action))
       wanted.set(id, { facts, lane: plan.patch.lane });
   }
@@ -70,11 +74,21 @@ function build(deps: CommandDeps, q: StoreReader, args: Input<'Thread/act'>): Bu
   return out;
 }
 
-function act(deps: CommandDeps, args: Input<'Thread/act'>): Receipt {
+const withCleared = (
+  receipt: Receipt,
+  clearedUnread: string[] | undefined,
+  caller: Caller,
+): ActReceipt =>
+  clearedUnread !== undefined && caller.scopes.includes('read')
+    ? { ...receipt, clearedUnread }
+    : receipt;
+
+function act(deps: CommandDeps, args: Input<'Thread/act'>, caller: Caller): ActReceipt {
   const replay = priorReceipt(deps, args.opId, 'Thread/act');
-  if (replay) return replay;
+  if (replay) return withCleared(replay, deps.journal.get(args.opId)?.clearedUnread, caller);
   const built = deps.store.read(q => build(deps, q, args));
-  return commitBuilt(deps, args.opId, 'Thread/act', built);
+  const receipt = commitBuilt(deps, args.opId, 'Thread/act', built);
+  return withCleared(receipt, built.clearedUnread, caller);
 }
 
 function getOperations(deps: CommandDeps, opIds: readonly string[]) {

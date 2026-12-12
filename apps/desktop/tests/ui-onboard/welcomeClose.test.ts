@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Welcome } from '../../src/renderer/onboarding/steps/Welcome';
 
 const noop = () => {};
-const chrome = { dashes: { step: 1, of: 5 }, connected: false, onBack: noop };
+const chrome = { dashes: { step: 1, of: 6 }, connected: false, onBack: noop };
 
 test('Welcome says Close, not Skip setup, once accounts exist', () => {
   const props = { chrome, onAddAccount: noop, onSkip: noop };

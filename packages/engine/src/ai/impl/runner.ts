@@ -430,7 +430,7 @@ async function decideRows(
 ) {
   const decides = rows.filter(r => r.kind === 'decide' && claim(services, r, now));
   if (!decides.length) return 0;
-  ran.add('summaries');
+  ran.add('sorting');
   const outcomes = await runDecides(services, decides);
   decides.forEach((row, i) => settle(services, row, outcomes[i]));
   retouchUndecidedRules(services, decides, outcomes);

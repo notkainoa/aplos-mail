@@ -50,40 +50,88 @@ function reply(res: ServerResponse, status: number, payload?: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(payload));
 }
 
-async function result(toolbox: AgentToolbox, msg: RpcRequest): Promise<unknown> {
-  if (msg.method === 'initialize') {
-    const asked = msg.params?.protocolVersion;
-    return {
-      protocolVersion: typeof asked === 'string' ? asked : PROTOCOL,
-      capabilities: { tools: {} },
-      serverInfo: { name: 'aplos', version: '1' },
-    };
-  }
-  if (msg.method === 'ping') return {};
-  if (msg.method === 'tools/list') {
-    const tools = toolbox.specs.map(s => ({
-      name: s.name,
-      description: s.description,
-      inputSchema: s.parameters,
-    }));
-    return { tools };
-  }
-  const name = msg.params?.name;
-  if (typeof name !== 'string') return undefined;
-  const text = await toolbox.call(name, JSON.stringify(msg.params?.arguments ?? {}));
-  return { content: [{ type: 'text', text }], isError: text.startsWith('Refused.') };
+type McpHandler = (
+  toolbox: AgentToolbox,
+  params: Record<string, unknown> | undefined,
+) => Promise<unknown> | unknown;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isValidRpcId(value: unknown): value is string | number | null {
+  return (
+    value === null ||
+    typeof value === 'string' ||
+    (typeof value === 'number' && Number.isFinite(value))
+  );
+}
+
+function isValidRpcEnvelope(value: unknown): value is RpcRequest {
+  if (!isPlainObject(value)) return false;
+  if (!Object.hasOwn(value, 'jsonrpc') || value.jsonrpc !== '2.0') return false;
+  if (!Object.hasOwn(value, 'method') || typeof value.method !== 'string') return false;
+  if (Object.hasOwn(value, 'id') && !isValidRpcId(value.id)) return false;
+  if (Object.hasOwn(value, 'params') && value.params !== undefined && !isPlainObject(value.params))
+    return false;
+  return true;
+}
+
+function own(obj: Record<string, unknown> | undefined, key: string): unknown {
+  return obj && Object.hasOwn(obj, key) ? obj[key] : undefined;
+}
+
+/** Single deny-by-default JSON-RPC method table for the MCP endpoint (Map avoids prototype keys). */
+const MCP_METHODS = new Map<string, McpHandler>([
+  [
+    'initialize',
+    (_toolbox, params) => {
+      const asked = own(params, 'protocolVersion');
+      return {
+        protocolVersion: typeof asked === 'string' ? asked : PROTOCOL,
+        capabilities: { tools: {} },
+        serverInfo: { name: 'aplos', version: '1' },
+      };
+    },
+  ],
+  ['ping', () => ({})],
+  [
+    'tools/list',
+    toolbox => ({
+      tools: toolbox.specs.map(s => ({
+        name: s.name,
+        description: s.description,
+        inputSchema: s.parameters,
+      })),
+    }),
+  ],
+  [
+    'tools/call',
+    async (toolbox, params) => {
+      const name = own(params, 'name');
+      if (typeof name !== 'string') return undefined;
+      const args = own(params, 'arguments');
+      const rawArgs = isPlainObject(args) ? JSON.stringify(args) : '{}';
+      const text = await toolbox.call(name, rawArgs);
+      return { content: [{ type: 'text', text }], isError: text.startsWith('Refused.') };
+    },
+  ],
+]);
+
 async function answer(toolbox: AgentToolbox, msg: RpcRequest): Promise<unknown> {
-  const known = ['initialize', 'ping', 'tools/list', 'tools/call'].includes(msg.method ?? '');
-  const value = known ? await result(toolbox, msg) : undefined;
+  const method = Object.hasOwn(msg, 'method') ? msg.method : undefined;
+  const handler = typeof method === 'string' ? MCP_METHODS.get(method) : undefined;
+  const rawParams = Object.hasOwn(msg, 'params') ? msg.params : undefined;
+  const params = isPlainObject(rawParams) ? rawParams : undefined;
+  const id = Object.hasOwn(msg, 'id') ? (msg.id ?? null) : null;
+  const value = handler ? await handler(toolbox, params) : undefined;
   if (value === undefined)
     return {
       jsonrpc: '2.0',
-      id: msg.id ?? null,
+      id,
       error: { code: -32601, message: 'Method not found' },
     };
-  return { jsonrpc: '2.0', id: msg.id ?? null, result: value };
+  return { jsonrpc: '2.0', id, result: value };
 }
 
 function allowed(req: IncomingMessage, token: string, host: string): number {
@@ -106,9 +154,9 @@ async function handle(
   if (req.method !== 'POST') return reply(res, 405);
   const text = await body(req);
   if (text === null) return reply(res, 413);
-  let msg: RpcRequest;
+  let parsed: unknown;
   try {
-    msg = JSON.parse(text) as RpcRequest;
+    parsed = JSON.parse(text);
   } catch {
     return reply(res, 400, {
       jsonrpc: '2.0',
@@ -116,8 +164,15 @@ async function handle(
       error: { code: -32700, message: 'Parse error' },
     });
   }
-  if (msg.id === undefined) return reply(res, 202);
-  return reply(res, 200, await answer(toolbox, msg));
+  if (!isValidRpcEnvelope(parsed)) {
+    return reply(res, 400, {
+      jsonrpc: '2.0',
+      id: null,
+      error: { code: -32600, message: 'Invalid Request' },
+    });
+  }
+  if (!Object.hasOwn(parsed, 'id') || parsed.id === undefined) return reply(res, 202);
+  return reply(res, 200, await answer(toolbox, parsed));
 }
 
 /** Starts the endpoint on 127.0.0.1 and a free port. */

@@ -8,15 +8,7 @@
  * Sentences follow DESIGN 10: what happened, what is safe, what to do. No raw provider text ever reaches a screen:
  * a provider's own message is never read, only its reason code.
  */
-import type {
-  Account,
-  AiProvider,
-  Consent,
-  Output,
-  Session,
-  Settings,
-  SettingsPatch,
-} from '../../data';
+import type { Account, AiProvider, Output, Session, Settings, SettingsPatch } from '../../data';
 import { toIsoDateTime } from '../../data';
 import { SETTING_SECTIONS, type SettingSection } from '../../commands';
 import type {
@@ -33,6 +25,17 @@ import type {
 import { envKeyReason, FEATURE_COPY, keySourceText, PROVIDER_NAMES } from '../../ui/settings/names';
 import { statusCopy, syncedLine } from '../../ui/status';
 import { accountLabel } from '../../ui/accountLabel';
+import { AI_FEATURES, choiceOf } from './sorting';
+export { AI_FEATURES, choiceOf, DEFAULT_SORTING, preloadFeatureProviders } from './sorting';
+export {
+  backgroundAllLocal,
+  backgroundConsentTarget,
+  backgroundLine,
+  backgroundPlan,
+  CONSENT_SENT,
+  consentView,
+  type ConsentView,
+} from './settings.consent.model';
 
 export type { SettingSection } from '../../commands';
 
@@ -551,7 +554,6 @@ export function leaseLine(
 
 /* ───────────────────────── AI ───────────────────────── */
 
-export const AI_FEATURES: readonly AiFeature[] = ['ask', 'summaries', 'drafts', 'plans', 'voice'];
 export const HOSTED_ORDER: readonly ProviderId[] = [
   'groq',
   'openai',
@@ -708,7 +710,7 @@ export function modelNames(
   return names;
 }
 
-/** The Features table: Ask, Summaries, Drafts, Plans, Voice, each with the providers it may use and their models. */
+/** The Features table: Ask, Summaries, Sorting, Drafts, Plans, Voice, each with the providers it may use and their models. */
 export function featureRows(
   settings: Pick<Settings, 'ai'>,
   providers: readonly AiProvider[],
@@ -716,7 +718,7 @@ export function featureRows(
 ): Extract<ProviderTableProps, { kind: 'features' }>['rows'] {
   const order = [...HOSTED_ORDER, ...LOCAL_ORDER] as readonly ProviderId[];
   return AI_FEATURES.map(feature => {
-    const choice = settings.ai.features[feature];
+    const choice = choiceOf(settings.ai.features, feature);
     const options = order.filter(id => {
       const p = byId(providers, id);
       return p && usableFor(p, feature);
@@ -746,7 +748,7 @@ export function cascadeChoice(
   return first ? { provider: choice.provider, model: first } : null;
 }
 
-/** The patch for one feature's choice. `features` is replaced whole, so the other four are carried along. */
+/** The patch for one feature's choice. `features` is replaced whole, so the others are carried along. */
 export function featurePatch(
   settings: Pick<Settings, 'ai'>,
   feature: AiFeature,
@@ -818,46 +820,6 @@ export function capUsage(usage: AiUsageInfo | undefined): string {
     : `Used ${usage.backgroundTokens.toLocaleString('en-US')} of ${usage.cap.toLocaleString('en-US')} tokens today.`;
 }
 
-export type ConsentView =
-  /** Background AI is on and agreed to. */
-  | { readonly state: 'granted' }
-  /** The provider, model or address changed since the owner agreed: summaries wait for the card (ARCH 8.3). */
-  | { readonly state: 'review'; readonly provider: string; readonly model: string }
-  /** Never agreed, or withdrawn. */
-  | { readonly state: 'off' };
-
-/** The consent state for the background switch: `review` carries the Summaries provider and model the card must show. */
-export function consentView(
-  consent: Consent | undefined,
-  settings: Pick<Settings, 'ai'>,
-): ConsentView {
-  if (!consent || !consent.granted) return { state: 'off' };
-  if (consent.needsReconsent) {
-    const s = settings.ai.features.summaries;
-    return { state: 'review', provider: s.provider, model: s.model };
-  }
-  return { state: 'granted' };
-}
-
-/** What turning the background switch does: on needs the card unless consent already stands; off also withdraws consent. */
-export function backgroundPlan(
-  consent: Consent | undefined,
-  on: boolean,
-): readonly ('openCard' | 'enable' | 'disable' | 'revoke')[] {
-  if (!on) return ['disable', 'revoke'];
-  const standing = consent?.granted === true && !consent.needsReconsent;
-  return standing ? ['enable'] : ['openCard'];
-}
-
-/** The sentence beside the switch, naming the Summaries provider live. */
-export function backgroundLine(settings: Pick<Settings, 'ai'>): string {
-  return `Reads new mail as it arrives and sends it to ${providerName(settings.ai.features.summaries.provider)}.`;
-}
-
-/** What the consent card says is sent (DESIGN 7.11). */
-export const CONSENT_SENT =
-  'The sender, subject and text of each new email, so it can write a one-line summary. Attachments are not sent.';
-
 /** Hosted providers that hold a key may be marked as on a paid plan (Gemini's free tier trains on inputs). */
 export function paidSwitch(
   providers: readonly AiProvider[],
@@ -870,7 +832,7 @@ export function paidSwitch(
 export const HOW_MAIL_IS_USED: readonly { lead: string; body: string }[] = [
   {
     lead: 'What is sent.',
-    body: 'When you use Ask, Summaries, Drafts or Plans, Aplos sends the text of the mail or events involved to the provider you chose for that feature, and nothing else. Voice sends your recording to your speech-to-text provider.',
+    body: 'When you use Ask, Summaries, Sorting, Drafts or Plans, Aplos sends the text of the mail or events involved to the provider you chose for that feature, and nothing else. Voice sends your recording to your speech-to-text provider.',
   },
   {
     lead: 'What stays here.',
@@ -961,7 +923,9 @@ export * from './settings.tools.model';
 
 /** The features that use a provider, so a key's removal can say what will stop. */
 export function featuresUsing(settings: Pick<Settings, 'ai'>, provider: string): string[] {
-  return AI_FEATURES.filter(f => settings.ai.features[f].provider === provider).map(featureLabel);
+  return AI_FEATURES.filter(f => choiceOf(settings.ai.features, f).provider === provider).map(
+    featureLabel,
+  );
 }
 
 /** "Ask and Summaries" / "Ask, Drafts and Voice". */

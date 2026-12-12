@@ -31,8 +31,8 @@ export interface BlockLoaderOptions {
   clock: Pick<Clock, 'now'>;
   /** Every command a keys file may name. Default: the core registry; panels add theirs. */
   commands?: CommandRegistry;
-  /** Every change, whoever made it, with the set it produced. */
-  onChange?: (lines: readonly ChangeLine[], set: BlockSet) => void;
+  /** Every change, whoever made it, with the set it produced; `outside` when the watcher found it, not a call here. */
+  onChange?: (lines: readonly ChangeLine[], set: BlockSet, outside: boolean) => void;
 }
 
 export interface BlockLoader {
@@ -144,24 +144,38 @@ function serialQueue() {
 export async function openBlockLoader(options: BlockLoaderOptions): Promise<BlockLoader> {
   const { user, defaults, clock } = options;
   const serial = serialQueue();
-  const first = await scanRoot(user);
-  const ours = await scanRoot(defaults);
+  // Watch before the first scan, so a file saved while the loader opens is refreshed once it has.
+  let changedWhileOpening = false;
+  let noticed = () => {
+    changedWhileOpening = true;
+  };
+  const stop = user.watch(path => {
+    if (!path.startsWith(HISTORY_FOLDER)) noticed();
+  });
+  const opening = <T>(work: Promise<T>) =>
+    work.catch((error: unknown) => {
+      stop();
+      throw error;
+    });
+  const first = await opening(scanRoot(user));
+  const ours = await opening(scanRoot(defaults));
   const state: State = {
     user: first,
     defaults: ours,
-    editedFrom: await readEditedFrom(user),
+    editedFrom: await opening(readEditedFrom(user)),
     set: { blocks: [], skipped: [] },
   };
 
   let opened = false;
-  async function rebuild(lines: ChangeLine[]): Promise<ChangeLine[]> {
+  /** `outside`: the lines are changes the watcher found, made by someone other than this loader. */
+  async function rebuild(lines: ChangeLine[], outside = false): Promise<ChangeLine[]> {
     await syncEditedFrom(state, user);
     const before = shapeOf(state.set);
     state.set = await buildSet(state.user, state.defaults, state.editedFrom, options.commands);
     // A live `commands` map can change with no file changing (a panel added or revoked): a keys file then loads or is
     // skipped, and that is a change too.
     const reshaped = opened && shapeOf(state.set) !== before;
-    if (lines.length > 0 || reshaped) options.onChange?.(lines, state.set);
+    if (lines.length > 0 || reshaped) options.onChange?.(lines, state.set, outside);
     return lines;
   }
 
@@ -199,15 +213,19 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     }
     state.user.unreadable.delete(path);
     const hasDefault = state.defaults.texts.has(path);
+    const problem = problemOf(ref, after, options.commands);
     const text =
       line ??
       changeLine(ref, {
         before,
         after,
         hasDefault,
-        problem: problemOf(ref, after, options.commands),
+        problem,
       });
-    const [change] = await rebuild([{ path, ref, line: text, undo }]);
+    const isProblem = after !== undefined && problem !== undefined;
+    const [change] = await rebuild([
+      { path, ref, line: text, undo, ...(isProblem ? { problem: true } : {}) },
+    ]);
     return change;
   }
 
@@ -216,15 +234,18 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     if (!ref) return undefined;
     const undo = await keepVersion(user, ref, before, clock.now());
     const hasDefault = state.defaults.texts.has(path);
+    const problem = problemOf(ref, after, options.commands);
+    const isProblem = after !== undefined && problem !== undefined;
     return {
       path,
       ref,
       undo,
+      ...(isProblem ? { problem: true } : {}),
       line: changeLine(ref, {
         before,
         after,
         hasDefault,
-        problem: problemOf(ref, after, options.commands),
+        problem,
       }),
     };
   }
@@ -244,7 +265,7 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
       const now = next.unreadable.has(path);
       if (!ref || was === now) continue;
       const before = state.user.texts.get(path);
-      if (now) lines.push({ path, ref, line: unreadableLine(ref) });
+      if (now) lines.push({ path, ref, line: unreadableLine(ref), problem: true });
       else if (next.texts.has(path) && before === next.texts.get(path))
         lines.push({ path, ref, line: readableLine(ref) });
       else if (!next.texts.has(path) && before === undefined)
@@ -268,7 +289,11 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     for (const path of [...next.badNames].sort()) {
       if (state.user.badNames.has(path)) continue;
       const slash = path.indexOf('/');
-      lines.push({ path, line: badNameLine(path.slice(0, slash + 1), path.slice(slash + 1)) });
+      lines.push({
+        path,
+        line: badNameLine(path.slice(0, slash + 1), path.slice(slash + 1)),
+        problem: true,
+      });
     }
     for (const path of [...state.user.badNames].sort())
       if (!next.badNames.has(path)) lines.push({ path, line: badNameGoneLine(path) });
@@ -278,7 +303,7 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
       if (known !== undefined) next.texts.set(path, known);
     }
     state.user = next;
-    return rebuild(lines);
+    return rebuild(lines, true);
   }
 
   let refreshQueued = false;
@@ -305,11 +330,10 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
     });
   }
 
-  await rebuild([]);
+  await opening(rebuild([]));
   opened = true;
-  const stop = user.watch(path => {
-    if (!path.startsWith(HISTORY_FOLDER)) scheduleRefresh();
-  });
+  noticed = scheduleRefresh;
+  if (changedWhileOpening) scheduleRefresh();
 
   return {
     current: () => state.set,
@@ -339,7 +363,7 @@ export async function openBlockLoader(options: BlockLoaderOptions): Promise<Bloc
         state.editedFrom.set(path, await contentHash(ours));
         await writeEditedFrom(state, user);
         await rebuild([]);
-        options.onChange?.([], state.set);
+        options.onChange?.([], state.set, false);
       }),
     undo,
     history: ref => serial(() => listHistory(user, ref)),

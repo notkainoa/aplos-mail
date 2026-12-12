@@ -47,9 +47,10 @@ export type DecideOutcome =
   | { state: 'failed'; lastError: string; nextAt: number }
   | { state: 'release'; code: string; nextAt?: number };
 
-/** The decider's models from Settings → AI: the Summaries provider; on Groq, the DECISIONS.md pair. */
-function models(model: ModelRef): { decisions: ModelRef; thinking: ModelRef } {
-  if (model.provider === DEFAULT_DECIDER_CONFIG.decisions.provider)
+/** The decider's models from Settings → AI's Sorting: on its default, the DECISIONS.md pair; else that model for both. */
+export function models(model: ModelRef): { decisions: ModelRef; thinking: ModelRef } {
+  const { decisions } = DEFAULT_DECIDER_CONFIG;
+  if (model.provider === decisions.provider && model.model === decisions.model)
     return {
       decisions: DEFAULT_DECIDER_CONFIG.decisions,
       thinking: DEFAULT_DECIDER_CONFIG.thinking,
@@ -59,7 +60,7 @@ function models(model: ModelRef): { decisions: ModelRef; thinking: ModelRef } {
 
 /** The config when background AI may read mail and the provider has a key; undefined means the facts stand. */
 export function deciderConfig(services: EngineServices): DeciderConfig | undefined {
-  const gate = backgroundGate(services, 'summaries');
+  const gate = backgroundGate(services, 'sorting');
   if (!gate.ok || !keyed(services, gate.model)) return undefined;
   const ai = aiSettings(services);
   const paid = Object.entries(ai.providers).flatMap(([id, p]) => (p?.paid ? [id] : []));
@@ -91,15 +92,14 @@ function storedRecord(q: StoreReader, accountId: string, remoteThreadId: string)
 
 /**
  * A plain-facts record from a new email gets one `decide` job; the key makes a replay a no-op.
- * False means no live job can decide it, so a rule waiting for its topics must fall back to the fixed fields.
+ * False means no runnable job can decide it now, so a rule waiting on it must fall back to the fixed fields.
  */
 export function queueDecide(
   services: EngineServices,
   accountId: string,
   remoteThreadId: string,
 ): boolean {
-  if (!deciderConfig(services) || !backgroundGate(services, 'summaries', accountId).ok)
-    return false;
+  if (!deciderConfig(services) || !backgroundGate(services, 'sorting', accountId).ok) return false;
   return enqueueDecide(services, accountId, remoteThreadId);
 }
 
@@ -107,36 +107,28 @@ const CATCH_UP_LIMIT = 100;
 
 /**
  * The `ai:backfill` half: mail stored before the runner loaded, or before AI was switched on, gets the same job.
- * Only the newest plain-facts records on AI-allowed accounts are queued; the rest are returned so a deferred rule
- * can fall back instead of waiting for a pass that is not coming. The singleton key makes a re-run a no-op.
+ * Bounded to the newest plain-facts records on AI-allowed accounts; the singleton key makes a re-run a no-op.
  */
-export function catchUpDecides(services: EngineServices): string[] {
+export function catchUpDecides(services: EngineServices): void {
+  if (!deciderConfig(services)) return;
   const rows = services.store.read(q =>
-    q.all<{ account_id: string; remote_id: string; job_state: string | null }>(
-      `SELECT t.account_id, t.remote_id, j.state AS job_state
-      FROM thread_record r JOIN threads t ON t.id = r.thread_id
+    q.all<{ account_id: string; remote_id: string }>(
+      `SELECT t.account_id, t.remote_id FROM thread_record r JOIN threads t ON t.id = r.thread_id
       JOIN accounts a ON a.id = t.account_id AND a.ai_allowed = 1
-      LEFT JOIN jobs j ON j.key = 'decide:' || t.account_id || ':' || t.remote_id || ':' || r.decided_from
-      WHERE r.decided_by = 'facts'
-      ORDER BY t.last_date DESC`,
+      WHERE r.decided_by = 'facts' AND NOT EXISTS (SELECT 1 FROM jobs j
+        WHERE j.key = 'decide:' || t.account_id || ':' || t.remote_id || ':' || r.decided_from)
+      ORDER BY t.last_date DESC LIMIT ?`,
+      CATCH_UP_LIMIT,
     ),
   );
-  const canDecide = Boolean(deciderConfig(services));
-  const waiting: string[] = [];
-  let candidates = 0;
-  rows.forEach(r => {
-    const live = r.job_state === 'queued' || r.job_state === 'running' || r.job_state === 'failed';
-    if (!r.job_state) candidates += 1;
-    const open = canDecide && backgroundGate(services, 'summaries', r.account_id).ok;
-    const queued =
-      open &&
-      (live ||
-        (!r.job_state &&
-          candidates <= CATCH_UP_LIMIT &&
-          enqueueDecide(services, r.account_id, r.remote_id)));
-    if (!queued) waiting.push(`${r.account_id}:${r.remote_id}`);
-  });
-  return waiting;
+  for (const r of rows)
+    if (backgroundGate(services, 'sorting', r.account_id).ok)
+      enqueueDecide(services, r.account_id, r.remote_id);
+}
+
+function isRunnableNow(row: Pick<JobRow, 'state' | 'next_at'>, now: number): boolean {
+  if (row.state === 'running') return true;
+  return row.state === 'queued' && (row.next_at === null || row.next_at <= now);
 }
 
 function enqueueDecide(
@@ -147,13 +139,11 @@ function enqueueDecide(
   const stored = services.store.read(q => storedRecord(q, accountId, remoteThreadId));
   if (stored?.decided_by !== 'facts') return false;
   const key = `decide:${accountId}:${remoteThreadId}:${stored.decided_from}`;
+  const now = services.clock.now();
   const existing = services.store.read(q =>
-    q.get<Pick<JobRow, 'state'>>('SELECT state FROM jobs WHERE key = ?', key),
+    q.get<Pick<JobRow, 'state' | 'next_at'>>('SELECT state, next_at FROM jobs WHERE key = ?', key),
   );
-  if (existing)
-    return (
-      existing.state === 'queued' || existing.state === 'running' || existing.state === 'failed'
-    );
+  if (existing) return isRunnableNow(existing, now);
   const row = enqueue(
     services,
     `ai-decide-${stored.thread_id}-${hexId(services.randomBytes, 'q')}`,
@@ -161,11 +151,11 @@ function enqueueDecide(
       kind: 'decide',
       key,
       priority: DECIDE_PRIORITY,
-      nextAt: services.clock.now(),
+      nextAt: now,
       payload: { accountId, remoteThreadId, decidedFrom: stored.decided_from },
     },
   );
-  return row.state === 'queued' || row.state === 'running' || row.state === 'failed';
+  return isRunnableNow(row, now);
 }
 
 /** `decisionInput` reads through a commit's statements; a plain reader answers the same two calls. */
@@ -268,7 +258,7 @@ const choiceOf = (c: DeciderConfig) =>
 function stillAllowed(services: EngineServices, run: Run) {
   const now = deciderConfig(services);
   if (!now || choiceOf(now) !== choiceOf(run.config)) return false;
-  return [...run.accounts].every(a => backgroundGate(services, 'summaries', a).ok);
+  return [...run.accounts].every(a => backgroundGate(services, 'sorting', a).ok);
 }
 
 function refuse(state: CallState, services: EngineServices, run: Run) {
@@ -297,7 +287,7 @@ function depsOf(services: EngineServices, run: Run) {
         try {
           return await meteredChat(
             services,
-            { feature: 'summaries', model, lane: 'background' },
+            { feature: 'sorting', model, lane: 'background' },
             req,
           );
         } catch (error) {
@@ -341,7 +331,7 @@ export function slowDeps(services: EngineServices): SlowDeps | undefined {
   const { deps } = depsOf(services, { config, accounts });
   const source: SlowSource = {
     item: (accountId, remoteThreadId) => {
-      if (!backgroundGate(services, 'summaries', accountId).ok) return undefined;
+      if (!backgroundGate(services, 'sorting', accountId).ok) return undefined;
       const item = services.store.read(q => slowItem(q, accountId, remoteThreadId));
       if (item) accounts.add(accountId);
       return item;
@@ -405,7 +395,7 @@ export async function runDecides(
   const items = services.store.read(q =>
     rows.map(row => {
       const p = payloadOf(row);
-      if (!p || !backgroundGate(services, 'summaries', p.accountId).ok) return undefined;
+      if (!p || !backgroundGate(services, 'sorting', p.accountId).ok) return undefined;
       return itemOf(q, p, blocks, now);
     }),
   );

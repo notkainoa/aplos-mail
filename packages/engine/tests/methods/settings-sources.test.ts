@@ -119,7 +119,9 @@ test('Ai/models and Ai/usage read empty honestly', async () => {
   const usage = await w.call('Ai/usage', {});
   assert.equal(usage.byModel.length, 0);
   const status = await w.call('Ai/status', {});
-  assert.equal(status.features.length, 5);
+  assert.equal(status.features.length, 6);
+  const sorting = status.features.find(f => f.feature === 'sorting');
+  assert.deepEqual(sorting?.model, { provider: 'groq', model: 'openai/gpt-oss-20b' });
 });
 
 test('Queue/list shows a stored op with namespaced id', async () => {
