@@ -162,7 +162,7 @@ test('JSON-LD extracts FlightReservation inside @graph and splits ISO date and t
   const byName = factMap(result.facts);
   assert.equal(byName['flight or booking number']?.value, 'CA418');
   assert.equal(byName['date']?.value, '2026-12-22');
-  assert.equal(byName['time']?.value, '08:45:00');
+  assert.equal(byName['time']?.value, '08:45:00-08:00');
   assert.equal(byName['place']?.value, 'Seattle-Tacoma International');
   assert.equal(byName['flight or booking number']?.source, 'json-ld');
 });
@@ -330,7 +330,7 @@ test('malformed, deeply nested, huge and prompt-injection HTML/JSON-LD never thr
   );
 });
 
-test('decider feeds pre-extracted facts as untrusted data and backstops omitted JSON-LD brief facts', async () => {
+test('decider feeds pre-extracted facts as untrusted data and backstops omitted visible HTML brief facts', async () => {
   const html = `
     <script type="application/ld+json">
     {
@@ -340,7 +340,11 @@ test('decider feeds pre-extracted facts as untrusted data and backstops omitted 
       "expectedArrivalUntil": "2026-12-19"
     }
     </script>
-    <p>Your order has shipped.</p>`;
+    <table>
+      <tr><th>Carrier</th><td>Pelican Post</td></tr>
+      <tr><th>Tracking Number</th><td>PP-55401-99</td></tr>
+      <tr><th>Estimated Delivery</th><td>2026-12-19</td></tr>
+    </table>`;
 
   const transport = fakeTransport({
     id: '1',
@@ -350,7 +354,7 @@ test('decider feeds pre-extracted facts as untrusted data and backstops omitted 
     kind: 'shipping',
     why: 'Your parcel is on the way.',
     short: 'Arrives 2026-12-19 with Pelican Post (PP-55401-99).',
-    // Model omits tracking number; authoritative JSON-LD backstops it verbatim.
+    // Model omits tracking number; visible HTML table fact matching kind backstops it verbatim.
     facts: {
       'arrival date': '2026-12-19',
       carrier: 'Pelican Post',
@@ -376,7 +380,7 @@ test('decider feeds pre-extracted facts as untrusted data and backstops omitted 
   ]);
 });
 
-test('decider handles travel, bills and sign-in codes end to end with verified facts', async () => {
+test('decider handles travel, bills and sign-in codes end to end with verified visible facts', async () => {
   const travelHtml = `
     <script type="application/ld+json">
     {
@@ -388,7 +392,13 @@ test('decider handles travel, bills and sign-in codes end to end with verified f
         "arrivalAirport": { "name": "Seattle (SEA)" }
       }
     }
-    </script><p>Flight update.</p>`;
+    </script>
+    <dl>
+      <dt>Flight Number</dt><dd>CA418</dd>
+      <dt>Departure Date</dt><dd>2026-12-22</dd>
+      <dt>Departure Time</dt><dd>08:45</dd>
+      <dt>Destination</dt><dd>Seattle (SEA)</dd>
+    </dl>`;
   const travelTransport = fakeTransport({
     id: '1',
     job: 'update',
@@ -425,7 +435,12 @@ test('decider handles travel, bills and sign-in codes end to end with verified f
       "paymentDueDate": "2026-12-28",
       "totalPaymentDue": { "price": "$142.50" }
     }
-    </script><p>Your electricity bill is ready.</p>`;
+    </script>
+    <table>
+      <tr><th>Payee</th><td>Northwind Electric</td></tr>
+      <tr><th>Due Date</th><td>2026-12-28</td></tr>
+      <tr><th>Amount Due</th><td>$142.50</td></tr>
+    </table>`;
   const billTransport = fakeTransport({
     id: '1',
     job: 'ask',
@@ -487,7 +502,7 @@ test('fallback invariant: unverified, altered, missing or seen-only brief facts 
       "trackingNumber": "PP-55401-99",
       "expectedArrivalUntil": "2026-12-19"
     }
-    </script><p>Your parcel shipped.</p>`;
+    </script><p>Your parcel shipped with Pelican Post (PP-55401-99), arriving 2026-12-19.</p>`;
   const alteredTransport = fakeTransport({
     id: '1',
     job: 'update',

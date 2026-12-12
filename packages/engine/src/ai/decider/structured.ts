@@ -1,5 +1,6 @@
 import type { DeciderEmail, DeciderItem } from './types';
 import {
+  asciiLower,
   type ExtractedFact,
   type ExtractedKind,
   type FactSource,
@@ -24,46 +25,64 @@ export type {
  * headers and plain text before calling the AI model. Never throws.
  */
 
-const SOURCE_RANK: Readonly<Record<FactSource, number>> = {
-  'json-ld': 4,
-  html: 3,
-  header: 2,
-  text: 1,
-};
+const SOURCE_RANK = new Map<FactSource, number>([
+  ['json-ld', 4],
+  ['html', 3],
+  ['header', 2],
+  ['text', 1],
+]);
 
-const EMPTY_RESULT: StructuredExtractResult = { facts: [], extraSource: '' };
+const EXTRACTED_KINDS = new Set<string>(['shipping', 'travel', 'bills', 'sign-in codes']);
 
-/** Deduplicates extracted facts by fact name, keeping the highest-precedence source. */
-function mergeFacts(candidates: readonly ExtractedFact[]): ExtractedFact[] {
-  const byName = new Map<string, ExtractedFact>();
+const EMPTY_RESULT: StructuredExtractResult = { facts: [], backstop: [], extraSource: '' };
+
+const factKey = (fact: Pick<ExtractedFact, 'kind' | 'name'>) => `${fact.kind}\0${fact.name}`;
+
+const normalizeWhitespace = (value: string) => value.replace(/\s+/g, ' ').trim();
+
+/** Deduplicates facts within a single email by `(kind, name)`, keeping the highest-precedence source. */
+function mergeFactsWithinEmail(candidates: readonly ExtractedFact[]): ExtractedFact[] {
+  const byKey = new Map<string, ExtractedFact>();
   for (const fact of candidates) {
-    const existing = byName.get(fact.name);
-    if (!existing || SOURCE_RANK[fact.source] > SOURCE_RANK[existing.source]) {
-      byName.set(fact.name, fact);
+    const key = factKey(fact);
+    const existing = byKey.get(key);
+    const nextRank = SOURCE_RANK.get(fact.source) ?? 0;
+    const prevRank = existing ? (SOURCE_RANK.get(existing.source) ?? 0) : -1;
+    if (!existing || nextRank > prevRank) {
+      byKey.set(key, fact);
     }
   }
-  return [...byName.values()];
+  return [...byKey.values()];
+}
+
+/** Deduplicates visible HTML backstop facts within a single email by `(kind, name)`. */
+function dedupeBackstop(candidates: readonly ExtractedFact[]): ExtractedFact[] {
+  const byKey = new Map<string, ExtractedFact>();
+  for (const fact of candidates) {
+    const key = factKey(fact);
+    if (!byKey.has(key)) byKey.set(key, fact);
+  }
+  return [...byKey.values()];
 }
 
 /** Extracts deterministic structured facts from one email's headers, plain text and optional HTML. */
 export function extractStructuredFacts(input: StructuredExtractInput): StructuredExtractResult {
   try {
     const candidates: ExtractedFact[] = [];
-    const extraParts: string[] = [];
+    const backstopCandidates: ExtractedFact[] = [];
+    let extraSource = '';
 
     if (input.html) {
       const jsonLd = extractJsonLdFacts(input.html);
       candidates.push(...jsonLd.facts);
-      extraParts.push(...jsonLd.evidence);
 
       const html = extractHtmlFacts(input.html);
       candidates.push(...html.facts);
-      extraParts.push(...html.evidence);
-      if (html.visibleText) {
-        extraParts.push(html.visibleText);
-      }
+      backstopCandidates.push(...html.visibleFacts);
+      extraSource = html.visibleText;
 
-      const combinedText = input.text?.trim() ? input.text : html.visibleText;
+      const trimmedText = input.text?.trim() ?? '';
+      const combinedText = trimmedText ? input.text : html.visibleText;
       candidates.push(
         ...extractTextAndHeaderFacts({
           subject: input.subject,
@@ -71,7 +90,11 @@ export function extractStructuredFacts(input: StructuredExtractInput): Structure
           text: combinedText,
         }),
       );
-      if (input.text?.trim() && html.visibleText && html.visibleText !== input.text.trim()) {
+      if (
+        trimmedText &&
+        html.visibleText &&
+        normalizeWhitespace(html.visibleText) !== normalizeWhitespace(trimmedText)
+      ) {
         candidates.push(...extractTextAndHeaderFacts({ text: html.visibleText }));
       }
     } else {
@@ -85,8 +108,9 @@ export function extractStructuredFacts(input: StructuredExtractInput): Structure
     }
 
     return {
-      facts: mergeFacts(candidates),
-      extraSource: extraParts.filter(Boolean).join('\n'),
+      facts: mergeFactsWithinEmail(candidates),
+      backstop: dedupeBackstop(backstopCandidates),
+      extraSource,
     };
   } catch {
     return EMPTY_RESULT;
@@ -101,15 +125,20 @@ export function unseenEmails(item: DeciderItem): DeciderEmail[] {
   return after.length ? after : [item.newest];
 }
 
-/** Extracts deterministic structured facts only from unseen emails of a conversation (newest first). */
+/**
+ * Extracts deterministic structured facts only from unseen emails of a conversation.
+ * Ranks sources within each email first, then merges unseen emails newest-first so older emails
+ * only fill facts absent from newer emails.
+ */
 export function extractItemFacts(item: DeciderItem): StructuredExtractResult {
   try {
     const unseen = unseenEmails(item);
-    const candidates: ExtractedFact[] = [];
+    const seenKeys = new Set<string>();
+    const mergedFacts: ExtractedFact[] = [];
+    const mergedBackstop: ExtractedFact[] = [];
     const extraParts: string[] = [];
     const { message } = item.input;
 
-    // Walk newest-first so newer unseen emails win ties over older unseen emails.
     for (let i = unseen.length - 1; i >= 0; i -= 1) {
       const email = unseen[i];
       const isNewest = email.remoteId === item.newest.remoteId;
@@ -120,12 +149,29 @@ export function extractItemFacts(item: DeciderItem): StructuredExtractResult {
         text: email.text,
         html: email.html,
       });
-      candidates.push(...extracted.facts);
+
+      const emailKeys = new Set<string>();
+      for (const fact of extracted.facts) {
+        const key = factKey(fact);
+        if (!seenKeys.has(key)) {
+          mergedFacts.push(fact);
+          emailKeys.add(key);
+        }
+      }
+      for (const fact of extracted.backstop) {
+        const key = factKey(fact);
+        if (!seenKeys.has(key)) {
+          mergedBackstop.push(fact);
+          emailKeys.add(key);
+        }
+      }
+      for (const key of emailKeys) seenKeys.add(key);
       if (extracted.extraSource) extraParts.push(extracted.extraSource);
     }
 
     return {
-      facts: mergeFacts(candidates),
+      facts: mergedFacts,
+      backstop: mergedBackstop,
       extraSource: extraParts.join('\n'),
     };
   } catch {
@@ -133,18 +179,29 @@ export function extractItemFacts(item: DeciderItem): StructuredExtractResult {
   }
 }
 
-/** Authoritative structured-markup facts (JSON-LD and HTML markup) used to backstop omitted model facts. */
-export function backstopFacts(extracted: StructuredExtractResult): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const fact of extracted.facts) {
-    if (fact.source === 'json-ld' || fact.source === 'html') {
-      out[fact.name] = fact.value;
+/**
+ * Visible HTML structured-markup facts scoped strictly to `mailKind` for backstopping omitted facts.
+ * Never includes invisible JSON-LD, `<meta>`, commented HTML or hidden elements.
+ */
+export function backstopFacts(
+  extracted: StructuredExtractResult,
+  mailKind: string | null | undefined,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  const kind = mailKind ? asciiLower(mailKind.trim()) : '';
+  if (!kind || !EXTRACTED_KINDS.has(kind)) return out;
+  for (const fact of extracted.backstop) {
+    if (fact.kind === kind && !out.has(fact.name)) {
+      out.set(fact.name, fact.value);
     }
   }
   return out;
 }
 
-/** Verbatim verification source for exact-fact and number checks: unseen text, headers and unseen HTML/JSON-LD content. */
+/**
+ * Verbatim verification source for exact-fact and number checks: visible unseen text, headers
+ * and visible stripped HTML text only (never raw JSON-LD, `<meta>` or hidden elements).
+ */
 export function verificationSource(
   item: DeciderItem,
   bodyText: string,

@@ -77,7 +77,7 @@ function fullKeeping(
   wanted: MatchedTreatment,
   answer: ModelAnswer,
   source: string,
-  backstop: Readonly<Record<string, string>>,
+  backstop: ReadonlyMap<string, string>,
 ): Shaped {
   if (wanted.shape !== 'brief') return FULL;
   const facts = copiedFacts(wanted.facts ?? [], answer, source, backstop);
@@ -89,7 +89,7 @@ function briefOf(
   wanted: MatchedTreatment,
   answer: ModelAnswer,
   source: string,
-  backstop: Readonly<Record<string, string>>,
+  backstop: ReadonlyMap<string, string>,
 ): Shaped {
   const facts = copiedFacts(wanted.facts ?? [], answer, source, backstop);
   const copied = new Set(facts.map(f => f.name));
@@ -104,6 +104,7 @@ function shapeOf(
   item: DeciderItem,
   answer: ModelAnswer,
   sure: boolean,
+  mailKind: string | null,
   wanted: MatchedTreatment,
   extracted: StructuredExtractResult,
 ): Shaped {
@@ -112,7 +113,7 @@ function shapeOf(
   if (wanted.shape === 'full') return FULL;
   const body = newText(item);
   const source = verificationSource(item, body, extracted);
-  const backstop = backstopFacts(extracted);
+  const backstop = backstopFacts(extracted, mailKind);
   if (fromPerson(item.input) && body.length < SHORT_PERSON_CHARS)
     return fullKeeping(wanted, answer, source, backstop);
   if (!answer.short || !numbersCopied(answer.short, source))
@@ -136,8 +137,8 @@ export function modelRecord(item: DeciderItem, decided: Decided): RecordWrite {
   );
   const topics = asked.length ? asked : null;
   const placed = item.place?.({ job, mailKind, topics });
-  const extracted = decided.extracted ?? extractItemFacts(item);
-  const shaped = shapeOf(item, answer, sure, wantedOf(item, job, placed), extracted);
+  const extracted = decided.extracted ?? item.extracted ?? extractItemFacts(item);
+  const shaped = shapeOf(item, answer, sure, mailKind, wantedOf(item, job, placed), extracted);
   return {
     kind: 'record',
     accountId: item.accountId,

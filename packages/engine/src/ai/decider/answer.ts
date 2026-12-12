@@ -10,6 +10,8 @@ export interface ModelAnswer {
   why: string | null;
   short: string | null;
   facts: Record<string, string>;
+  /** Fact names the model explicitly set to null or empty string (never backstopped). */
+  omittedFacts?: ReadonlySet<string>;
   topics: TopicMatch[];
 }
 
@@ -29,12 +31,19 @@ function text(value: unknown, limit: number) {
   return trimmed && trimmed.length <= limit ? trimmed : null;
 }
 
-function factsOf(value: unknown) {
+function factsOf(value: unknown): { facts: Record<string, string>; omittedFacts?: Set<string> } {
   const facts: Record<string, string> = {};
-  if (!isObject(value)) return facts;
-  for (const [name, fact] of Object.entries(value))
-    if (typeof fact === 'string' && fact.trim()) facts[name] = fact;
-  return facts;
+  let omitted: Set<string> | undefined;
+  if (!isObject(value)) return { facts };
+  for (const [name, fact] of Object.entries(value)) {
+    if (typeof fact === 'string' && fact.trim()) {
+      facts[name] = fact;
+    } else if (fact === null || (typeof fact === 'string' && !fact.trim())) {
+      omitted ??= new Set();
+      omitted.add(name);
+    }
+  }
+  return omitted ? { facts, omittedFacts: omitted } : { facts };
 }
 
 function topicsOf(value: unknown): TopicMatch[] {
@@ -48,6 +57,7 @@ function topicsOf(value: unknown): TopicMatch[] {
 function answerOf(raw: Loose): ModelAnswer | undefined {
   if (typeof raw.job !== 'string' || !JOBS.has(raw.job)) return undefined;
   const confidence = typeof raw.confidence === 'number' ? raw.confidence : 0;
+  const { facts, omittedFacts } = factsOf(raw.facts);
   return {
     job: raw.job as Job,
     confidence: Math.min(1, Math.max(0, Number.isFinite(confidence) ? confidence : 0)),
@@ -55,7 +65,8 @@ function answerOf(raw: Loose): ModelAnswer | undefined {
     kind: text(raw.kind, KIND_LIMIT),
     why: text(raw.why, WHY_LIMIT),
     short: text(raw.short, SHORT_LIMIT),
-    facts: factsOf(raw.facts),
+    facts,
+    ...(omittedFacts ? { omittedFacts } : {}),
     topics: topicsOf(raw.topics),
   };
 }
@@ -92,21 +103,22 @@ const wholeToken = (token: string) =>
 
 /**
  * The named facts the model copied exactly from the text, each as a whole (a tracking code cut short is not the code);
- * a missing, changed or cut one is left out. When the model omits a fact, an optional structured-markup backstop may
- * supply it, still verified verbatim against `source`.
+ * a missing, changed or cut one is left out. When the model omits a fact (without explicitly nulling it), an optional
+ * visible HTML backstop matching the email kind may supply it, still verified verbatim against visible `source`.
  */
 export function copiedFacts(
   named: readonly string[],
-  answer: Pick<ModelAnswer, 'facts'>,
+  answer: Pick<ModelAnswer, 'facts' | 'omittedFacts'>,
   source: string,
-  backstop?: Readonly<Record<string, string>>,
+  backstop?: ReadonlyMap<string, string>,
 ): RecordFact[] {
   return named.flatMap(name => {
     const hasModel = Object.hasOwn(answer.facts, name);
+    const explicitlyOmitted = answer.omittedFacts?.has(name) ?? false;
     const given = hasModel
       ? answer.facts[name]
-      : backstop && Object.hasOwn(backstop, name)
-        ? backstop[name]
+      : !explicitlyOmitted
+        ? backstop?.get(name)
         : undefined;
     const value = typeof given === 'string' ? given.trim() : '';
     return value && wholeToken(value).test(source) ? [{ name, value }] : [];

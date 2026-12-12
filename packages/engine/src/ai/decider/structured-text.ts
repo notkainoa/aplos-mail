@@ -8,62 +8,88 @@ import {
 /**
  * Bounded, ReDoS-safe plain-text and header (`subject`, `from`) extractor for the four default
  * kinds: shipping, travel, bills and sign-in codes. Every value is returned verbatim as written.
+ * All separator quantifiers are mutually exclusive and bounded to prevent polynomial backtracking.
  */
 
 const MONTH_SRC =
   '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\.?';
-const WEEKDAY_SRC = '(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]{0,6},?\\s+)?';
-const DATE_SRC = `(?:\\d{4}-\\d{2}-\\d{2}|${WEEKDAY_SRC}${MONTH_SRC}\\s+\\d{1,2}(?:,?\\s+\\d{4})?|\\d{1,2}\\s+${MONTH_SRC}(?:\\s+\\d{4})?|\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?)`;
+const WEEKDAY_SRC = '(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]{0,6},?\\s{1,4})?';
+const DATE_SRC = `(?:\\d{4}-\\d{2}-\\d{2}|${WEEKDAY_SRC}${MONTH_SRC}\\s{1,4}\\d{1,2}(?:,?\\s{1,4}\\d{4})?|\\d{1,2}\\s{1,4}${MONTH_SRC}(?:\\s{1,4}\\d{4})?|\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?)`;
+
+const SEP_COLON = '(?:\\s{0,4}:\\s{0,4}|\\s{1,4})';
+const SEP_IS_COLON_HASH = '(?:\\s{0,4}[:#]\\s{0,4}|\\s{1,4}is\\s{1,4}|\\s{1,4})';
+const SEP_IS_COLON = '(?:\\s{0,4}:\\s{0,4}|\\s{1,4}is\\s{1,4}|\\s{1,4})';
+const SEP_IS_COLON_DASH = '(?:\\s{0,4}[:-]\\s{0,4}|\\s{1,4}is\\s{1,4}|\\s{1,4})';
 
 const SHIPPING_CUE =
-  /\b(?:shipp(?:ed|ing)|parcel|package|tracking|deliver(?:y|ed)|carrier|courier|out for delivery|in transit|arrives?)\b/i;
-const TRACKING_LABELED =
-  /\btracking(?:\s+(?:number|no\.?|#|id|code))?\s*(?:is|:|#)?\s*([A-Z0-9][A-Z0-9-]{5,34})\b/i;
+  /\b(?:shipp(?:ed|ing)|parcel|package|tracking|deliver(?:y|ed)|carrier|courier|out for delivery|in transit|arriv(?:es?|ing))\b/i;
+const TRACKING_LABELED = new RegExp(
+  `\\btracking(?:\\s{1,4}(?:number|no\\.?|#|id|code))?${SEP_IS_COLON_HASH}([A-Z0-9][A-Z0-9-]{5,34})\\b`,
+  'i',
+);
 const TRACKING_UPS = /\b(1Z[0-9A-Z]{16})\b/;
-const CARRIER_LABELED =
-  /\b(?:carrier|courier|shipped (?:via|by|with)|ships (?:via|by|with)|delivered by)\s*:?\s*([A-Z][A-Za-z0-9 &.-]{1,36}?)(?=[.,;!\n]|(?:\s+(?:on|by|with|and|tracking|expected|arrives)\b)|$)/i;
+const CARRIER_LABELED = new RegExp(
+  `\\b(?:carrier|courier|shipped (?:via|by|with)|ships (?:via|by|with)|delivered by)${SEP_COLON}([A-Z][A-Za-z0-9 &.-]{1,36}?)(?=[.,;!\\n]|(?:\\s{1,4}(?:on|by|with|and|tracking|expected|arrives|arriving)\\b)|$)`,
+  'i',
+);
 const CARRIER_KNOWN =
   /\b(UPS|FedEx|USPS|DHL Express|DHL|Royal Mail|Canada Post|Australia Post|OnTrac|LaserShip|Amazon Logistics|DPD|Evri|PostNL|Purolator)\b/;
 const ARRIVAL_DATE = new RegExp(
-  `\\b(?:arrives?(?:\\s+(?:on|by))?|arrival(?:\\s+date)?|expected(?:\\s+(?:delivery|arrival))?(?:\\s+date)?|estimated\\s+(?:delivery|arrival)(?:\\s+date)?|delivery\\s+date|delivered(?:\\s+(?:on|by))?)\\s*:?\\s*(${DATE_SRC})\\b`,
+  `\\b(?:arriv(?:es?|ing)(?:\\s{1,4}(?:on|by))?|arrival(?:\\s{1,4}date)?|expected(?:\\s{1,4}(?:delivery|arrival))?(?:\\s{1,4}date)?|estimated\\s{1,4}(?:delivery|arrival)(?:\\s{1,4}date)?|delivery\\s{1,4}date|delivered(?:\\s{1,4}(?:on|by))?)${SEP_COLON}(${DATE_SRC})\\b`,
   'i',
 );
 
 const TRAVEL_CUE =
   /\b(?:flight|airline|boarding|departure|departing|departs|airport|itinerary|booking|reservation|check[- ]?in|hotel|train|gate|terminal|pnr|record locator)\b/i;
-const FLIGHT_LABELED = /\bflight(?:\s+(?:number|no\.?|#))?\s*:?\s*([A-Z]{2}\s?\d{1,4})\b/i;
-const BOOKING_LABELED =
-  /\b(?:booking|confirmation|reservation|record locator|pnr)(?:\s+(?:number|no\.?|code|ref(?:erence)?|#))?\s*(?:is|:|#)?\s*([A-Z0-9][A-Z0-9-]{4,16})\b/i;
-const TRAVEL_DATE = new RegExp(
-  `\\b(?:departure\\s+date|flight\\s+date|travel\\s+date|check[- ]?in(?:\\s+date)?|departs(?:\\s+on)?|date)\\s*:?\\s*(${DATE_SRC})\\b`,
+const FLIGHT_LABELED = new RegExp(
+  `\\bflight(?:\\s{1,4}(?:number|no\\.?|#))?${SEP_COLON}([A-Z]{2}\\s?\\d{1,4})\\b`,
   'i',
 );
-const TRAVEL_TIME =
-  /\b(?:departure\s+time|boarding\s+time|flight\s+time|check[- ]?in\s+time|departs(?:\s+at)?|time|at)\s*:?\s*(\d{1,2}:\d{2}(?:\s?[APap][Mm])?(?:\s?[A-Z]{2,4})?)\b/i;
-const TRAVEL_PLACE =
-  /\b(?:destination|arriving\s+(?:in|at)|departing\s+(?:from)?|airport|hotel|venue|location)\s*:?\s*([A-Z][A-Za-z0-9 ,()'&-]{1,48}?)(?=[.;!\n]|(?:\s+(?:on|at|for|with|flight|gate|terminal)\b)|$)/i;
+const BOOKING_LABELED = new RegExp(
+  `\\b(?:booking|confirmation|reservation|record locator|pnr)(?:\\s{1,4}(?:number|no\\.?|code|ref(?:erence)?|#))?${SEP_IS_COLON_HASH}([A-Z0-9][A-Z0-9-]{4,16})\\b`,
+  'i',
+);
+const TRAVEL_DATE = new RegExp(
+  `\\b(?:departure\\s{1,4}date|flight\\s{1,4}date|travel\\s{1,4}date|check[- ]?in(?:\\s{1,4}date)?|departs(?:\\s{1,4}on)?|date)${SEP_COLON}(${DATE_SRC})\\b`,
+  'i',
+);
+const TRAVEL_TIME = new RegExp(
+  `\\b(?:departure\\s{1,4}time|boarding\\s{1,4}time|flight\\s{1,4}time|check[- ]?in\\s{1,4}time|departs(?:\\s{1,4}at)?|time|at)${SEP_COLON}(\\d{1,2}:\\d{2}(?:\\s?[APap][Mm])?(?:\\s?[A-Z]{2,4})?)\\b`,
+  'i',
+);
+const TRAVEL_PLACE = new RegExp(
+  `\\b(?:destination|arriving\\s{1,4}(?:in|at)|departing(?:\\s{1,4}from)?|airport|hotel|venue|location)${SEP_COLON}([A-Z][A-Za-z0-9 ,()'&-]{1,48}?)(?=[.;!\\n]|(?:\\s{1,4}(?:on|at|for|with|flight|gate|terminal)\\b)|$)`,
+  'i',
+);
 
 const BILL_CUE =
   /\b(?:bill|invoice|statement|payment due|amount due|total due|balance due|pay by|minimum payment|autopay|payable to|utility|past due)\b/i;
-const AMOUNT_LABELED =
-  /\b(?:amount due|total due|balance due|total amount|payment amount|invoice total|minimum payment|amount|total)\s*(?:is|:)?\s*([$€£¥]\s?\d[\d,]*(?:\.\d{2})?|(?:USD|EUR|GBP|CAD|AUD)\s?\d[\d,]*(?:\.\d{2})?)\b/i;
-const AMOUNT_CURRENCY = /([$€£¥]\d[\d,]*(?:\.\d{2})?)\b/;
-const BILL_DUE_DATE = new RegExp(
-  `\\b(?:due\\s+date|payment\\s+due(?:\\s+(?:on|by))?|pay\\s+by|due(?:\\s+(?:on|by))?)\\s*:?\\s*(${DATE_SRC})\\b`,
+const AMOUNT_LABELED = new RegExp(
+  `\\b(?:amount due|total due|balance due|total amount|payment amount|invoice total|minimum payment|amount|total)${SEP_IS_COLON}([$€£¥]\\s?\\d[\\d,]{0,15}(?:\\.\\d{2})?|(?:USD|EUR|GBP|CAD|AUD)\\s?\\d[\\d,]{0,15}(?:\\.\\d{2})?)\\b`,
   'i',
 );
-const PAYEE_LABELED =
-  /\b(?:who to pay|payable to|pay to|payee|billed by|biller)\s*:?\s*([A-Z][A-Za-z0-9 &.,'-]{1,48}?)(?=[.;!\n]|(?:\s+(?:by|on|for|before|due)\b)|$)/i;
+const AMOUNT_CURRENCY = /([$€£¥]\d[\d,]{0,15}(?:\.\d{2})?)\b/;
+const BILL_DUE_DATE = new RegExp(
+  `\\b(?:due\\s{1,4}date|payment\\s{1,4}due(?:\\s{1,4}(?:on|by))?|pay\\s{1,4}by|due(?:\\s{1,4}(?:on|by))?)${SEP_COLON}(${DATE_SRC})\\b`,
+  'i',
+);
+const PAYEE_LABELED = new RegExp(
+  `\\b(?:who to pay|payable to|pay to|payee|billed by|biller)${SEP_COLON}([A-Z][A-Za-z0-9 &.,'-]{1,48}?)(?=[.;!\\n]|(?:\\s{1,4}(?:by|on|for|before|due)\\b)|$)`,
+  'i',
+);
 const GENERIC_SENDER =
   /^(?:no[- ]?reply|do[- ]?not[- ]?reply|billing|invoices?|payments?|notifications?|alerts?|support|accounts?|info|hello|team|admin)$/i;
 
 const AUTH_CUE =
   /\b(?:sign[- ]?in|log[- ]?in|login|verification|verify|one[- ]?time|otp|passcode|2fa|two[- ]?(?:factor|step)|security code|authentication|access code)\b/i;
-const CODE_LABELED =
-  /\b(?:verification|security|sign[- ]?in|log[- ]?in|one[- ]?time|confirmation|access|authentication|2fa|otp)\s+(?:code|passcode|pin|password)\s*(?:is|:|-)?\s*([0-9]{4,8}|[0-9]{3}-[0-9]{3}|[0-9]{3}\s[0-9]{3})\b/i;
+const CODE_LABELED = new RegExp(
+  `\\b(?:verification|security|sign[- ]?in|log[- ]?in|one[- ]?time|confirmation|access|authentication|2fa|otp)\\s{1,4}(?:code|passcode|pin|password)${SEP_IS_COLON_DASH}([0-9]{4,8}|[0-9]{3}-[0-9]{3}|[0-9]{3}\\s[0-9]{3})\\b`,
+  'i',
+);
 const CODE_REVERSE =
-  /\b([0-9]{4,8}|[0-9]{3}-[0-9]{3})\s+is\s+your\s+(?:[A-Za-z0-9-]+\s+){0,3}(?:verification|security|sign[- ]?in|log[- ]?in|one[- ]?time|confirmation|access|authentication|2fa|otp)?\s*(?:code|passcode|pin)\b/i;
-const CODE_SHORT = /\b(?:code|passcode|pin)\s*(?:is|:)\s*([0-9]{4,8}|[0-9]{3}-[0-9]{3})\b/i;
+  /\b([0-9]{4,8}|[0-9]{3}-[0-9]{3})\s{1,4}is\s{1,4}your\s{1,4}(?:[A-Za-z0-9-]{1,24}\s{1,4}){0,3}(?:(?:verification|security|sign[- ]?in|log[- ]?in|one[- ]?time|confirmation|access|authentication|2fa|otp)\s{1,4})?(?:code|passcode|pin)\b/i;
+const CODE_SHORT =
+  /\b(?:code|passcode|pin)(?:\s{0,4}:\s{0,4}|\s{1,4}is\s{1,4})([0-9]{4,8}|[0-9]{3}-[0-9]{3})\b/i;
 const CODE_STANDALONE = /^([0-9]{4,8}|[0-9]{3}-[0-9]{3})$/;
 
 function push(

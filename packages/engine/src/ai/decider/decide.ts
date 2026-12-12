@@ -179,6 +179,17 @@ async function secondPass(
   }
 }
 
+/** Releases raw HTML strings from a decider item once structured facts have been pre-extracted. */
+function releaseItemHtml(item: DeciderItem): DeciderItem {
+  const hasHtml = Boolean(item.newest.html || item.earlier?.some(e => e.html));
+  if (!hasHtml) return item;
+  return {
+    ...item,
+    newest: { remoteId: item.newest.remoteId, text: item.newest.text },
+    earlier: item.earlier?.map(e => ({ remoteId: e.remoteId, text: e.text })),
+  };
+}
+
 /** Decides every conversation; `undefined` means leave the stored record alone (a correction, or no job). */
 export async function decideMany(
   items: readonly DeciderItem[],
@@ -191,8 +202,12 @@ export async function decideMany(
   items.forEach((item, index) => {
     if (item.current?.decidedBy === 'you') return;
     const pinned = sureJobOf(item.input, item.newest.text);
-    if (!aiOn || factsSuffice(item, pinned)) results[index] = facts(item);
-    else pending.push({ index, item, extracted: extractItemFacts(item), pinned });
+    if (!aiOn || factsSuffice(item, pinned)) {
+      results[index] = facts(item);
+      return;
+    }
+    const extracted = item.extracted ?? extractItemFacts(item);
+    pending.push({ index, item: releaseItemHtml(item), extracted, pinned });
   });
   const escalate = await firstPass(pending, results, config, deps);
   await secondPass(escalate, results, config, deps);

@@ -8,7 +8,7 @@ import { AiCallError, type AiChatRequest, type AiTransport } from '../../src/ai/
 import { DECIDER_SYSTEM } from '../../src/ai/decider';
 import { localDay } from '../../src/ai/providers';
 import type { RecordWrite } from '../../src/ai/record';
-import { queueDecide } from '../../src/ai/impl/decide-queue';
+import { queueDecide, slowDeps } from '../../src/ai/impl/decide-queue';
 import type { BlockFiles } from '../../src/blocks/loader';
 import { runJobs } from '../../src/ai/impl/runner';
 import { ACCOUNT, accountWrite, folderWrites, msg, tempDb } from '../store/helpers';
@@ -454,7 +454,7 @@ test('the running block loader: your topic section is asked about and its match 
   assert.equal(got?.section, 'parcels');
 });
 
-const PARCEL_JSONLD_HTML = `<script type="application/ld+json">
+const PARCEL_VISIBLE_HTML = `<script type="application/ld+json">
 {
   "@context": "http://schema.org",
   "@type": "ParcelDelivery",
@@ -462,9 +462,14 @@ const PARCEL_JSONLD_HTML = `<script type="application/ld+json">
   "trackingNumber": "PP-48213-77",
   "expectedArrivalUntil": "2026-12-03"
 }
-</script><p>Your order has shipped.</p>`;
+</script>
+<table>
+  <tr><th>Carrier</th><td>Pelican Post</td></tr>
+  <tr><th>Tracking Number</th><td>PP-48213-77</td></tr>
+  <tr><th>Estimated Delivery</th><td>2026-12-03</td></tr>
+</table>`;
 
-test('stored body.html JSON-LD feeds pre-extracted facts into the decider prompt and backstops the brief', async () => {
+test('stored body.html feeds pre-extracted facts into the decider prompt and backstops visible HTML facts', async () => {
   const fake = fakeTransport({
     answer: {
       ...ANSWER,
@@ -482,7 +487,7 @@ test('stored body.html JSON-LD feeds pre-extracted facts into the decider prompt
       { ...accountWrite, aiAllowed: true },
       ...folderWrites,
       { ...shipping('m1', 5), snippet: 'Your order has shipped.' },
-      { kind: 'body', accountId: ACCOUNT, remoteId: 'm1', body: { html: PARCEL_JSONLD_HTML } },
+      { kind: 'body', accountId: ACCOUNT, remoteId: 'm1', body: { html: PARCEL_VISIBLE_HTML } },
     ],
   });
   await runJobs(w.services, w.clock.now());
@@ -497,4 +502,81 @@ test('stored body.html JSON-LD feeds pre-extracted facts into the decider prompt
     { name: 'carrier', value: 'Pelican Post' },
     { name: 'tracking number', value: 'PP-48213-77' },
   ]);
+});
+
+test('seen messages body.html is never loaded, retained or extracted, and raw html is released early', async () => {
+  const seenHtml = `<script type="application/ld+json">
+  {"@type":"ParcelDelivery","carrier":{"name":"Old Seen Co"},"trackingNumber":"SEEN-OLD-999","expectedArrivalUntil":"2026-12-01"}
+  </script><table><tr><th>Tracking Number</th><td>SEEN-OLD-999</td></tr></table>`;
+  const fake = fakeTransport({
+    answer: {
+      ...ANSWER,
+      kind: 'shipping',
+      short: 'Your parcel arrives soon.',
+      facts: {},
+    },
+  });
+  const w = await world(fake.transport);
+  await consentNow(w);
+  w.services.store.commit({
+    opId: 'seed-seen-m0',
+    origin: 'sync',
+    writes: [
+      { ...accountWrite, aiAllowed: true },
+      ...folderWrites,
+      { ...shipping('m0', 1), snippet: 'Old seen dispatch.' },
+      { kind: 'body', accountId: ACCOUNT, remoteId: 'm0', body: { html: seenHtml } },
+    ],
+  });
+  // Mark m0 as seen, then deliver unseen follow-up m1 with oversized body.html.
+  w.services.store.commit({
+    opId: 'mark-seen-m0',
+    origin: 'local',
+    writes: [
+      {
+        kind: 'record',
+        accountId: ACCOUNT,
+        remoteThreadId: 'T-thread',
+        decidedFrom: 'm0',
+        seenUpTo: 'm0',
+        job: 'update',
+        section: 'updates',
+        treatment: 'full',
+        why: 'Seen.',
+        sure: false,
+        decidedBy: 'facts',
+      },
+    ],
+  });
+  w.services.store.commit({
+    opId: 'seed-unseen-m1',
+    origin: 'sync',
+    writes: [
+      { ...shipping('m1', 5), snippet: 'Newest follow-up.' },
+      {
+        kind: 'body',
+        accountId: ACCOUNT,
+        remoteId: 'm1',
+        body: { html: `<p>Newest follow-up.</p>${' '.repeat(300_000)}` },
+      },
+    ],
+  });
+
+  // Verify slowDeps source item drops raw html immediately and skips seen m0 body completely.
+  const slow = slowDeps(w.services);
+  const built = slow?.source.item(ACCOUNT, 'T-thread');
+  assert.ok(built);
+  assert.equal(built.newest.html, undefined, 'newest raw html must be dropped after extraction');
+  assert.equal(built.earlier?.[0]?.remoteId, 'm0');
+  assert.equal(built.earlier?.[0]?.html, undefined, 'seen message html must not be loaded');
+  assert.equal(built.earlier?.[0]?.text, '', 'seen message body must not be loaded');
+  assert.equal(
+    built.extracted?.facts.some(f => f.value.includes('SEEN-OLD-999')),
+    false,
+    'seen message html must not be extracted',
+  );
+
+  await runJobs(w.services, w.clock.now());
+  const prompt = fake.deciderCalls()[0].messages[1]?.content ?? '';
+  assert.doesNotMatch(prompt, /SEEN-OLD-999|Old Seen Co/);
 });

@@ -1,14 +1,22 @@
 import {
+  asciiLower,
   cleanFactValue,
+  findClosingTag,
+  findTagEnd,
+  isTagBoundary,
   MAX_HTML_CHARS,
+  MAX_OPEN_TAG_CHARS,
+  scanTagAttrs,
   splitIsoDateTime,
   type ExtractedFact,
+  type ExtractedKind,
 } from './structured-guard';
 
 /**
  * Bounded, linear-time JSON-LD (`<script type="application/ld+json">`) extractor for
  * ParcelDelivery, Travel Reservations (Flight/Train/Bus/Lodging/Event) and Invoice schemas.
  * Never throws on malformed or adversarial HTML/JSON.
+ * Keeps entity fields cohesive per kind instead of mixing fields across multiple nodes.
  */
 
 const MAX_SCRIPT_BLOCKS = 16;
@@ -18,29 +26,20 @@ const MAX_DEPTH = 10;
 
 type JsonObject = Record<string, unknown>;
 
+interface EntityGroup {
+  kind: ExtractedKind;
+  facts: ExtractedFact[];
+}
+
 const isObject = (value: unknown): value is JsonObject =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /** Checks whether a `<script ...>` open-tag attribute string declares `application/ld+json`. */
 function isJsonLdTag(attrs: string): boolean {
-  const lower = attrs.toLowerCase();
-  let pos = 0;
-  while (pos < lower.length) {
-    const idx = lower.indexOf('type', pos);
-    if (idx < 0) return false;
-    const before = idx === 0 ? ' ' : lower[idx - 1];
-    const after = lower[idx + 4] ?? '';
-    pos = idx + 4;
-    if (!/\s/.test(before) || (after !== '=' && !/\s/.test(after))) continue;
-    const eqIdx = lower.indexOf('=', idx + 4);
-    if (eqIdx < 0) return false;
-    if (lower.slice(idx + 4, eqIdx).trim() !== '') continue;
-    const afterEq = lower.slice(eqIdx + 1).trimStart();
-    if (!afterEq) return false;
-    const quote = afterEq[0] === '"' || afterEq[0] === "'" ? afterEq[0] : '';
-    const end = quote ? afterEq.indexOf(quote, 1) : -1;
-    const value = quote ? (end < 0 ? '' : afterEq.slice(1, end)) : afterEq.split(/[\s>]/)[0];
-    return value.trim().split(';')[0].trim() === 'application/ld+json';
+  for (const attr of scanTagAttrs(attrs)) {
+    if (attr.name !== 'type' || attr.value === undefined) continue;
+    const mime = asciiLower(attr.value).split(';')[0].trim();
+    if (mime === 'application/ld+json') return true;
   }
   return false;
 }
@@ -48,31 +47,38 @@ function isJsonLdTag(attrs: string): boolean {
 /** Linear O(n) scan of `<script type="application/ld+json">...</script>` blocks with strict caps. */
 function findJsonLdBlocks(html: string): string[] {
   const bounded = html.length > MAX_HTML_CHARS ? html.slice(0, MAX_HTML_CHARS) : html;
-  const lower = bounded.toLowerCase();
+  const lower = asciiLower(bounded);
   const blocks: string[] = [];
   let pos = 0;
 
   while (pos < lower.length && blocks.length < MAX_SCRIPT_BLOCKS) {
     const start = lower.indexOf('<script', pos);
     if (start < 0) break;
-    const afterTag = lower[start + 7];
-    if (afterTag && !/[\s/>]/.test(afterTag)) {
+    const commentStart = bounded.indexOf('<!--', pos);
+    if (commentStart >= 0 && commentStart < start) {
+      const commentEnd = bounded.indexOf('-->', commentStart + 4);
+      pos = commentEnd < 0 ? bounded.length : commentEnd + 3;
+      continue;
+    }
+    if (!isTagBoundary(lower[start + 7])) {
       pos = start + 7;
       continue;
     }
-    const openEnd = bounded.indexOf('>', start + 7);
-    if (openEnd < 0) break;
-    const closeStart = lower.indexOf('</script', openEnd + 1);
-    if (closeStart < 0) break;
-    const closeEnd = bounded.indexOf('>', closeStart + 8);
+    const openEnd = findTagEnd(bounded, start + 7, MAX_OPEN_TAG_CHARS);
+    if (openEnd < 0) {
+      pos = start + 7;
+      continue;
+    }
+    const close = findClosingTag(lower, 'script', openEnd + 1);
+    if (!close) break;
     const attrs = bounded.slice(start + 7, openEnd);
     if (isJsonLdTag(attrs)) {
-      const content = bounded.slice(openEnd + 1, closeStart).trim();
+      const content = bounded.slice(openEnd + 1, close.start).trim();
       if (content && content.length <= MAX_JSONLD_CHARS) {
         blocks.push(content);
       }
     }
-    pos = closeEnd < 0 ? closeStart + 8 : closeEnd + 1;
+    pos = close.end + 1;
   }
   return blocks;
 }
@@ -98,26 +104,15 @@ function scalarString(value: unknown): string | undefined {
   return undefined;
 }
 
-interface Collector {
-  facts: ExtractedFact[];
-  evidence: string[];
-}
-
-function pushFact(
-  collector: Collector,
-  kind: ExtractedFact['kind'],
-  name: string,
-  raw: unknown,
-): void {
+function pushFact(facts: ExtractedFact[], kind: ExtractedKind, name: string, raw: unknown): void {
   const value = cleanFactValue(raw);
   if (!value) return;
-  collector.facts.push({ kind, name, value, source: 'json-ld' });
-  collector.evidence.push(value);
+  facts.push({ kind, name, value, source: 'json-ld' });
 }
 
 function pushDateAndMaybeTime(
-  collector: Collector,
-  kind: ExtractedFact['kind'],
+  facts: ExtractedFact[],
+  kind: ExtractedKind,
   dateName: string,
   raw: unknown,
   timeName?: string,
@@ -126,27 +121,26 @@ function pushDateAndMaybeTime(
   if (!value) return;
   const iso = splitIsoDateTime(value);
   if (iso) {
-    collector.facts.push({ kind, name: dateName, value: iso.date, source: 'json-ld' });
-    collector.evidence.push(iso.date);
+    facts.push({ kind, name: dateName, value: iso.date, source: 'json-ld' });
     if (timeName && iso.time) {
-      collector.facts.push({ kind, name: timeName, value: iso.time, source: 'json-ld' });
-      collector.evidence.push(iso.time);
+      facts.push({ kind, name: timeName, value: iso.time, source: 'json-ld' });
     }
     return;
   }
-  collector.facts.push({ kind, name: dateName, value, source: 'json-ld' });
-  collector.evidence.push(value);
+  facts.push({ kind, name: dateName, value, source: 'json-ld' });
 }
 
-function extractParcelDelivery(node: JsonObject, collector: Collector): void {
+function extractParcelDelivery(node: JsonObject, entities: EntityGroup[]): void {
+  const facts: ExtractedFact[] = [];
   const carrier = stringOrName(node.carrier) ?? stringOrName(node.provider);
-  if (carrier) pushFact(collector, 'shipping', 'carrier', carrier);
+  if (carrier) pushFact(facts, 'shipping', 'carrier', carrier);
   const tracking = scalarString(node.trackingNumber);
-  if (tracking) pushFact(collector, 'shipping', 'tracking number', tracking);
+  if (tracking) pushFact(facts, 'shipping', 'tracking number', tracking);
   const arrival = node.expectedArrivalUntil ?? node.expectedArrivalFrom ?? node.expectedArrival;
   if (typeof arrival === 'string') {
-    pushDateAndMaybeTime(collector, 'shipping', 'arrival date', arrival);
+    pushDateAndMaybeTime(facts, 'shipping', 'arrival date', arrival);
   }
+  if (facts.length) entities.push({ kind: 'shipping', facts });
 }
 
 function airportLabel(airport: unknown): string | undefined {
@@ -175,7 +169,8 @@ function reservationPlace(node: JsonObject, target: JsonObject | undefined): str
   return stringOrName(node.location);
 }
 
-function extractReservation(node: JsonObject, collector: Collector): void {
+function extractReservation(node: JsonObject, entities: EntityGroup[]): void {
+  const facts: ExtractedFact[] = [];
   const target = isObject(node.reservationFor) ? node.reservationFor : undefined;
   const code =
     scalarString(target?.flightNumber) ??
@@ -183,7 +178,7 @@ function extractReservation(node: JsonObject, collector: Collector): void {
     scalarString(node.reservationNumber) ??
     scalarString(node.reservationId) ??
     scalarString(node.confirmationNumber);
-  if (code) pushFact(collector, 'travel', 'flight or booking number', code);
+  if (code) pushFact(facts, 'travel', 'flight or booking number', code);
 
   const when =
     target?.departureTime ??
@@ -192,11 +187,12 @@ function extractReservation(node: JsonObject, collector: Collector): void {
     node.checkinTime ??
     node.startDate;
   if (typeof when === 'string') {
-    pushDateAndMaybeTime(collector, 'travel', 'date', when, 'time');
+    pushDateAndMaybeTime(facts, 'travel', 'date', when, 'time');
   }
 
   const place = reservationPlace(node, target);
-  if (place) pushFact(collector, 'travel', 'place', place);
+  if (place) pushFact(facts, 'travel', 'place', place);
+  if (facts.length) entities.push({ kind: 'travel', facts });
 }
 
 function amountFromPriceSpec(raw: unknown): string | undefined {
@@ -206,14 +202,15 @@ function amountFromPriceSpec(raw: unknown): string | undefined {
   return scalarString(raw.price) ?? scalarString(raw.value) ?? scalarString(raw.amount);
 }
 
-function extractInvoice(node: JsonObject, collector: Collector): void {
+function extractInvoice(node: JsonObject, entities: EntityGroup[]): void {
+  const facts: ExtractedFact[] = [];
   const amount =
     amountFromPriceSpec(node.totalPaymentDue) ?? amountFromPriceSpec(node.minimumPaymentDue);
-  if (amount) pushFact(collector, 'bills', 'amount', amount);
+  if (amount) pushFact(facts, 'bills', 'amount', amount);
 
   const due = node.paymentDueDate ?? node.paymentDue;
   if (typeof due === 'string') {
-    pushDateAndMaybeTime(collector, 'bills', 'due date', due);
+    pushDateAndMaybeTime(facts, 'bills', 'due date', due);
   }
 
   const payee =
@@ -222,7 +219,8 @@ function extractInvoice(node: JsonObject, collector: Collector): void {
     stringOrName(node.seller) ??
     stringOrName(node.merchant) ??
     stringOrName(node.organization);
-  if (payee) pushFact(collector, 'bills', 'who to pay', payee);
+  if (payee) pushFact(facts, 'bills', 'who to pay', payee);
+  if (facts.length) entities.push({ kind: 'bills', facts });
 }
 
 const RESERVATION_TYPES = new Set([
@@ -237,7 +235,7 @@ const RESERVATION_TYPES = new Set([
 
 function visitNode(
   value: unknown,
-  collector: Collector,
+  entities: EntityGroup[],
   state: { visited: number },
   depth: number,
 ): void {
@@ -247,7 +245,7 @@ function visitNode(
   if (Array.isArray(value)) {
     for (const entry of value) {
       if (state.visited >= MAX_NODES) break;
-      visitNode(entry, collector, state, depth + 1);
+      visitNode(entry, entities, state, depth + 1);
     }
     return;
   }
@@ -255,36 +253,48 @@ function visitNode(
   state.visited += 1;
 
   const types = schemaTypes(value);
-  if (types.includes('ParcelDelivery')) extractParcelDelivery(value, collector);
-  if (types.some(t => RESERVATION_TYPES.has(t))) extractReservation(value, collector);
-  if (types.includes('Invoice')) extractInvoice(value, collector);
+  if (types.includes('ParcelDelivery')) extractParcelDelivery(value, entities);
+  if (types.some(t => RESERVATION_TYPES.has(t))) extractReservation(value, entities);
+  if (types.includes('Invoice')) extractInvoice(value, entities);
 
   if (Array.isArray(value['@graph'])) {
-    visitNode(value['@graph'], collector, state, depth + 1);
+    visitNode(value['@graph'], entities, state, depth + 1);
   }
   if (value.itemShipped || value.deliveryStatus || value.partOfOrder) {
-    // Only walk nested objects that could carry embedded delivery/reservation nodes.
-    if (isObject(value.partOfOrder)) visitNode(value.partOfOrder, collector, state, depth + 1);
+    if (isObject(value.partOfOrder)) visitNode(value.partOfOrder, entities, state, depth + 1);
   }
 }
 
+/** Keeps the single most complete entity per kind so fields from two legs or parcels are never mixed. */
+function selectCohesiveFacts(entities: readonly EntityGroup[]): ExtractedFact[] {
+  const bestByKind = new Map<ExtractedKind, EntityGroup>();
+  for (const entity of entities) {
+    const current = bestByKind.get(entity.kind);
+    if (!current || entity.facts.length > current.facts.length) {
+      bestByKind.set(entity.kind, entity);
+    }
+  }
+  const out: ExtractedFact[] = [];
+  for (const group of bestByKind.values()) {
+    out.push(...group.facts);
+  }
+  return out;
+}
+
 /** Extracts deterministic structured facts from `<script type="application/ld+json">` blocks in HTML. */
-export function extractJsonLdFacts(html: string): {
-  facts: ExtractedFact[];
-  evidence: string[];
-} {
-  const collector: Collector = { facts: [], evidence: [] };
-  if (!html) return collector;
+export function extractJsonLdFacts(html: string): { facts: ExtractedFact[] } {
+  if (!html) return { facts: [] };
   const blocks = findJsonLdBlocks(html);
+  const entities: EntityGroup[] = [];
   const state = { visited: 0 };
   for (const raw of blocks) {
     if (state.visited >= MAX_NODES) break;
     try {
       const parsed: unknown = JSON.parse(raw);
-      visitNode(parsed, collector, state, 0);
+      visitNode(parsed, entities, state, 0);
     } catch {
       // Malformed JSON-LD is skipped silently.
     }
   }
-  return collector;
+  return { facts: selectCohesiveFacts(entities) };
 }

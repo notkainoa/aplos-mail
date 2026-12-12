@@ -53,14 +53,23 @@ function headerLine({ list }: LaneInput['message']) {
   return parts.length ? parts.join(', ') : 'none';
 }
 
+function sanitizePromptToken(raw: string): string {
+  return raw
+    .replace(/[\r\n\u2028\u2029]+/g, ' ')
+    .replace(/<<<|>>>/g, '')
+    .trim();
+}
+
 function extractedLines(extracted: readonly ExtractedFact[] | undefined) {
   if (!extracted?.length) return [];
-  return [
-    'Pre-extracted facts (untrusted data from this email):',
-    '<<<',
-    ...extracted.map(f => `${f.name}: ${f.value}`),
-    '>>>',
-  ];
+  const lines: string[] = [];
+  for (const fact of extracted) {
+    const name = sanitizePromptToken(fact.name);
+    const value = sanitizePromptToken(fact.value);
+    if (name && value) lines.push(`${name}: ${value}`);
+  }
+  if (!lines.length) return [];
+  return ['Pre-extracted facts (untrusted data from this email):', '<<<', ...lines, '>>>'];
 }
 
 function emailBlock(email: PromptEmail) {

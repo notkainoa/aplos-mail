@@ -3,6 +3,7 @@ import type { AiChatRequest, AiChatTurn, AiKeySource } from '../../ports/ai';
 import type { LaneInput } from '../../ports/content';
 import type { Job } from '../jobs';
 import type { DecidedBy, TopicMatch, Treatment } from '../record';
+import type { StructuredExtractResult } from './structured-guard';
 
 /** A section block with a topic in plain words ("my kid's soccer team"). */
 export interface TopicSection {
@@ -59,6 +60,8 @@ export interface DeciderItem {
   kinds?: readonly string[];
   /** The stored record's decider; a correction (`you`) is never replaced. */
   current?: { decidedBy: DecidedBy } | null;
+  /** Pre-extracted structured facts when already computed so raw `html` can be released early. */
+  extracted?: StructuredExtractResult;
 }
 
 /** The daily background cap in tokens, the shape of `settings.ai.dailyCap`. */
