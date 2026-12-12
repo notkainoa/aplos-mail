@@ -47,9 +47,10 @@ export type DecideOutcome =
   | { state: 'failed'; lastError: string; nextAt: number }
   | { state: 'release'; code: string; nextAt?: number };
 
-/** The decider's models from Settings → AI: the Summaries provider; on Groq, the DECISIONS.md pair. */
-function models(model: ModelRef): { decisions: ModelRef; thinking: ModelRef } {
-  if (model.provider === DEFAULT_DECIDER_CONFIG.decisions.provider)
+/** The decider's models from Settings → AI's Sorting: on its default, the DECISIONS.md pair; else that model for both. */
+export function models(model: ModelRef): { decisions: ModelRef; thinking: ModelRef } {
+  const { decisions } = DEFAULT_DECIDER_CONFIG;
+  if (model.provider === decisions.provider && model.model === decisions.model)
     return {
       decisions: DEFAULT_DECIDER_CONFIG.decisions,
       thinking: DEFAULT_DECIDER_CONFIG.thinking,
@@ -59,7 +60,7 @@ function models(model: ModelRef): { decisions: ModelRef; thinking: ModelRef } {
 
 /** The config when background AI may read mail and the provider has a key; undefined means the facts stand. */
 export function deciderConfig(services: EngineServices): DeciderConfig | undefined {
-  const gate = backgroundGate(services, 'summaries');
+  const gate = backgroundGate(services, 'sorting');
   if (!gate.ok || !keyed(services, gate.model)) return undefined;
   const ai = aiSettings(services);
   const paid = Object.entries(ai.providers).flatMap(([id, p]) => (p?.paid ? [id] : []));
@@ -91,7 +92,7 @@ function storedRecord(q: StoreReader, accountId: string, remoteThreadId: string)
 
 /** A plain-facts record from a new email gets one `decide` job; the key makes a replay a no-op. */
 export function queueDecide(services: EngineServices, accountId: string, remoteThreadId: string) {
-  if (!deciderConfig(services) || !backgroundGate(services, 'summaries', accountId).ok) return;
+  if (!deciderConfig(services) || !backgroundGate(services, 'sorting', accountId).ok) return;
   enqueueDecide(services, accountId, remoteThreadId);
 }
 
@@ -114,7 +115,7 @@ export function catchUpDecides(services: EngineServices) {
     ),
   );
   for (const r of rows)
-    if (backgroundGate(services, 'summaries', r.account_id).ok)
+    if (backgroundGate(services, 'sorting', r.account_id).ok)
       enqueueDecide(services, r.account_id, r.remote_id);
 }
 
@@ -232,7 +233,7 @@ const choiceOf = (c: DeciderConfig) =>
 function stillAllowed(services: EngineServices, run: Run) {
   const now = deciderConfig(services);
   if (!now || choiceOf(now) !== choiceOf(run.config)) return false;
-  return [...run.accounts].every(a => backgroundGate(services, 'summaries', a).ok);
+  return [...run.accounts].every(a => backgroundGate(services, 'sorting', a).ok);
 }
 
 function refuse(state: CallState, services: EngineServices, run: Run) {
@@ -261,7 +262,7 @@ function depsOf(services: EngineServices, run: Run) {
         try {
           return await meteredChat(
             services,
-            { feature: 'summaries', model, lane: 'background' },
+            { feature: 'sorting', model, lane: 'background' },
             req,
           );
         } catch (error) {
@@ -305,7 +306,7 @@ export function slowDeps(services: EngineServices): SlowDeps | undefined {
   const { deps } = depsOf(services, { config, accounts });
   const source: SlowSource = {
     item: (accountId, remoteThreadId) => {
-      if (!backgroundGate(services, 'summaries', accountId).ok) return undefined;
+      if (!backgroundGate(services, 'sorting', accountId).ok) return undefined;
       const item = services.store.read(q => slowItem(q, accountId, remoteThreadId));
       if (item) accounts.add(accountId);
       return item;
@@ -369,7 +370,7 @@ export async function runDecides(
   const items = services.store.read(q =>
     rows.map(row => {
       const p = payloadOf(row);
-      if (!p || !backgroundGate(services, 'summaries', p.accountId).ok) return undefined;
+      if (!p || !backgroundGate(services, 'sorting', p.accountId).ok) return undefined;
       return itemOf(q, p, blocks, now);
     }),
   );

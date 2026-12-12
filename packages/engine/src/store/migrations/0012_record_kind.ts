@@ -1,7 +1,7 @@
 import type { Migration } from '../migrate';
 
 /*
- * `mail.db` schema 0010 (0001 to 0009 are frozen). A correction copied to another conversation of its kind is not the
+ * `mail.db` schema 0012 (0001 to 0011 are frozen). A correction copied to another conversation of its kind is not the
  * plain facts' fallback: `decided_by` gains `kind`, so a flag or label change on the same email leaves it in place
  * while a newer inbound email still decides the conversation again. SQLite cannot widen 0008's CHECK in place, so both
  * record tables are rebuilt inside the migration transaction; existing copies made before this schema are converted.
@@ -40,8 +40,8 @@ ${decisionFields},replaced_at INTEGER NOT NULL) STRICT`,
    WHERE decided_by = 'facts' AND why = 'You moved one of this kind here.'`,
 ];
 
-export const migration0010: Migration = {
-  version: 10,
+export const migration0012: Migration = {
+  version: 12,
   name: 'record_kind',
   sql: statements.join(';\n') + ';\n',
 };

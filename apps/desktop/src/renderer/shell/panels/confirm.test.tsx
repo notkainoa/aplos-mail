@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
+import type { PanelGrant } from '@aplos/contract/panels/protocol';
 import { minimisedEntries, panelEntryId, selectMinimised } from '../MinimisedNav';
 import type { Screen } from '../index';
 import {
   answerOwner,
   askOwner,
+  attachmentsFit,
   cancelAsks,
   panelAskCopy,
   recipients,
@@ -13,8 +17,10 @@ import {
   resetAsksForTest,
   type PanelAsk,
 } from './confirm';
+import { usePanelCore, type AppPanelCoreOptions } from './core';
 import { PanelConfirm } from './PanelConfirm';
 import type { InstalledPanel } from './installs';
+import type { PanelCore } from './wall';
 
 // Made-up panels and addresses only.
 
@@ -47,6 +53,10 @@ test('the card says which panel asks, what it acts on and who it goes to', () =>
     to: [],
   });
   assert.ok(long.question.length < 120, 'a long subject is shortened on the card');
+  assert.ok(attachmentsFit(['roster.pdf', 'schedule.csv']));
+  assert.ok(!attachmentsFit(Array.from({ length: 12 }, (_, i) => `doc-${i}.pdf`)));
+  const longAttach = panelAskCopy({ ...SEND, attachments: ['z'.repeat(400)] });
+  assert.ok(longAttach.consequence.length < 200, 'a long attachment name is shortened on the card');
 });
 
 test('one card at a time: yes and no answer in order, and a closed panel answers no', async () => {
@@ -91,4 +101,57 @@ test('the minimised sidebar lists panels that may load, after the places, and op
   const went: Screen[] = [];
   selectMinimised(panelEntryId('test-board'), [PANEL], screen => went.push(screen));
   assert.deepEqual(went, [{ label: 'Test board', panel: 'test-board' }]);
+});
+
+test('usePanelCore rebuilds the core when grant, panelId or ownedDrafts changes', () => {
+  const glob = globalThis as {
+    window?: unknown;
+    document?: unknown;
+    IS_REACT_ACT_ENVIRONMENT?: boolean;
+  };
+  const prevWindow = glob.window;
+  const prevDoc = glob.document;
+  const prevAct = glob.IS_REACT_ACT_ENVIRONMENT;
+  const doc = {
+    nodeType: 9,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  };
+  glob.window = { HTMLIFrameElement: class {} };
+  glob.document = { ...doc, activeElement: null };
+  glob.IS_REACT_ACT_ENVIRONMENT = true;
+  const container = {
+    ...doc,
+    nodeType: 1,
+    tagName: 'DIV',
+    textContent: '',
+    ownerDocument: doc,
+  } as unknown as Element;
+  const seen: PanelCore[] = [];
+  function Probe({ options }: { readonly options?: AppPanelCoreOptions }) {
+    seen.push(usePanelCore('frame-1', 'Board', options));
+    return null;
+  }
+  const grantA: PanelGrant = { mail: ['soccer'], depth: 'record', irreversible: [] };
+  const grantB: PanelGrant = { mail: ['updates'], depth: 'record', irreversible: [] };
+  const draftsA = new Set(['d1']);
+  const root = createRoot(container);
+  try {
+    act(() => root.render(<Probe options={{ grant: grantA, panelId: 'board-a' }} />));
+    act(() => root.render(<Probe options={{ grant: grantA, panelId: 'board-a' }} />));
+    act(() => root.render(<Probe options={{ grant: grantB, panelId: 'board-a' }} />));
+    act(() => root.render(<Probe options={{ grant: grantB, panelId: 'board-b' }} />));
+    act(() =>
+      root.render(<Probe options={{ grant: grantB, panelId: 'board-b', ownedDrafts: draftsA }} />),
+    );
+    assert.equal(seen[0], seen[1], 'same options keep the same core');
+    assert.notEqual(seen[1], seen[2], 'grant change rebuilds core');
+    assert.notEqual(seen[2], seen[3], 'panelId change rebuilds core');
+    assert.notEqual(seen[3], seen[4], 'ownedDrafts change rebuilds core');
+  } finally {
+    act(() => root.unmount());
+    glob.window = prevWindow;
+    glob.document = prevDoc;
+    glob.IS_REACT_ACT_ENVIRONMENT = prevAct;
+  }
 });

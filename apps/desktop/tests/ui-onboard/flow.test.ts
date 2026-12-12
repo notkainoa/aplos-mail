@@ -29,7 +29,15 @@ function at(step: StepId, connected = false): FlowState {
       accountId: 'a1',
     });
   }
-  const order: StepId[] = ['welcome', 'accounts', 'ai', 'firstLook', 'keys', 'firstSync'];
+  const order: StepId[] = [
+    'welcome',
+    'accounts',
+    'ai',
+    'permissions',
+    'firstLook',
+    'keys',
+    'firstSync',
+  ];
   for (let i = 0; i < order.indexOf(step); i += 1) events.push({ type: 'next' });
   const out = runFlow(events);
   assert.equal(out.state.step, step);
@@ -38,14 +46,14 @@ function at(step: StepId, connected = false): FlowState {
 }
 
 describe('steps and keys', () => {
-  test('next walks Welcome → Accounts → AI → first look → keys, with no telemetry step', () => {
+  test('next walks Welcome → Accounts → AI → Voice and permissions → first look → keys, with no telemetry step', () => {
     const walked: StepId[] = [];
     let state = initialFlow();
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; i < 5; i += 1) {
       state = reduceFlow(state, { type: 'next' }).state;
       walked.push(state.step);
     }
-    assert.deepEqual(walked, ['accounts', 'ai', 'firstLook', 'keys']);
+    assert.deepEqual(walked, ['accounts', 'ai', 'permissions', 'firstLook', 'keys']);
   });
 
   test('Finish setup with a real account connected goes to first sync', () => {
@@ -60,10 +68,11 @@ describe('steps and keys', () => {
     assert.deepEqual(out.effects, [{ type: 'setupEnd', reason: 'finished' }, { type: 'handoff' }]);
   });
 
-  test('Esc goes back a step on Accounts, AI, the first look and the keys', () => {
+  test('Esc goes back a step on Accounts, AI, permissions, the first look and the keys', () => {
     assert.equal(reduceFlow(at('accounts'), { type: 'esc' }).state.step, 'welcome');
     assert.equal(reduceFlow(at('ai'), { type: 'esc' }).state.step, 'accounts');
-    assert.equal(reduceFlow(at('firstLook'), { type: 'esc' }).state.step, 'ai');
+    assert.equal(reduceFlow(at('permissions'), { type: 'esc' }).state.step, 'ai');
+    assert.equal(reduceFlow(at('firstLook'), { type: 'esc' }).state.step, 'permissions');
     assert.equal(reduceFlow(at('keys'), { type: 'esc' }).state.step, 'firstLook');
   });
 
@@ -111,10 +120,11 @@ describe('steps and keys', () => {
     assert.notEqual(state.step, 'firstSync');
   });
 
-  test('dashes: Welcome 1 of 5 … the keys 5 of 5; none on first sync', () => {
-    assert.deepEqual(dashesFor('welcome'), { step: 1, of: 5 });
-    assert.deepEqual(dashesFor('firstLook'), { step: 4, of: 5 });
-    assert.deepEqual(dashesFor('keys'), { step: 5, of: 5 });
+  test('dashes: Welcome 1 of 6 … the keys 6 of 6; none on first sync', () => {
+    assert.deepEqual(dashesFor('welcome'), { step: 1, of: 6 });
+    assert.deepEqual(dashesFor('permissions'), { step: 4, of: 6 });
+    assert.deepEqual(dashesFor('firstLook'), { step: 5, of: 6 });
+    assert.deepEqual(dashesFor('keys'), { step: 6, of: 6 });
     assert.equal(dashesFor('firstSync'), undefined);
   });
 
@@ -138,7 +148,7 @@ describe('steps and keys', () => {
 
 describe('F9: a connect that resolves never navigates', () => {
   const outcomes = ['connected', 'failed', 'cancelled'] as const;
-  for (const step of ['welcome', 'accounts', 'ai', 'firstLook', 'keys'] as const) {
+  for (const step of ['welcome', 'accounts', 'ai', 'permissions', 'firstLook', 'keys'] as const) {
     for (const outcome of outcomes) {
       test(`resolve ${outcome} while on ${step}: step unchanged, no effects`, () => {
         const start = { ...at(step), pendingConnectId: 'late' };
@@ -166,13 +176,24 @@ describe('F9: a connect that resolves never navigates', () => {
       { type: 'connectResolved', connectId: 'c1', outcome: 'connected', accountId: 'a1' },
     ]);
     assert.equal(state.step, 'ai', 'the late answer did not move the window');
-    const out = runFlow([{ type: 'next' }, { type: 'next' }, { type: 'next' }], state);
+    const out = runFlow(
+      [{ type: 'next' }, { type: 'next' }, { type: 'next' }, { type: 'next' }],
+      state,
+    );
     assert.equal(out.state.step, 'firstSync');
   });
 });
 
 describe('close-at-any-moment matrix (plan 30 U8 acceptance 2; F1, F2)', () => {
-  const steps: StepId[] = ['welcome', 'accounts', 'ai', 'firstLook', 'keys', 'firstSync'];
+  const steps: StepId[] = [
+    'welcome',
+    'accounts',
+    'ai',
+    'permissions',
+    'firstLook',
+    'keys',
+    'firstSync',
+  ];
   // Connect states at the flow level: idle (none), pending (started, unanswered), connected (answered),
   // syncing and synced (first sync running or done; the flow holds the same facts, the screen differs).
   const connectStates = ['idle', 'pending', 'connected', 'syncing', 'synced'] as const;
@@ -188,7 +209,15 @@ describe('close-at-any-moment matrix (plan 30 U8 acceptance 2; F1, F2)', () => {
         accountId: 'a1',
       });
     }
-    const order: StepId[] = ['welcome', 'accounts', 'ai', 'firstLook', 'keys', 'firstSync'];
+    const order: StepId[] = [
+      'welcome',
+      'accounts',
+      'ai',
+      'permissions',
+      'firstLook',
+      'keys',
+      'firstSync',
+    ];
     for (let i = 0; i < order.indexOf(step); i += 1) events.push({ type: 'next' });
     return events;
   }

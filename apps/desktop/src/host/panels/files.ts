@@ -22,16 +22,16 @@ export interface PanelServed {
 export const nodePanelFs: PanelFs = { realpath, stat, readFile };
 
 /** The only file types served; anything else is a 404. */
-const TYPES: Readonly<Record<string, string>> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.woff2': 'font/woff2',
-};
+const TYPES: ReadonlyMap<string, string> = new Map<string, string>([
+  ['.html', 'text/html; charset=utf-8'],
+  ['.js', 'text/javascript; charset=utf-8'],
+  ['.mjs', 'text/javascript; charset=utf-8'],
+  ['.css', 'text/css; charset=utf-8'],
+  ['.json', 'application/json; charset=utf-8'],
+  ['.svg', 'image/svg+xml'],
+  ['.png', 'image/png'],
+  ['.woff2', 'font/woff2'],
+]);
 
 /** A panel is small; a bigger file is refused rather than read. */
 export const MAX_PANEL_FILE = 8 * 1024 * 1024;
@@ -79,16 +79,25 @@ async function isFile(fs: PanelFs, path: string): Promise<boolean> {
   }
 }
 
-/** The first root that has the panel, as a real path. */
+/** Whether `child` stays strictly inside `root`. */
+function withinRoot(child: string, root: string): boolean {
+  const prefix = root.endsWith(sep) ? root : root + sep;
+  return child.startsWith(prefix);
+}
+
+/** The first root that has the panel, as a real path strictly inside that root's real path. */
 async function panelFolder(
   fs: PanelFs,
   roots: readonly string[],
   name: string,
 ): Promise<string | undefined> {
   for (const root of roots) {
-    const folder = join(root, name);
-    if (await isFile(fs, join(folder, PANEL_ENTRY)))
-      return fs.realpath(folder).catch(() => undefined);
+    const realRoot = await fs.realpath(root).catch(() => undefined);
+    if (!realRoot) continue;
+    const realFolder = await fs.realpath(join(realRoot, name)).catch(() => undefined);
+    if (!realFolder || !withinRoot(realFolder, realRoot)) continue;
+    const entry = await insidePath(fs, realFolder, [PANEL_ENTRY]);
+    if (entry && (await isFile(fs, entry))) return realFolder;
   }
   return undefined;
 }
@@ -118,7 +127,9 @@ export async function servePanelFile(
   const name = panelNameOf(url);
   if (!name) return NOT_FOUND('none');
   const segments = panelSegments(url.pathname);
-  const type = segments && TYPES[extname(segments[segments.length - 1]).toLowerCase()];
+  const type = segments
+    ? TYPES.get(extname(segments[segments.length - 1]).toLowerCase())
+    : undefined;
   const folder = type ? await panelFolder(fs, roots, name) : undefined;
   const path = folder && segments ? await insidePath(fs, folder, segments) : undefined;
   if (!path || !type) return NOT_FOUND(name);

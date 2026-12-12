@@ -5,10 +5,13 @@ import { createLogger } from '../../src/diag/log';
 import { createEngine, laneExtensions } from '../../src/index';
 import { openStore } from '../../src/store';
 import { AiCallError, type AiChatRequest, type AiTransport } from '../../src/ai/host';
-import { DECIDER_SYSTEM } from '../../src/ai/decider';
+import { DECIDER_SYSTEM, DEFAULT_DECIDER_CONFIG } from '../../src/ai/decider';
 import { localDay } from '../../src/ai/providers';
 import type { RecordWrite } from '../../src/ai/record';
-import { queueDecide } from '../../src/ai/impl/decide-queue';
+import { models, queueDecide } from '../../src/ai/impl/decide-queue';
+import { modelCanAnswer } from '../../src/ai/impl/gate';
+import { consentKey } from '../../src/ai/consent';
+import { defaultSettings } from '../../src/runtime/settings';
 import type { BlockFiles } from '../../src/blocks/loader';
 import { runJobs } from '../../src/ai/impl/runner';
 import { ACCOUNT, accountWrite, folderWrites, msg, tempDb } from '../store/helpers';
@@ -37,6 +40,8 @@ const isDecider = (req: AiChatRequest) => req.messages[0]?.content === DECIDER_S
 function fakeTransport(
   opts: {
     keys?: 'env' | 'none';
+    /** Per provider, whether a key is set; overrides `keys`. */
+    keyed?: (provider: string) => boolean;
     onDecide?: () => void;
     fail?: AiCallError;
     answer?: Record<string, unknown>;
@@ -58,7 +63,8 @@ function fakeTransport(
     check: () => Promise.resolve(),
     setKey: () => Promise.resolve('keychain' as const),
     removeKey: () => Promise.resolve('none' as const),
-    keySource: () => opts.keys ?? 'env',
+    keySource: provider =>
+      opts.keyed ? (opts.keyed(provider) ? 'env' : 'none') : (opts.keys ?? 'env'),
   };
   return { transport, calls, deciderCalls: () => calls.filter(isDecider) };
 }
@@ -224,6 +230,98 @@ test('AI off or no key queues nothing and the plain-facts record stands', async 
   assert.deepEqual(decideJobs(k), []);
   assert.equal(keyless.deciderCalls().length, 0);
   assert.equal(record(k)?.decided_by, 'facts');
+});
+
+async function sortWith(w: World, sorting: { provider: string; model: string }) {
+  const cur = (await w.call('Settings/get', {})).ai.features;
+  await w.call('Settings/set', {
+    opId: `sorting-${sorting.provider}-${sorting.model}`,
+    patch: { ai: { features: { ...cur, sorting } } },
+  });
+}
+
+test("Sorting's default runs the DECISIONS.md pair; any other model does both", () => {
+  const { decisions, thinking } = DEFAULT_DECIDER_CONFIG;
+  assert.deepEqual(models(decisions), { decisions, thinking });
+  for (const other of [
+    { provider: 'groq', model: 'openai/gpt-oss-120b' },
+    { provider: 'openai', model: 'gpt-5-mini' },
+  ])
+    assert.deepEqual(models(other), { decisions: other, thinking: other });
+});
+
+test('Sorting on another model decides new mail with it', async () => {
+  const fake = fakeTransport();
+  const w = await world(fake.transport);
+  await sortWith(w, { provider: 'openai', model: 'gpt-5-mini' });
+  await consentNow(w);
+  seedMail(w);
+  await runJobs(w.services, w.clock.now());
+  assert.equal(record(w)?.decided_by, 'decisions');
+  assert.equal(record(w)?.model, 'gpt-5-mini');
+  assert.equal(fake.deciderCalls().length, 1);
+});
+
+test('Sorting on a provider with no key queues nothing and the plain-facts record stands', async () => {
+  const fake = fakeTransport({ keyed: provider => provider !== 'openai' });
+  const w = await world(fake.transport);
+  await sortWith(w, { provider: 'openai', model: 'gpt-5-mini' });
+  await consentNow(w);
+  seedMail(w);
+  await runJobs(w.services, w.clock.now());
+  assert.deepEqual(decideJobs(w), []);
+  assert.equal(fake.deciderCalls().length, 0);
+  assert.equal(record(w)?.decided_by, 'facts');
+});
+
+test('changing Sorting asks for consent again; choosing its default does not', async () => {
+  const w = await world(fakeTransport().transport);
+  await consentNow(w);
+  assert.equal((await w.call('Consent/get', {})).needsReconsent, false);
+  await sortWith(w, { provider: 'groq', model: 'openai/gpt-oss-20b' });
+  assert.equal((await w.call('Consent/get', {})).needsReconsent, false);
+  await sortWith(w, { provider: 'openai', model: 'gpt-5-mini' });
+  const drifted = await w.call('Consent/get', {});
+  assert.equal(drifted.needsReconsent, true);
+  // Consent/grant binds to Sorting's provider/model when the card showed Sorting.
+  const granted = await w.call('Consent/grant', {
+    scope: 'background',
+    version: drifted.currentVersion,
+    provider: 'openai',
+    model: 'gpt-5-mini',
+  });
+  assert.equal(granted.granted, true);
+  assert.equal(granted.needsReconsent, false);
+  assert.equal(granted.provider, 'openai');
+  assert.equal(granted.model, 'gpt-5-mini');
+});
+
+test("a grant from before Sorting covers it only where mail already went: Summaries' provider, or the pair on Groq", () => {
+  const ai = defaultSettings().ai;
+  const local = { provider: 'ollama', model: 'llama3.2' };
+  const parts = (features: Partial<typeof ai.features>) =>
+    consentKey({ ...ai, features: { ...ai.features, ...features } }).split('\u0001');
+  assert.equal(parts({ sorting: undefined }).length, 3);
+  assert.equal(parts({}).length, 3);
+  assert.equal(parts({ summaries: local, sorting: local }).length, 3);
+  const moved = parts({ summaries: local, sorting: undefined });
+  assert.equal(moved.length, 4);
+  assert.ok(moved[3]!.startsWith('groq\u0000openai/gpt-oss-20b'));
+});
+
+test("topics wait for a sorter only when Sorting can answer, whatever Summaries' key", async () => {
+  const fake = fakeTransport({ keyed: provider => provider === 'openai' });
+  const w = await world(fake.transport);
+  const cur = (await w.call('Settings/get', {})).ai.features;
+  await w.call('Settings/set', {
+    opId: 'summaries-openai',
+    patch: { ai: { features: { ...cur, summaries: { provider: 'openai', model: 'gpt-5-mini' } } } },
+  });
+  await consentNow(w);
+  assert.equal(modelCanAnswer(w.services), false);
+  await sortWith(w, { provider: 'openai', model: 'gpt-5-mini' });
+  await consentNow(w);
+  assert.equal(modelCanAnswer(w.services), true);
 });
 
 test('a spent daily cap stops the queue and leaves the facts record', async () => {

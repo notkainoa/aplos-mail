@@ -262,3 +262,25 @@ test('the boot order: the app subscribes plain first, navigate arrives, then the
   hub.subscribe(router.listener, { only: ['navigate'] });
   assert.deepEqual(router.heard, [nav], 'and still held for the one that names it');
 });
+
+test('a burst of open-block-file events does not evict held navigate or fullscreen events', () => {
+  const hub = createEventHub();
+  const nav = { type: 'navigate', payload: { to: 'settings.ai' } };
+  const full = { type: 'fullscreen', payload: { fullscreen: true } };
+  hub.emit(nav);
+  hub.emit(full);
+  for (let n = 0; n < 15; n += 1) hub.emit({ type: 'open-block-file', payload: n });
+
+  const router = collect();
+  hub.subscribe(router.listener, { only: ['navigate'] });
+  assert.deepEqual(router.heard, [nav], 'navigate survived the open-block-file burst');
+
+  const fs = collect();
+  hub.subscribe(fs.listener, { only: ['fullscreen'] });
+  assert.deepEqual(fs.heard, [full], 'fullscreen survived the open-block-file burst');
+
+  const files = collect();
+  hub.subscribe(files.listener, { only: ['open-block-file'] });
+  assert.equal(files.heard.length, 10, 'open-block-file is still bounded on its own');
+  assert.equal(files.heard[0]!.payload, 5);
+});

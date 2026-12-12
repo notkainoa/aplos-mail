@@ -9,9 +9,11 @@ import { createAppRegistry } from '../../commands';
 import type { AiFeature, ProviderId } from '../../ui/props';
 import {
   addressPatch,
+  backgroundConsentTarget,
   backgroundPlan,
   capPatch,
   cascadeChoice,
+  choiceOf,
   featureLabel,
   featurePatch,
   mailAllowedLabel,
@@ -46,6 +48,7 @@ import {
   type ToolScope,
 } from './settings.model';
 import type { Confirmation, SettingsView } from './view';
+import { applyOpenAtLogin } from './openAtLogin';
 
 export interface ControllerDeps {
   readonly ports: SettingsApiPort;
@@ -106,6 +109,7 @@ export function createController(deps: ControllerDeps) {
   type OwnFailure = ReturnType<typeof ownFailure>;
 
   const setFail = ownFailure();
+  const loginFail = ownFailure();
   const accountFail = ownFailure();
   const featureFail = ownFailure();
   const keyFail = ownFailure();
@@ -243,12 +247,12 @@ export function createController(deps: ControllerDeps) {
 
   /* Feature choices the engine has not echoed back yet. `ai.features` is written whole, so a feature write built
    * on the stale read would silently revert a change that is still on its way (or just landed). */
-  type FeatureChoice = Settings['ai']['features'][AiFeature];
+  type FeatureChoice = NonNullable<Settings['ai']['features'][AiFeature]>;
   const pendingFeatures = new Map<AiFeature, FeatureChoice>();
   const featuresNow = (settings: Settings): Settings['ai']['features'] => {
     const stored = settings.ai.features;
     for (const [feature, choice] of [...pendingFeatures]) {
-      const s = stored[feature];
+      const s = choiceOf(stored, feature);
       if (s.provider === choice.provider && s.model === choice.model)
         pendingFeatures.delete(feature);
     }
@@ -338,6 +342,29 @@ export function createController(deps: ControllerDeps) {
     /* ───────────── General, Mail, Notifications ───────────── */
     setUi(patch: NonNullable<SettingsPatch['ui']>) {
       return set({ ui: patch });
+    },
+    async setOpenAtLogin(enabled: boolean) {
+      // One call at a time: two in flight could answer out of order and leave macOS and settings out of sync.
+      if (view().busy.openAtLogin) return false;
+      busy('openAtLogin', true);
+      try {
+        return await applyOpenAtLogin(
+          {
+            prior: data().settings.host.openAtLogin,
+            systemLogin: next => ports.systemLogin(next),
+            settingsSet: patch => ports.settingsSet(patch),
+            pushOverlay,
+            dropOverlay,
+            clearFailure: () => loginFail.clearIfOwn(),
+            writeFailure: failure => loginFail.write(failure),
+            retry: () => void self.setOpenAtLogin(enabled),
+            dismiss: () => deps.fail(null),
+          },
+          enabled,
+        );
+      } finally {
+        busy('openAtLogin', false);
+      }
     },
 
     /* ───────────── Accounts ───────────── */
@@ -433,7 +460,7 @@ export function createController(deps: ControllerDeps) {
     async changeFeature(feature: AiFeature, choice: { provider: ProviderId; model: string }) {
       const d = data();
       const features = featuresNow(d.settings);
-      const current = features[feature];
+      const current = choiceOf(features, feature);
       let models = d.models;
       if (choice.provider !== current.provider && !models?.[choice.provider]?.length) {
         try {
@@ -598,16 +625,16 @@ export function createController(deps: ControllerDeps) {
     /** Allow on the consent card: the engine records the version, provider and model the owner saw. */
     async allowBackground() {
       const d = data();
-      const s = d.settings.ai.features.summaries;
       const consent = d.consent;
       // No consent record, no version to agree to — the card only opens with one anyway.
       if (!consent) return;
+      const target = backgroundConsentTarget(consent, d.settings, d.providers);
       deps.setView({ consentCard: false });
       const ok = await guard('save your choice', () =>
         ports.consentGrant({
           version: consent.currentVersion,
-          provider: s.provider,
-          model: s.model,
+          provider: target.provider,
+          model: target.model,
         }),
       );
       if (ok) await set({ ai: { background: true } }, 'turn on background summaries');

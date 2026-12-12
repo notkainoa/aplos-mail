@@ -235,6 +235,7 @@ describe('ui-onboard: visual states, light and dark, 640 × 600 and 640 × 520 (
       'accounts-choose',
       'ai-consent',
       'ai-groq-env',
+      'permissions-default',
       'first-look-sorted',
       'keys-start',
     ]) {
@@ -345,6 +346,7 @@ describe('ui-onboard: design checks (dom / visual / electron)', () => {
       'welcome',
       'accounts-typed',
       'ai-groq-env',
+      'permissions-default',
       'first-look-sorted',
       'keys-done',
     ]) {

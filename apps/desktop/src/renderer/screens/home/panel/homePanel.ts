@@ -107,6 +107,8 @@ export function createHomePanel(
   const doneIds = new Set<string>();
   /** Conversations Home took out itself; one coming back (Undo, a refusal) never waits under hold. */
   const leftIds = new Set<string>();
+  /** Keys pressed before `init` arrives wait here and replay once the keymap is known (DESIGN.md §5 rule 4). */
+  const queuedKeys: KeyInput[] = [];
   let lastKeyAt = Number.NEGATIVE_INFINITY;
   let heldSince = 0;
   let hovering = false;
@@ -157,6 +159,7 @@ export function createHomePanel(
     }, LOADING_GRACE_MS);
     for (const section of data.order) readSection(section);
     render(false);
+    for (const queued of queuedKeys.splice(0)) key(queued);
   }
 
   function onSections(sections: readonly string[]): void {
@@ -368,7 +371,20 @@ export function createHomePanel(
     why = row ? { conversationId: row.record.conversationId, text: row.record.why } : null;
   }
 
-  function runCommand(command: HomeCommand): boolean {
+  /** Hands a key back to the core along with the focused row (and selection when the action operates on it). */
+  function postKey(chord: string, includeSelection = false): void {
+    const conversationId = store.focusedRow(data)?.record.conversationId;
+    const selectedIds = includeSelection && data.selected.size > 0 ? store.targets(data) : [];
+    port.post({
+      v,
+      type: 'key',
+      chord,
+      ...(conversationId ? { conversationId } : {}),
+      ...(selectedIds.length > 0 ? { selectedIds } : {}),
+    });
+  }
+
+  function runCommand(command: HomeCommand, chord?: string): boolean {
     const ids = store.targets(data);
     switch (command) {
       case 'list.down':
@@ -387,6 +403,11 @@ export function createHomePanel(
         leave(ids, conversationId => ({ op: 'later', conversationId }));
         break;
       case 'mail.trash':
+        // Bulk Trash needs selection-aware confirmation in the core before mutating anything (commands/catalog/list.ts).
+        if (data.selected.size > 0) {
+          postKey(chord ?? commandChords(keymap, 'mail.trash')[0] ?? '#', true);
+          return true;
+        }
         leave(ids, conversationId => ({ op: 'trash', conversationId }));
         break;
       case 'mail.toggleRead':
@@ -443,12 +464,16 @@ export function createHomePanel(
   }
 
   function key(event: KeyInput): boolean {
-    if (phase === 'starting') return false;
+    if (phase === 'starting') {
+      if (routeKey(keymap, event).to === 'none') return false;
+      queuedKeys.push(snapshotKeyInput(event));
+      return true;
+    }
     const route = routeKey(keymap, event);
     if (route.to !== 'none') lastKeyAt = now();
-    if (route.to === 'panel') return runCommand(route.command);
+    if (route.to === 'panel') return runCommand(route.command, route.chord);
     if (route.to === 'core' && route.chord === 'Space' && retryByKey()) return true;
-    if (route.to === 'core') port.post({ v, type: 'key', chord: route.chord });
+    if (route.to === 'core') postKey(route.chord);
     return route.to === 'core';
   }
 
@@ -515,6 +540,19 @@ export function createHomePanel(
     hover,
     repaint: () => render(false),
     store: data,
+  };
+}
+
+function snapshotKeyInput(event: KeyInput): KeyInput {
+  return {
+    key: event.key,
+    code: event.code,
+    metaKey: event.metaKey,
+    ctrlKey: event.ctrlKey,
+    altKey: event.altKey,
+    shiftKey: event.shiftKey,
+    repeat: event.repeat,
+    isComposing: event.isComposing,
   };
 }
 

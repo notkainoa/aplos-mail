@@ -999,7 +999,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Receipt"
+                  "$ref": "#/components/schemas/Thread_act_output"
                 }
               }
             }
@@ -3024,6 +3024,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Record_undo_output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/call/Record/rsvp": {
+      "post": {
+        "operationId": "Record_rsvp",
+        "summary": "Answer the calendar invitation linked to a conversation (Yes, Maybe or No); resolves the event by its local ICS UID and holds the reply through the calendar undo window like Event/rsvp.",
+        "tags": ["ai"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "send",
+        "x-aplos-audit": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Record_rsvp_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
                 }
               }
             }
@@ -6964,7 +7006,7 @@
         "anyOf": [
           {
             "type": "string",
-            "enum": ["ask", "summaries", "drafts", "plans", "voice"]
+            "enum": ["ask", "summaries", "sorting", "drafts", "plans", "voice"]
           },
           {
             "type": "string"
@@ -7224,6 +7266,22 @@
                 "required": ["provider", "model"]
               },
               "summaries": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "model": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "^[^\\r\\n]*$"
+                  }
+                },
+                "required": ["provider", "model"]
+              },
+              "sorting": {
                 "type": "object",
                 "properties": {
                   "provider": {
@@ -7890,6 +7948,27 @@
           }
         },
         "required": ["blobId"]
+      },
+      "BlockChange": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "ref": {
+            "$ref": "#/components/schemas/BlockRef"
+          },
+          "undo": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "problem": {
+            "type": "boolean"
+          }
+        },
+        "required": ["line"]
       },
       "BlockComparison": {
         "type": "object",
@@ -10886,6 +10965,12 @@
               },
               "snapshot": {
                 "$ref": "#/components/schemas/BlocksSnapshot"
+              },
+              "changes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BlockChange"
+                }
               }
             },
             "required": ["frame", "dbEpoch", "seq", "snapshot"]
@@ -12843,6 +12928,7 @@
                 },
                 "block": {
                   "type": "string",
+                  "minLength": 1,
                   "maxLength": 10000
                 }
               },
@@ -12987,6 +13073,83 @@
               },
               "decidedAt": {
                 "$ref": "#/components/schemas/EpochMs"
+              },
+              "due": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "$ref": "#/components/schemas/LocalDate"
+                  },
+                  "source": {
+                    "$ref": "#/components/schemas/DueSource"
+                  }
+                },
+                "required": ["date", "source"]
+              },
+              "back": {
+                "$ref": "#/components/schemas/EpochMs"
+              },
+              "invite": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "start": {
+                    "$ref": "#/components/schemas/EventTime"
+                  },
+                  "end": {
+                    "$ref": "#/components/schemas/EventTime"
+                  },
+                  "allDay": {
+                    "type": "boolean"
+                  },
+                  "location": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "conference": {
+                    "type": "object",
+                    "properties": {
+                      "url": {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      "label": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^[^\\r\\n]*$"
+                      }
+                    },
+                    "required": ["url"]
+                  },
+                  "organizer": {
+                    "$ref": "#/components/schemas/Attendee"
+                  },
+                  "attendees": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Attendee"
+                    }
+                  },
+                  "answer": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["yes", "maybe", "no"]
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "canAnswer": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["title", "start", "end", "allDay", "attendees", "canAnswer"]
               },
               "headers": {
                 "type": "object",
@@ -13200,6 +13363,83 @@
                 "decidedAt": {
                   "$ref": "#/components/schemas/EpochMs"
                 },
+                "due": {
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "$ref": "#/components/schemas/LocalDate"
+                    },
+                    "source": {
+                      "$ref": "#/components/schemas/DueSource"
+                    }
+                  },
+                  "required": ["date", "source"]
+                },
+                "back": {
+                  "$ref": "#/components/schemas/EpochMs"
+                },
+                "invite": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "maxLength": 1000
+                    },
+                    "start": {
+                      "$ref": "#/components/schemas/EventTime"
+                    },
+                    "end": {
+                      "$ref": "#/components/schemas/EventTime"
+                    },
+                    "allDay": {
+                      "type": "boolean"
+                    },
+                    "location": {
+                      "type": "string",
+                      "maxLength": 2000
+                    },
+                    "conference": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string",
+                          "maxLength": 2000
+                        },
+                        "label": {
+                          "type": "string",
+                          "maxLength": 200,
+                          "pattern": "^[^\\r\\n]*$"
+                        }
+                      },
+                      "required": ["url"]
+                    },
+                    "organizer": {
+                      "$ref": "#/components/schemas/Attendee"
+                    },
+                    "attendees": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Attendee"
+                      }
+                    },
+                    "answer": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["yes", "maybe", "no"]
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "canAnswer": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["title", "start", "end", "allDay", "attendees", "canAnswer"]
+                },
                 "headers": {
                   "type": "object",
                   "properties": {
@@ -13308,6 +13548,7 @@
                 },
                 "block": {
                   "type": "string",
+                  "minLength": 1,
                   "maxLength": 10000
                 }
               },
@@ -13316,6 +13557,25 @@
           }
         },
         "required": ["receipt", "offers"]
+      },
+      "Record_rsvp_input": {
+        "type": "object",
+        "properties": {
+          "opId": {
+            "$ref": "#/components/schemas/OpId"
+          },
+          "conversationId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "answer": {
+            "type": "string",
+            "enum": ["yes", "maybe", "no"]
+          },
+          "notify": {
+            "type": "boolean"
+          }
+        },
+        "required": ["opId", "conversationId", "answer"]
       },
       "Record_undo_input": {
         "type": "object",
@@ -13454,7 +13714,9 @@
             "maximum": 36500
           },
           "maxBodyBytes": {
-            "$ref": "#/components/schemas/Count"
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
           }
         },
         "required": ["bodyDays", "maxBodyBytes"]
@@ -14353,7 +14615,9 @@
                 "maximum": 36500
               },
               "maxBodyBytes": {
-                "$ref": "#/components/schemas/Count"
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
               }
             }
           },
@@ -14394,6 +14658,22 @@
                     "required": ["provider", "model"]
                   },
                   "summaries": {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string",
+                        "maxLength": 60,
+                        "pattern": "^[^\\r\\n]*$"
+                      },
+                      "model": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^[^\\r\\n]*$"
+                      }
+                    },
+                    "required": ["provider", "model"]
+                  },
+                  "sorting": {
                     "type": "object",
                     "properties": {
                       "provider": {
@@ -15454,6 +15734,30 @@
           }
         },
         "required": ["opId", "action"]
+      },
+      "Thread_act_output": {
+        "type": "object",
+        "properties": {
+          "opId": {
+            "$ref": "#/components/schemas/OpId"
+          },
+          "appliedState": {
+            "$ref": "#/components/schemas/State"
+          },
+          "undoUntil": {
+            "$ref": "#/components/schemas/EpochMs"
+          },
+          "undoable": {
+            "type": "boolean"
+          },
+          "clearedUnread": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        },
+        "required": ["opId", "appliedState"]
       },
       "Thread_get_output": {
         "type": "object",

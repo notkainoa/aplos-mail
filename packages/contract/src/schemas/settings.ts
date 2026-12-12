@@ -110,7 +110,7 @@ export const RetentionSettings = z.object({
   bodyDays: z
     .int({ error: messages.number })
     .check(z.minimum(7, messages.number), z.maximum(36_500, messages.number)),
-  maxBodyBytes: Count,
+  maxBodyBytes: z.int({ error: messages.number }).check(z.minimum(1, messages.number)),
 });
 
 export const CalendarSettings = z.object({
@@ -132,6 +132,11 @@ export const AiSettings = z.object({
   features: z.object({
     ask: featureModel('Choose an Ask model.'),
     summaries: featureModel('Choose a model for summaries.'),
+    /**
+     * The decider (RETHINK.md Part 1 item 10). Absent is Groq's default; on it the decider runs the DECISIONS.md pair
+     * (a decisions model, then a thinking model), and any other choice does both. With no key the plain facts stand.
+     */
+    sorting: z.optional(featureModel('Choose a model for sorting.')),
     drafts: featureModel('Choose a model for drafts.'),
     plans: featureModel('Choose a model for plans.'),
     /** Voice needs a speech-to-text API. */

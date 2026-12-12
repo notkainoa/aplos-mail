@@ -7,6 +7,7 @@ import type { Listener } from '../shared/native-bridge';
 type Theme = 'light' | 'dark' | 'system';
 import { rendererFile, devURL, trustedURL, external, allowPanelFrames } from './security';
 import { handleLink, pendingLinks } from './protocol';
+import { BLOCK_FILE_EVENT, pendingBlockFiles } from './block-file';
 import { realEngine } from './engine-host';
 import { closing, quitting, finishQuit, failedStart } from './lifecycle';
 import { isTest, dataDirOverride, testOnlyFlags, recordOauthReturn } from './test-mode';
@@ -162,10 +163,9 @@ function sendPanels(installs: PanelInstalls) {
   for (const win of BrowserWindow.getAllWindows())
     if (!win.isDestroyed()) win.webContents.send(PANELS_CHANNEL, installs);
 }
-/** The `aplos-panel://` handler, once, before the first window can frame a panel: yours load only once granted. */
+/** The `aplos-panel://` handler, once, before the first window can frame a panel: each panel resolves to one store-approved root. */
 function installPanels() {
-  if (!installPanelProtocol(session.defaultSession, panelRoots, name => panels().allowed(name)))
-    return;
+  if (!installPanelProtocol(session.defaultSession, name => panels().allowedRoot(name))) return;
   allowPanelFrames();
   attachPanelInstalls({ ipcMain, store: panels(), trusted: fromAppPage, broadcast: sendPanels });
 }
@@ -327,9 +327,12 @@ function createWindow() {
       type: 'fullscreen',
       payload: { fullscreen: win.isFullScreen() },
     });
-    if (win === main)
+    if (win === main) {
       for (const link of pendingLinks.splice(0))
         win.webContents.send('aplos:event', { type: 'deep-link', payload: link });
+      for (const file of pendingBlockFiles.splice(0))
+        win.webContents.send('aplos:event', { type: BLOCK_FILE_EVENT, payload: file });
+    }
   });
   win.on('closed', () => {
     windows.delete(win);

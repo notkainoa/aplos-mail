@@ -4,6 +4,7 @@
  * compiled blocks after every change.
  */
 import type {
+  BlockChange,
   BlockComparison,
   BlockPreviewResult,
   BlockPreviewSpeed,
@@ -45,8 +46,8 @@ export interface BlocksServiceOptions {
   commands?: CommandRegistry;
   /** The theme Settings picked (`appearance.theme`), read for every snapshot; absent or null is Paper. */
   chosenTheme?(): string | null | undefined;
-  /** After every change, whoever made it. */
-  onSnapshot?(snapshot: BlocksSnapshot): void;
+  /** After every change, whoever made it; `outside` holds the lines of changes made outside Aplos (item 27). */
+  onSnapshot?(snapshot: BlocksSnapshot, outside: readonly BlockChange[]): void;
   /** After every change: what Home and the record run on now, and the blocks it was compiled from (the decider reads their kinds). */
   onCompiled?(compiled: CompiledBlocks, loaded: LoadedBlocks): void;
 }
@@ -104,6 +105,13 @@ function summaryOf(ref: BlockRef, text: string | undefined, commands?: CommandRe
   return previewBlock(file as Parameters<typeof previewBlock>[0], { commands }).summary;
 }
 
+const changeOf = ({ line, ref, undo, problem }: ChangeLine): BlockChange => ({
+  line: clampReason(line),
+  ...(ref ? { ref } : {}),
+  ...(undo ? { undo } : {}),
+  ...(problem ? { problem: true } : {}),
+});
+
 function speedOf(ref: BlockRef, block: BlockBodies[BlockFileKind]): BlockPreviewSpeed {
   const empty: LoadedBlocks = { home: { sections: [] }, sections: [], treatments: [], rules: [] };
   const loaded: LoadedBlocks =
@@ -153,18 +161,18 @@ export async function openBlocksService(options: BlocksServiceOptions): Promise<
   const later = (run: () => Promise<void>) => {
     queue = queue.then(run).catch(() => undefined);
   };
-  const changed = (set: BlockSet) =>
+  const changed = (set: BlockSet, outside: readonly BlockChange[]) =>
     later(async () => {
       const loaded = loadedBlocks(set);
       options.onCompiled?.(compileBlocks(loaded), loaded);
-      options.onSnapshot?.(await snapshot(set));
+      options.onSnapshot?.(await snapshot(set), outside);
     });
   const loader = await openBlockLoader({
     user,
     defaults: options.defaults,
     clock: options.clock,
     commands,
-    onChange: (_lines, set) => changed(set),
+    onChange: (lines, set, outside) => changed(set, outside ? lines.map(changeOf) : []),
   });
   const versionOf = async (ref: BlockRef, entry: HistoryEntry): Promise<BlockVersion> => {
     const text = await readVersion(user, entry).catch(() => undefined);
@@ -208,7 +216,7 @@ export async function openBlocksService(options: BlocksServiceOptions): Promise<
       }),
     themeChanged: () =>
       later(async () => {
-        options.onSnapshot?.(await snapshot(loader.current()));
+        options.onSnapshot?.(await snapshot(loader.current()), []);
       }),
     preview: (ref, text) => previewOf(ref, text, commands),
     async close() {

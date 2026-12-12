@@ -16,6 +16,7 @@ import { existsSync } from 'node:fs';
 import { installPermissionHandlers } from './security';
 import {
   windows,
+  main,
   focusMain,
   syncTheme,
   ensureMain,
@@ -25,6 +26,7 @@ import {
 } from './windows';
 import { isOauthReturnLink } from '../host/providers/oauth/returns';
 import { handleLink } from './protocol';
+import { BLOCK_FILE_EVENT, blockFileArgs, queueBlockFile, readBlockFile } from './block-file';
 import { menus, startMenuBar, stopMenuBar } from './menu-bar';
 import { updates, installUpdate, startUpdates } from './updater';
 import { bootEngine, realEngine } from './engine-host';
@@ -84,6 +86,27 @@ function routeLink(raw: string) {
     return;
   }
   handleLink(raw);
+}
+
+let blockFileQueue: Promise<void> = Promise.resolve();
+function routeBlockFile(filePath: string) {
+  if (started) void focusMain();
+  else pendingActivation = true;
+  blockFileQueue = blockFileQueue
+    .then(async () => {
+      const payload = await readBlockFile(filePath);
+      if (
+        !main ||
+        main.isDestroyed() ||
+        main.webContents.isDestroyed() ||
+        main.webContents.isLoading()
+      ) {
+        queueBlockFile(payload);
+        return;
+      }
+      main.webContents.send('aplos:event', { type: BLOCK_FILE_EVENT, payload });
+    })
+    .catch(() => undefined);
 }
 
 const pause = createPause(() => Date.now());
@@ -294,11 +317,16 @@ else {
     event.preventDefault();
     routeLink(url);
   });
-  app.on('second-instance', (_event, argv) => {
+  app.on('open-file', (event, filePath) => {
+    event.preventDefault();
+    routeBlockFile(filePath);
+  });
+  app.on('second-instance', (_event, argv, workingDirectory) => {
     // While Aplos is still starting, startup is choosing the one window: a second launch only queues its link.
     if (started) void focusMain();
     else pendingActivation = true;
     for (const arg of argv) if (/^(mailto|aplos):/i.test(arg)) routeLink(arg);
+    for (const filePath of blockFileArgs(argv, workingDirectory)) routeBlockFile(filePath);
   });
   app.on('activate', () => {
     if (started) void focusMain();
@@ -371,6 +399,7 @@ else {
       void windowsSettled.finally(() => {
         for (const link of oauthGate.release()) handleOauthReturn(link);
         for (const arg of process.argv) if (/^(mailto|aplos):/i.test(arg)) routeLink(arg);
+        for (const filePath of blockFileArgs(process.argv, process.cwd())) routeBlockFile(filePath);
       });
     })
     .catch(failedStart);

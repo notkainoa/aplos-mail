@@ -1,0 +1,2030 @@
+[
+  {
+    "id": "lw-01",
+    "source": "lw-challenge-071-v0",
+    "job": "ask",
+    "alsoOk": [],
+    "hard": false,
+    "why": "A friend asks the reader to come help on Saturday and to say if it works.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "nora.quill@fernmail.example",
+          "name": "Nora Quill"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Postcard sleeves on Saturday",
+        "date": 1796083200000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"],
+        "snippet": "Hi Mira,  Would you like to come by and help me organize the postcard sleeves Saturday 17:00 UTC? It should ta"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Hi Mira,\n\nWould you like to come by and help me organize the postcard sleeves Saturday 17:00 UTC? It should take thirty minutes, and we can sort the cards by size as we go. Please keep faded cards separate so they don’t get mixed in with the others. I’ll have everything laid out on the dining table, along with tea and a few snacks.\n\nLet me know if that works for you!\n\nBest,\nNora"
+    }
+  },
+  {
+    "id": "lw-02",
+    "source": "lw-challenge-074-v0",
+    "job": "ask",
+    "alsoOk": [],
+    "hard": false,
+    "why": "A colleague asks the reader to run sensor tests at a set time and send the readings.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "elliot@northbench.example",
+          "name": "Elliot Marsh"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Cold sensor tests on Tuesday",
+        "date": 1796083260000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"],
+        "snippet": "Hi Mara,  Could you run cold sensor tests Tuesday 07:40 UTC? The session lasts forty-five minutes; record the "
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Hi Mara,\n\nCould you run cold sensor tests Tuesday 07:40 UTC? The session lasts forty-five minutes; record the reference readings. Please use the north bench setup and send me the readings afterward so I can compare them with the last calibration. I’ll make sure the test units are charged and ready before you arrive.\n\nLet me know if that time works for you. Thanks for helping with this.\n\nBest,\nElliot"
+    }
+  },
+  {
+    "id": "lw-03",
+    "source": "lw-invite-deadline-v0",
+    "job": "ask",
+    "alsoOk": [],
+    "hard": true,
+    "why": "Sent to a group list, but it asks each reader to reply by February 10 to say whether they will attend.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "mara.ellis@northbridge-research.example",
+          "name": "Mara Ellis"
+        },
+        "to": [
+          {
+            "address": "list@northbridge-research.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Please confirm: February 16 equipment demonstration",
+        "date": 1796083320000,
+        "list": {
+          "listId": "(present)",
+          "precedence": "list",
+          "listUnsubscribe": "<mailto:leave@northbridge-research.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"],
+        "snippet": "Hello everyone,  Please reply by February 10 to let me know whether you’ll attend the equipment demonstration "
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello everyone,\n\nPlease reply by February 10 to let me know whether you’ll attend the equipment demonstration on February 16. We’ll meet at 15:00 UTC, and the demonstration will last 40 minutes.\n\nThere are six benches available, so I’ll use your replies to allocate places. If you can no longer attend after replying, please let me know as soon as possible.\n\nThanks,\nMara Ellis\nOperations Coordinator\nNorthbridge Research Group"
+    }
+  },
+  {
+    "id": "lw-04",
+    "source": "lw-furniture-reschedule-v0",
+    "job": "ask",
+    "alsoOk": [],
+    "hard": false,
+    "why": "Asks the reader to confirm a new inspection time before the invite changes.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "ellis@alderwick-restoration.example",
+          "name": "Ellis Barrow"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Please confirm: finish-sample inspection on February 2",
+        "date": 1796083380000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"],
+        "snippet": "Hi Mara,  Could we move the wooden cabinet’s finish-sample inspection to February 2, 2027 at 11:00 UTC? The or"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Hi Mara,\n\nCould we move the wooden cabinet’s finish-sample inspection to February 2, 2027 at 11:00 UTC? The original room is unavailable because of a routine booking conflict, and the proposed slot is available at Alderwick Restoration.\n\nOur agenda remains to check whether the proposed finish would cover the surviving handwritten maker’s note. We’ll review the sample with that specific issue in mind before deciding how to proceed.\n\nPlease confirm whether the proposed time works for you. I’ll wait for your confirmation before changing the calendar invitation.\n\nFor reference, the earlier booking was:\n“Finish-sample inspection: January 31, 2027 at 14:00 UTC.”\n\nBest,\nEllis"
+    }
+  },
+  {
+    "id": "lw-05",
+    "source": "lw-audio-story-reschedule-v0",
+    "job": "ask",
+    "alsoOk": [],
+    "hard": false,
+    "why": "A reply in an ongoing thread asking the reader to confirm a moved session time.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "evan@alderline-audio.example",
+          "name": "Evan Hale"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Audio listening session — proposed move to January 18",
+        "date": 1796083440000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"],
+        "snippet": "Hi Mara,  The room for our audio listening session is unavailable because of a routine booking conflict. Could"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Hi Mara,\n\nThe room for our audio listening session is unavailable because of a routine booking conflict. Could we move the session to January 18, 2027 at 11:00 UTC?\n\nWe’ll use the session to check the specific issue in the short audio story: the background music masks the narrator at the pivotal sentence. The agenda otherwise stays the same.\n\nPlease confirm whether the proposed time works for you before I change the calendar invitation.\n\nFor reference, the earlier booking was:\n> “Audio listening session — January 16, 2027 at 14:00 UTC.”\n\nThanks,\nEvan\nAlderline Audio"
+    }
+  },
+  {
+    "id": "lw-06",
+    "source": "lw-social-support-meet-v0",
+    "job": "ask",
+    "alsoOk": [],
+    "hard": false,
+    "why": "A friend invites the reader to tea on a set date; it needs an answer.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "ellis.wynn@fernmail.example",
+          "name": "Ellis Wynn"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Tea and a quiet catch-up?",
+        "date": 1796083500000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"],
+        "snippet": "Hi Mara,  It sounds like this move has taken a lot out of you. You don’t have to make the place feel like home"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Hi Mara,\n\nIt sounds like this move has taken a lot out of you. You don’t have to make the place feel like home all at once. I remember unpacking alone after my last move—the boxes seemed endless, and even finding a clean mug felt like work.\n\nHow is the new neighborhood? Have you found a spot you like, or is it still too early to tell?\n\nWould you like to come over for tea on December 5, 2026 at 14:00 UTC? We could have a quiet catch-up, with no need to be cheerful or have everything sorted. If that day doesn’t suit you, there’s no pressure.\n\nThinking of you,\nEllis"
+    }
+  },
+  {
+    "id": "lw-07",
+    "source": "lw-records-alerts-offers-126-v0",
+    "job": "ask",
+    "alsoOk": ["update"],
+    "hard": true,
+    "why": "A school account notice: $75 of tuition is still due; it is a bill to pay, written as a statement.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "accounts@willowbridge-school.example",
+          "name": "Willowbridge Accounts"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Scholarship credit posted: $75 tuition balance outstanding",
+        "date": 1796083560000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hello Mara,  Your tuition account at Willowbridge Language School has been updated with a $45 scholarship cred"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mara,\n\nYour tuition account at Willowbridge Language School has been updated with a $45 scholarship credit. The credit has been posted against your $120 tuition invoice, leaving $75 outstanding.\n\nAccount status              Amount\nOriginal tuition invoice    $120\nScholarship credit posted   $45\nOutstanding balance         $75\n\nThe scholarship credit reduces the amount you owe; it is not a payment received from you. The remaining $75 is still due, and this update does not confirm that it has been paid.\n\nIf you have questions about this account entry, please contact accounts@example.org.\n\nBest regards,\nElena Ward\nWillowbridge Language School"
+    }
+  },
+  {
+    "id": "lw-08",
+    "source": "lw-feedback-discuss-v0",
+    "job": "ask",
+    "alsoOk": [],
+    "hard": false,
+    "why": "A colleague proposes a wording change and asks to meet on January 8; it needs a reply.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "jonah@harbordesk.example",
+          "name": "Jonah Pike"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Suggested revision to the customer example",
+        "date": 1796083620000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"],
+        "snippet": "Hi Maya,  The customer example is still a little vague about what changed. I’d replace it with the documented "
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Hi Maya,\n\nThe customer example is still a little vague about what changed. I’d replace it with the documented return-request sequence: the customer submitted a return request, the team reviewed it, and the refund was issued. The missing causal step is the review; without it, the draft makes the request sound as if it triggered the refund automatically.\n\nA possible revision: “After the customer submitted a return request, our team reviewed the case and approved a refund.” Please check that this wording matches the record before adding it.\n\nCould we discuss the revised draft on January 8, 2027, at 16:00 UTC? Let me know if that works for you.\n\nBest,\nJonah"
+    }
+  },
+  {
+    "id": "lw-09",
+    "source": "lw-slot-interview-v0",
+    "job": "ask",
+    "alsoOk": [],
+    "hard": false,
+    "why": "A researcher the reader already agreed to help asks them to pick one of two interview times.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "alex.rivera@northfield-institute.example",
+          "name": "Alex Rivera"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Scheduling your commuting habits interview",
+        "date": 1796083680000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"],
+        "snippet": "Hello Morgan,  Thank you for agreeing to take part in an interview about commuting habits. Would either of the"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Hello Morgan,\n\nThank you for agreeing to take part in an interview about commuting habits. Would either of these times work for you?\n\n- November 23 at 11:00 UTC\n- November 25 at 16:00 UTC\n\nThe interview will last 25 minutes. Once you confirm a time, I’ll send you the audio link.\n\nBest,\nAlex Rivera\nResearch Team, Northfield Institute"
+    }
+  },
+  {
+    "id": "lw-10",
+    "source": "lw-challenge-047-v0",
+    "job": "ask",
+    "alsoOk": [],
+    "hard": false,
+    "why": "An editor asks the reader to check sampling windows and send notes by Thursday.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "eli@wingbeatreview.example",
+          "name": "Eli Rook"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Migration studies for this month’s Wingbeat Review",
+        "date": 1796083740000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"],
+        "snippet": "Hi Mara,  For this month’s issue of the Wingbeat Review, I’m comparing the two migration studies you sent over"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Hi Mara,\n\nFor this month’s issue of the Wingbeat Review, I’m comparing the two migration studies you sent over. The radar and field counts disagree, so could you check whether their sampling windows overlap before I draft the comparison? The sample dates are listed here: April 6, April 13, and April 20 for the field counts; April 7, April 14, and April 21 for the radar study.\n\nI’ll keep the difference clear in the piece and avoid suggesting that either method is wrong. If you have the studies’ notes on weather or coverage gaps, please send them by Thursday. That should give me time to revise before Friday’s layout.\n\nThanks,\nEli\nWingbeat Review\neli@wingbeatreview.example.org"
+    }
+  },
+  {
+    "id": "lw-11",
+    "source": "lw-challenge-010-v0",
+    "job": "ask",
+    "alsoOk": ["record"],
+    "hard": true,
+    "why": "Reads like an order confirmation, but the buyer asks the reader (the seller) to confirm the dispatch date and send an invoice.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "elian.ross@northstar-observatory.example",
+          "name": "Elian Ross"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Confirmed: Telescope filter purchase, order STAR-92",
+        "date": 1796083800000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"],
+        "snippet": "Hello Mara,  I’m confirming Northstar Observatory’s purchase of 31 units of the telescope filter. The diameter"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Hello Mara,\n\nI’m confirming Northstar Observatory’s purchase of 31 units of the telescope filter. The diameter is 48 mm, and the order code is STAR-92. Please use these details when preparing the shipment and invoice.\n\nCould you confirm the expected dispatch date and let me know if you need any further information? Please send the invoice to me at elian.ross@example.org and include the order code for reference.\n\nThank you,\nElian Ross\nProcurement Coordinator\nNorthstar Observatory"
+    }
+  },
+  {
+    "id": "lw-12",
+    "source": "lw-records-alerts-offers-122-v0",
+    "job": "ask",
+    "alsoOk": ["update"],
+    "hard": true,
+    "why": "Withdrawal approved; the reader has to contact the school to get the $30 refund.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "elena.marsh@willowbridge-house.example",
+          "name": "Elena Marsh"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Withdrawal approved: $30 refundable balance and alumni account status",
+        "date": 1796083860000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hi Nora,  Your course withdrawal from Willowbridge Language House has been approved. Your account now shows a "
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Nora,\n\nYour course withdrawal from Willowbridge Language House has been approved. Your account now shows a $30 refundable balance. This amount is available to be refunded; it has not yet been paid to you.\n\nYour account access has changed to alumni status, effective immediately. Your account is no longer classified as an active student account.\n\nPlease contact us at office@example.org to arrange the $30 refund and confirm the next steps. We can also help if you have questions about your alumni account access.\n\nThank you for learning with us. We wish you all the best with your language studies.\n\nWarmly,\nElena Marsh\nWillowbridge Language House"
+    }
+  },
+  {
+    "id": "lw-13",
+    "source": "lw-editorial-community-035-v0",
+    "job": "ask",
+    "alsoOk": ["read"],
+    "hard": true,
+    "why": "A group-list RFC asking every maintainer, the reader included, which layout works better.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "mara@cedarpath.example",
+          "name": "Mara Tellen"
+        },
+        "to": [
+          {
+            "address": "list@cedarpath.example"
+          }
+        ],
+        "cc": [],
+        "subject": "RFC: Goal-first or command-first contributor documentation?",
+        "date": 1796083920000,
+        "list": {
+          "listId": "(present)",
+          "precedence": "list",
+          "listUnsubscribe": "<mailto:leave@cedarpath.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"],
+        "snippet": "Hi Cedarpath maintainers,  I’d appreciate your feedback on two proposed layouts for the contributor documentat"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Cedarpath maintainers,\n\nI’d appreciate your feedback on two proposed layouts for the contributor documentation:\n\n1. Goal-first: groups tasks by what readers want to accomplish, such as setting up a workspace or checking a change.\n2. Command-first: organizes the same material around command names.\n\nBoth drafts contain the same examples; only the organization differs.\n\nGoal-first draft: https://example.org/docs/goal-first\nCommand-first draft: https://example.org/docs/command-first\n\nWhich layout makes it easier to find the right example? Does your preference change for newcomers versus regular contributors? If either draft leaves you unsure where to look, please share the task you had in mind.\n\nReplies on this thread are welcome, including suggestions for combining the approaches.\n\nThanks,\nMara"
+    }
+  },
+  {
+    "id": "lw-14",
+    "source": "lw-model-bridge-critique-v0",
+    "job": "newPerson",
+    "alsoOk": [],
+    "hard": true,
+    "why": "Someone the reader has never written to, writing personally about their bridge drawing.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "theo.brand@kestrelmail.example",
+          "name": "Theo Brand"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Bridge drawing: offsetting the joints and testing the load",
+        "date": 1796083980000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"],
+        "snippet": "Hi Mira,  In your classroom bridge drawing, all the joints sit along one narrow, unsupported strip. That creat"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mira,\n\nIn your classroom bridge drawing, all the joints sit along one narrow, unsupported strip. That creates a weak line where the deck can bend and the connections can pull apart under load, even if the individual pieces are strong.\n\nI’d offset the joints so neighboring pieces don’t end at the same point, and place those connections over supported sections where possible. This should spread the load rather than concentrate it along that strip. Then test the model by adding small, equal increments of weight, checking for bending or joint movement after each addition. Stop if a connection starts to loosen.\n\nWhich part would you like help revising—the joint layout or the supports beneath it?\n\nBest,\nTheo"
+    }
+  },
+  {
+    "id": "lw-15",
+    "source": "lw-coding-lesson-critique-v0",
+    "job": "newPerson",
+    "alsoOk": [],
+    "hard": true,
+    "why": "A first message from an individual giving specific feedback on the reader's lesson.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "elliot.fane@quillpost.example",
+          "name": "Elliot Fane"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Suggested change to the beginner coding lesson",
+        "date": 1796084040000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"],
+        "snippet": "Hi Maya,  The main point I’d revise is the order of the examples. Introducing an array before learners can exp"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Maya,\n\nThe main point I’d revise is the order of the examples. Introducing an array before learners can explain a single variable asks them to manage two ideas at once: what a name refers to and how a collection is organized. That may be why the lesson feels difficult to follow.\n\nI’d start with one named counter, such as `score`, and have learners change its value and predict the result. Once they can describe that comfortably, add a list of scores and show how it holds several values. The list will then answer a question they already understand, rather than introducing a new structure before the basic idea is secure.\n\nWhich part would you like help revising—the counter exercise, the transition to the list, or the explanation?\n\nBest,\nElliot"
+    }
+  },
+  {
+    "id": "lw-16",
+    "source": "lw-feedback-chart-v0",
+    "job": "newPerson",
+    "alsoOk": [],
+    "hard": true,
+    "why": "A first message from one person about the reader's own chart, with a specific ask.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "hollis.ward@northquay-logistics.example",
+          "name": "Hollis Ward"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Suggested adjustment to the warehouse chart",
+        "date": 1796084100000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"],
+        "snippet": "Hi Morgan,  Thanks for putting this comparison together—the chart makes the difference in damaged-parcel total"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Morgan,\n\nThanks for putting this comparison together—the chart makes the difference in damaged-parcel totals easy to see. One important caveat is that North Quay handles four times the parcel volume of Alder Depot, so the totals alone may make North Quay’s performance look worse than it is. Could you compare damage rates instead, using damaged parcels per thousand parcels handled?\n\nFor example, the chart title could read “Damaged parcels per 1,000 handled,” with each warehouse’s rate shown on the same scale. Please retain the sample-size note as well, so readers can see the volume behind each rate and interpret the comparison in context. That would make the takeaway more balanced without obscuring the underlying counts."
+    }
+  },
+  {
+    "id": "lw-17",
+    "source": "lw-choir-arrangement-critique-v0",
+    "job": "newPerson",
+    "alsoOk": [],
+    "hard": true,
+    "why": "A first message from one person with specific advice on the reader's arrangement.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "elias.moor@songfold.example",
+          "name": "Elias Moor"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Breathing in the final phrase",
+        "date": 1796084160000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"],
+        "snippet": "Hi Mara,  In the final phrase of your arrangement, the tenor and bass lines run straight into the last held no"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mara,\n\nIn the final phrase of your arrangement, the tenor and bass lines run straight into the last held note without a practical place to breathe. That leaves the lower voices trying to sustain the ending on air they’ve already spent.\n\nI’d mark staggered breaths just before that note: have half of each section breathe one beat earlier, then let the other half breathe as the first group rejoins. Keep those breaths away from the final consonant so the text remains clear. This gives each singer enough air for the sustain while preserving a continuous sound across the section.\n\nWhich part would you like help revising—the tenor line, the bass line, or their shared phrasing?\n\nBest,\nElias"
+    }
+  },
+  {
+    "id": "lw-18",
+    "source": "lw-challenge-035-v0",
+    "job": "update",
+    "alsoOk": ["other"],
+    "hard": true,
+    "why": "A friend's product recommendation with a paid add-on mentioned; personal FYI from a known sender, not mass outreach.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "jonah.reyes@fernmail.example",
+          "name": "Jonah Reyes"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "A quick note on cooking thermometers",
+        "date": 1796084220000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"],
+        "snippet": "Hi Mara,  For quick weeknight cooking, I’d go with the Emberline instant-read cooking thermometer. Its probe i"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Hi Mara,\n\nFor quick weeknight cooking, I’d go with the Emberline instant-read cooking thermometer. Its probe is easy to wipe clean, and the readings stabilize in three seconds, so you can check meat without leaving the oven door open for long. I’ve found the display straightforward to read, even when I’m cooking in a dim kitchen. Just insert the tip into the thickest part, away from bone, and give it a moment to settle.\n\nIf you want the matching storage sleeve and calibration guide, the only add-on I’d recommend is the paid Emberline Care Kit. Details are at emberline.example.org.\n\nBest,\nJonah"
+    }
+  },
+  {
+    "id": "lw-19",
+    "source": "lw-cancel-weather-v0",
+    "job": "update",
+    "alsoOk": [],
+    "hard": false,
+    "why": "An event the reader confirmed for is canceled; do not travel.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "survey@northwind-ecology.example",
+          "name": "Northwind Field Survey Team"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Canceled: April 8 dawn survey",
+        "date": 1796084280000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hello, confirmed participants,  High winds have closed the field site, so the dawn survey scheduled for April "
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello, confirmed participants,\n\nHigh winds have closed the field site, so the dawn survey scheduled for April 8, 2027, at 06:00 UTC is canceled. Please remove the event from your calendar and do not travel to the site.\n\nThe site manager, Morgan Ellis, will announce separately when the site reopens. This cancellation is not a reopening or rescheduling notice; please wait for that update before making new plans.\n\nThank you,\nField Survey Team\nNorthwind Ecology Group"
+    }
+  },
+  {
+    "id": "lw-20",
+    "source": "lw-records-alerts-offers-028-v0",
+    "job": "update",
+    "alsoOk": [],
+    "hard": true,
+    "why": "Sent to a class list, but it moves the reader's class tomorrow to another room.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "maya.chen@peregrine-learning.example",
+          "name": "Maya Chen"
+        },
+        "to": [
+          {
+            "address": "list@peregrine-learning.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Tomorrow’s class: Room 9 instead of Room 4",
+        "date": 1796084340000,
+        "list": {
+          "listId": "(present)",
+          "precedence": "list",
+          "listUnsubscribe": "<mailto:leave@peregrine-learning.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hello everyone,  Please note a location change for tomorrow’s confirmed class with Peregrine Learning. Because"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello everyone,\n\nPlease note a location change for tomorrow’s confirmed class with Peregrine Learning. Because of a heating failure, we’ll meet in Room 9 instead of Room 4. The class remains at 14:00 UTC; no other details have changed.\n\nPlease head directly to Room 9 when you arrive. If you have questions or need help finding the room, contact me at maya.chen@example.org.\n\nThank you,\nMaya Chen\nPeregrine Learning"
+    }
+  },
+  {
+    "id": "lw-21",
+    "source": "lw-records-alerts-offers-097-v0",
+    "job": "update",
+    "alsoOk": [],
+    "hard": false,
+    "why": "Changes how the reader gets into their own cinema visit (wheelchair access moved).",
+    "input": {
+      "message": {
+        "from": {
+          "address": "manager@harborlight-cinema.example",
+          "name": "Mara Ellery"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Wheelchair access update for your Harborlight visit",
+        "date": 1796084400000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hello,  The lift at Harborlight Community Cinema is out of service, so wheelchair access has moved to the side"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello,\n\nThe lift at Harborlight Community Cinema is out of service, so wheelchair access has moved to the side foyer for your visit. A member of staff will be there to assist you and help you reach the screening room. Your admission time is unchanged; please arrive as planned and speak to the foyer team when you arrive.\n\nWe’re sorry for the inconvenience. If you need assistance before your visit, contact me at manager@harborlightcinema.example.org.\n\nBest,\nMara Ellery\nCinema Manager\nHarborlight Community Cinema"
+    }
+  },
+  {
+    "id": "lw-22",
+    "source": "lw-records-alerts-offers-147-v0",
+    "job": "update",
+    "alsoOk": ["ask"],
+    "hard": false,
+    "why": "Vehicle loading closed on a date; affects the reader's ferry booking.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "travel@harborline-ferry.example",
+          "name": "Harborline Ferry"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Vehicle loading unavailable on June 18",
+        "date": 1796084460000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hello Morgan,  Our inspection of the vehicle boarding ramp will close vehicle loading on the Seabright route f"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Morgan,\n\nOur inspection of the vehicle boarding ramp will close vehicle loading on the Seabright route for one day, Thursday, June 18. Foot passengers can still travel, and the ferry will operate for walk-on passengers as scheduled.\n\nPlease don’t bring your vehicle to the terminal that day. If your booking includes a vehicle, reply to this email or contact us at travel@harborlineferry.example.org so we can discuss your options. Please arrive at the usual foot-passenger check-in time if you plan to travel without your vehicle.\n\nWe’re sorry for the inconvenience and appreciate your understanding.\n\nBest,\nElena Ward\nHarborline Ferry"
+    }
+  },
+  {
+    "id": "lw-23",
+    "source": "lw-records-alerts-offers-163-v0",
+    "job": "update",
+    "alsoOk": ["record"],
+    "hard": false,
+    "why": "The reader's ladder reservation was canceled; no action needed.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@harborlight-tools.example",
+          "name": "Harborlight Tool Library"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your ladder reservation has been canceled",
+        "date": 1796084520000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Dear Customer,  Following an inspection, we have removed our folding ladder model from circulation because sev"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Dear Customer,\n\nFollowing an inspection, we have removed our folding ladder model from circulation because several units were found to have damaged feet. The affected ladders are unavailable for loan while we address the safety issue.\n\nYour reservation for this model has been canceled. No action is required to cancel it, and you will not be asked to collect or use the ladder. If you would like to borrow another item, please contact us and we can check availability. We will let you know if the ladder model becomes available again.\n\nWe apologize for the inconvenience and appreciate your understanding.\n\nSincerely,\nMara Ellis\nHarborlight Tool Library\ncontact@harborlight.example.org"
+    }
+  },
+  {
+    "id": "lw-24",
+    "source": "lw-records-alerts-offers-093-v0",
+    "job": "update",
+    "alsoOk": [],
+    "hard": false,
+    "why": "The reader's screening is canceled; don't travel; refund to follow.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "bookings@larkquay-cinema.example",
+          "name": "Larkquay Community Cinema"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Booking LQ-48271: Screening cancelled; automatic refund to follow",
+        "date": 1796084580000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Dear Ms. Harrow,  Booking reference: LQ-48271 Screening: The Lantern Road, 18 September, 7:30 pm  We regret to"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Dear Ms. Harrow,\n\nBooking reference: LQ-48271\nScreening: The Lantern Road, 18 September, 7:30 pm\n\nWe regret to inform you that Larkquay Community Cinema has cancelled this screening following a projector fault. Your booking for two tickets is affected, and the screening will not take place as scheduled. Please do not travel to the cinema for this performance.\n\nAn automatic refund of your ticket payment will follow to the original payment method. It has not yet been processed, and you do not need to submit a refund request. We will send confirmation once processing is complete.\n\nFor questions about your booking, please contact bookings@example.org and quote the reference above.\n\nYours sincerely,\nMaren Holt\nCustomer Services\nLarkquay Community Cinema"
+    }
+  },
+  {
+    "id": "lw-25",
+    "source": "lw-records-alerts-offers-024-v0",
+    "job": "update",
+    "alsoOk": [],
+    "hard": true,
+    "why": "A product recall sent in bulk; it can affect the reader directly, so it must stay visible.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "news@cloverharbor.example",
+          "name": "Clover Harbor Pantry"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Recall notice: Clover Harbor Pantry oat crackers, batch CH-62",
+        "date": 1796084640000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@cloverharbor.example>, <https://cloverharbor.example/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hello,  Clover Harbor Pantry is recalling oat crackers from batch CH-62 because our sealing checks did not mee"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello,\n\nClover Harbor Pantry is recalling oat crackers from batch CH-62 because our sealing checks did not meet requirements. Please stop consuming any crackers from this batch. Check the batch number printed on your package; if it reads CH-62, bring the package to any Clover Harbor Pantry service desk for assistance. A receipt is not required.\n\nWe’re sorry for the concern and inconvenience. Our team is reviewing the sealing process, and we’ll share updates at cloverharbor.example.org/recall. If you have questions, contact our customer care team at care@cloverharbor.example.org.\n\nThank you for taking this precaution and helping us address the issue promptly.\n\nClover Harbor Pantry Customer Care"
+    }
+  },
+  {
+    "id": "lw-26",
+    "source": "lw-records-alerts-offers-030-v0",
+    "job": "update",
+    "alsoOk": [],
+    "hard": false,
+    "why": "The reader's storage is full and uploads are paused.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "no-reply@birchfinch.example",
+          "name": "Birch Finch Storage"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Birch Finch Storage has reached its 5 GB limit",
+        "date": 1796084700000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hello,  The Birch Finch Storage account has reached its 5 GB storage limit. Existing files remain available to"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello,\n\nThe Birch Finch Storage account has reached its 5 GB storage limit. Existing files remain available to view and download, but new uploads are paused until space is freed.\n\nTo resume uploads, delete files you no longer need and empty the account’s trash. You can check current storage use in the account settings. Uploads will resume once the account is below its limit.\n\nThis alert was sent automatically. If you have already freed space, allow a few minutes for the account status to update.\n\nBirch Finch Storage Support\nsupport@birchfinch.example.org"
+    }
+  },
+  {
+    "id": "lw-27",
+    "source": "lw-challenge-087-v0",
+    "job": "update",
+    "alsoOk": ["ask"],
+    "hard": true,
+    "why": "A group update about a blocked footpath, with a general request to the group.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "jon.bell@northbank-mapping.example",
+          "name": "Jon Bell"
+        },
+        "to": [
+          {
+            "address": "list@northbank-mapping.example"
+          }
+        ],
+        "cc": [],
+        "subject": "East entrance: blocked footpath and access records",
+        "date": 1796084760000,
+        "list": {
+          "listId": "(present)",
+          "precedence": "list",
+          "listUnsubscribe": "<mailto:leave@northbank-mapping.example>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.forums"],
+        "snippet": "Hello everyone,  Field update The gate is locked, so the footpath is currently blocked at the east entrance. I"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello everyone,\n\nField update\nThe gate is locked, so the footpath is currently blocked at the east entrance. I checked the municipal records; municipal records show access rights for this route.\n\nMap discussion\nOur mapping group is debating how to show the blocked footpath without implying that public access has been withdrawn. Please keep the mapped line in place and add a note that the entrance is blocked pending a site check. We should avoid suggesting anyone climb the gate or use the adjoining private drive.\n\nNext steps\nMara Venn at Northbank Mapping (mara@northbank.example.org) will contact the parks office and ask when the gate can be inspected. Please send any dated photographs to the group before Friday.\n\nBest,\nJon Bell\nNorthbank Mapping"
+    }
+  },
+  {
+    "id": "lw-28",
+    "source": "lw-board-game-support-v0",
+    "job": "update",
+    "alsoOk": ["ask"],
+    "hard": false,
+    "why": "A personal note from a friend; warm, but nothing to do.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "nina.hart@fernmail.example",
+          "name": "Nina Hart"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "So glad the testers had a laugh",
+        "date": 1796084820000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.personal"],
+        "snippet": "Hi Mara,  I’m so relieved the testers laughed together, even with the rough pieces. That sounds like the kind "
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Hi Mara,\n\nI’m so relieved the testers laughed together, even with the rough pieces. That sounds like the kind of moment that makes all the fiddly work feel worthwhile. I spent half the evening trimming little cardboard tabs, and somehow one still came out crooked enough to wobble on the table.\n\nHow are you coping with the exhausting changes at home? I’ve been thinking about you, and I hope you’re getting a little room to catch your breath amid everything.\n\nLove,\nNina"
+    }
+  },
+  {
+    "id": "lw-29",
+    "source": "lw-challenge-023-v0",
+    "job": "update",
+    "alsoOk": ["ask"],
+    "hard": false,
+    "why": "A research partner's progress report, answering the reader's check-in.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "jonah@alderfieldwork.example",
+          "name": "Jonah Vale"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Transcription progress update",
+        "date": 1796084880000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"],
+        "snippet": "Hi Maya,  Thanks for checking in. I’ve finished the first pass on the interview transcripts, and interviews on"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": true,
+      "userReplied": true,
+      "userEndedThread": false,
+      "text": "Hi Maya,\n\nThanks for checking in. I’ve finished the first pass on the interview transcripts, and interviews one through four are checked. Interview five has noise in several sections, so I’m marking those spots for another listen rather than guessing at the wording. I should have a clearer update after I compare the audio with my notes tomorrow.\n\nThe rest of the files are in the shared folder under the latest date. Let me know if you’d like me to send the checked transcripts separately or wait until the noisy sections are reviewed.\n\nBest,\nJonah\nResearch partner, Alder Fieldwork\njonah@alderfieldwork.example.org"
+    }
+  },
+  {
+    "id": "lw-30",
+    "source": "lw-records-alerts-offers-117-v0",
+    "job": "update",
+    "alsoOk": ["other"],
+    "hard": true,
+    "why": "The guild tells the reader (a donor) to hold materials; drop-offs are suspended.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "office@alderloom-guild.example",
+          "name": "Ruth Bell"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Material donation drop-offs temporarily suspended",
+        "date": 1796084940000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hello Morgan,  Our storeroom is full, so we’ve temporarily suspended drop-offs of donated materials at Alder &"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Morgan,\n\nOur storeroom is full, so we’ve temporarily suspended drop-offs of donated materials at Alder & Loom Craft Guild. Please hold on to any materials you were planning to bring in; we’ll let you know when we can accept new drop-offs again.\n\nIf we’ve already accepted your donation and arranged a collection, that arrangement remains in place. You don’t need to make any changes to the collection date or location.\n\nThanks for your understanding. If you have a question about a pending collection, reply to this email or contact us at donations@alderloom.example.org.\n\nBest,\nRuth Bell\nGuild Office Manager"
+    }
+  },
+  {
+    "id": "lw-31",
+    "source": "lw-editorial-community-006-v0",
+    "job": "read",
+    "alsoOk": [],
+    "hard": false,
+    "why": "A monthly digest sent to every subscriber; nothing in it needs the reader.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "digest@northfield-sky.example",
+          "name": "Northfield Sky Archive"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Northfield Sky Archive: May’s clouds, comet tail, and exposure notes",
+        "date": 1796085000000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@northfield-sky.example>, <https://northfield-sky.example/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hello Mira,  Last month’s digest from the Northfield Sky Archive brings together two views from our hilltop ob"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Mira,\n\nLast month’s digest from the Northfield Sky Archive brings together two views from our hilltop observatory. Clouds covered the planned exposure of the Pleiades on May 8, so that frame is absent; the weather log records the missed window rather than a substitute image.\n\nCaption: Comet Larkspur above the eastern ridge, May 19. A faint tail extends away from the Sun, visible as a soft streak beside the brighter nucleus.\n\nThe comet frame is deeper than our usual quick-look images. Longer exposure collects more light, but can also soften star points if the mount shifts. When comparing captions, check exposure time before judging which object was brighter—the camera settings shape what the image reveals.\n\nBest,\nRowan Vale\nEditor, Northfield Sky Archive\nrowan@northfield.example.org"
+    }
+  },
+  {
+    "id": "lw-32",
+    "source": "lw-editorial-community-014-v0",
+    "job": "read",
+    "alsoOk": [],
+    "hard": false,
+    "why": "A monthly puzzle newsletter.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "eli@puzzlepost.example",
+          "name": "Eli at Puzzle Post"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Puzzle: Tile a square with one corner missing",
+        "date": 1796085060000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@puzzlepost.example>, <https://puzzlepost.example/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hi Mira,  This month’s puzzle: Can you cover a 2^n-by-2^n square board with one corner square removed using L-"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mira,\n\nThis month’s puzzle: Can you cover a 2^n-by-2^n square board with one corner square removed using L-shaped trominoes? You may rotate each piece.\n\nYes. For n=1, the three remaining squares are exactly one tromino. For a larger board, divide it into four equal squares. One quadrant contains the missing corner. Place a tromino at the center so it covers one square in each of the other three quadrants. Each quadrant now has one square missing, so tile each recursively.\n\nThe invariant is the count modulo 3: every tromino covers three squares, and the board has 4^n - 1 squares, divisible by 3. That check is necessary, not the construction itself; the recursive placement shows the tiling actually exists.\n\nBest,\nEli"
+    }
+  },
+  {
+    "id": "lw-33",
+    "source": "lw-editorial-community-020-v0",
+    "job": "read",
+    "alsoOk": [],
+    "hard": true,
+    "why": "Recurring field notes written the same for everyone, sent from a person's address with no bulk headers.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "eli.warren@aldercreek-coop.example",
+          "name": "Eli Warren"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "What a four-cooperative silo study found",
+        "date": 1796085120000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"],
+        "snippet": "Hi Mara,  A study of four agricultural cooperatives found that sharing silo storage was associated with less s"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mara,\n\nA study of four agricultural cooperatives found that sharing silo storage was associated with less spoilage, but it also added scheduling work. Coordinating deliveries and access to shared capacity took time, so the storage arrangement involved a trade-off rather than a clear benefit on every measure.\n\nThe findings may help cooperatives weigh storage savings against the effort of managing schedules. Because the study covered only four cooperatives, its results should not be treated as evidence that shared silos will have the same effects everywhere.\n\nBest,\nEli Warren\nField Notes, Alder Creek Cooperative Network\neli.warren@aldercreek.example.org"
+    }
+  },
+  {
+    "id": "lw-34",
+    "source": "lw-editorial-community-017-v0",
+    "job": "read",
+    "alsoOk": [],
+    "hard": false,
+    "why": "A weekly programming digest.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "editor@practicalpatterns.example",
+          "name": "Practical Patterns"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Programming Digest: Use Version Checks to Avoid Stale Cache Data",
+        "date": 1796085180000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@practicalpatterns.example>, <https://practicalpatterns.example/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hello readers,  This week’s cache lesson starts with a familiar bug: a tutorial app reused a cached result bec"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello readers,\n\nThis week’s cache lesson starts with a familiar bug: a tutorial app reused a cached result because it compared timestamps alone. When two updates shared the same timestamp, the app treated stale data as current.\n\nThe revised example pairs each cached value with a version number. Before reuse, the app checks that the stored version matches the current version; otherwise, it refreshes the value and records the new version. Timestamps can still help with expiry, but they shouldn’t be the only signal that content is unchanged.\n\nRead the walkthrough at https://cache-notes.example.org/version-checks and try the sample at https://learn-code.example.org/cache-demo.\n\nHappy coding,\nMara Chen\nEditor, Practical Patterns"
+    }
+  },
+  {
+    "id": "lw-35",
+    "source": "lw-editorial-community-012-v0",
+    "job": "read",
+    "alsoOk": [],
+    "hard": false,
+    "why": "A weekly transit digest.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "digest@aldermobility.example",
+          "name": "Alder Mobility Digest"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Three fare experiments: caps, transfers, and weekends",
+        "date": 1796085240000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@aldermobility.example>, <https://aldermobility.example/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hi Mara,  This week’s Alder Mobility Digest compares three fare experiments.  Weekly spending cap: Northvale T"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Mara,\n\nThis week’s Alder Mobility Digest compares three fare experiments.\n\nWeekly spending cap: Northvale Transit stops charging after riders reach $28. Frequent riders gain predictable costs, but occasional riders may receive little benefit. The agency also needs reliable account tracking.\n\nTransfer discount: Brindle Transit cuts connecting fares by 50% within 90 minutes. Riders making multi-leg journeys save money, but direct-trip riders see no reduction. Clear timing rules help prevent disputes.\n\nNo weekend surcharge: Willow Quay Transit keeps Saturday and Sunday fares at weekday rates. Weekend workers and leisure travelers avoid extra charges, but the agency gives up surcharge revenue without specifically targeting frequent riders.\n\nEach approach rewards a different travel pattern; the best fit depends on local journeys and funding priorities.\n\nBest,\nEllis"
+    }
+  },
+  {
+    "id": "lw-36",
+    "source": "lw-context-publication-missing-chart-v0",
+    "job": "read",
+    "alsoOk": [],
+    "hard": false,
+    "why": "An issue of a bulletin the reader subscribes to.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "bulletin@riverline.example",
+          "name": "Riverline Bulletin"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "River Bulletin — Issue 07",
+        "date": 1796085300000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@riverline.example>, <https://riverline.example/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hello,  River Bulletin — Issue 07  Reed cover along the river is changing, making it worth noting how the vege"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello,\n\nRiver Bulletin — Issue 07\n\nReed cover along the river is changing, making it worth noting how the vegetation is shifting over time. The chart referenced in this issue provides the numerical comparison; this paragraph does not reproduce those figures. Together, the note and chart offer a concise view of the change for readers following the river’s reed cover.\n\nBest,\nMara Ellis\nRiverline Bulletin"
+    }
+  },
+  {
+    "id": "lw-37",
+    "source": "lw-challenge-096-v0",
+    "job": "record",
+    "alsoOk": [],
+    "hard": false,
+    "why": "A donation receipt to keep.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "donors@northbridge-trust.example",
+          "name": "Northbridge Community Trust"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Receipt GIVE-51: 26 Units for Roof Repairs",
+        "date": 1796085360000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Dear Mara,  Receipt Confirmation  Thank you for your donation. Receipt GIVE-51 confirms 26 units for roof repa"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Dear Mara,\n\nReceipt Confirmation\n\nThank you for your donation. Receipt GIVE-51 confirms 26 units for roof repairs. The full donation has been allocated to the roof repair fund for the planned work at the Alder Lane Community Hall.\n\nOur finance team at Northbridge Community Trust has recorded the allocation, and we’ll send a brief update once the repair schedule is confirmed. Please keep receipt GIVE-51 for your records.\n\nRegards,\nElliot Shaw\nDonor Services\nNorthbridge Community Trust\nelliot.shaw@northbridge.example.org"
+    }
+  },
+  {
+    "id": "lw-38",
+    "source": "lw-records-alerts-offers-013-v0",
+    "job": "record",
+    "alsoOk": ["update"],
+    "hard": true,
+    "why": "A pledge confirmation; no payment yet and nothing to do now.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "donors@larchlantern.example",
+          "name": "Larch Lantern Fund"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Thank you for your $40 monthly pledge",
+        "date": 1796085420000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Dear Maya,  Thank you for your commitment to Larch Lantern Fund. We’ve recorded your pledge as follows:  Month"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Dear Maya,\n\nThank you for your commitment to Larch Lantern Fund. We’ve recorded your pledge as follows:\n\nMonthly amount: $40\nStart month: January\nPayment status: First payment not yet collected\n\nYour monthly commitment will support the fund’s community programs. We’ll follow up with details about arranging your first payment; no payment has been processed yet. If you’d like to update the amount or timing, simply reply to this email.\n\nWe’re grateful for your generosity and glad to have your support.\n\nWarmly,\nElena Ruiz\nDonor Relations\nLarch Lantern Fund\nelena.ruiz@larchlantern.example.org"
+    }
+  },
+  {
+    "id": "lw-39",
+    "source": "lw-records-alerts-offers-026-v0",
+    "job": "record",
+    "alsoOk": ["update"],
+    "hard": false,
+    "why": "Confirms an address change the reader asked for; nothing to do.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "support@willowdock.example",
+          "name": "Willow Dock Services"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your mailing address change is recorded",
+        "date": 1796085480000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hello Morgan,  We’ve recorded the mailing address change you requested for your Willow Dock Services account. "
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Morgan,\n\nWe’ve recorded the mailing address change you requested for your Willow Dock Services account. Starting November 12, account correspondence will be sent to your new mailing address.\n\nFor your privacy, we have not included the street address in this confirmation. No further action is needed if this update matches your request.\n\nIf you did not request this change or need to correct it, please contact our account support team at support@example.org.\n\nThank you,\nElena Marsh\nAccount Support\nWillow Dock Services"
+    }
+  },
+  {
+    "id": "lw-40",
+    "source": "lw-records-alerts-offers-241-v0",
+    "job": "record",
+    "alsoOk": [],
+    "hard": false,
+    "why": "A paid-in-full order receipt.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "orders@northline-outdoors.example",
+          "name": "Northline Outdoor Supply"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Receipt for your sleeping bag order BR-48217",
+        "date": 1796085540000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hello Maya,  1. Your order, reference BR-48217, includes one Ridgeway sleeping bag in size Regular. 2. The sal"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Maya,\n\n1. Your order, reference BR-48217, includes one Ridgeway sleeping bag in size Regular.\n2. The sale total was $54.00, and payment is complete. No balance is due.\n3. Our receipt records the size and order reference above for your records.\n\nThank you for shopping with Northline Outdoor Supply. If you have a question about your receipt or order, reply to this email or contact us at help@northlineoutdoors.example.org.\n\nRegards,\nEli Warren\nNorthline Outdoor Supply"
+    }
+  },
+  {
+    "id": "lw-41",
+    "source": "lw-records-alerts-offers-219-v0",
+    "job": "record",
+    "alsoOk": ["update"],
+    "hard": false,
+    "why": "Return accepted and refund issued; case closed.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "care@willowandbrine.example",
+          "name": "Willow & Brine Soap Studio"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Return accepted and $19 refund issued",
+        "date": 1796085600000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hello Maya,  Your return of the unused gift set has been accepted. A $19 refund has been issued to your origin"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Maya,\n\nYour return of the unused gift set has been accepted. A $19 refund has been issued to your original payment method. Your return case is now closed; no further action is required.\n\nPlease allow your payment provider time to post the refund. If you have questions, contact us at help@willowandbrine.example.org.\n\nWillow & Brine Soap Studio\nCustomer Care"
+    }
+  },
+  {
+    "id": "lw-42",
+    "source": "lw-records-alerts-offers-229-v0",
+    "job": "record",
+    "alsoOk": [],
+    "hard": false,
+    "why": "A refund receipt for a canceled show.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "boxoffice@briarlantern.example",
+          "name": "Briar Lantern Theatre"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Refund completed: $27 for three seats",
+        "date": 1796085660000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Dear Mara,  Refund receipt Briar Lantern Theatre  Show status: Canceled Seats covered: 3 Total refund: $27 Ref"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Dear Mara,\n\nRefund receipt\nBriar Lantern Theatre\n\nShow status: Canceled\nSeats covered: 3\nTotal refund: $27\nRefund status: Completed\nCredit voucher: None substituted\n\nYour $27 refund for all three seats has been completed. This notice records a completed refund, not an amount still due to you. No credit voucher was issued in place of the refund.\n\nWe’re sorry the show was canceled and appreciate your understanding. Please keep this receipt for your records. If you have questions about this notice, contact our box office at boxoffice@example.org.\n\nBriar Lantern Theatre\nBox Office"
+    }
+  },
+  {
+    "id": "lw-43",
+    "source": "lw-records-alerts-offers-099-v0",
+    "job": "record",
+    "alsoOk": [],
+    "hard": false,
+    "why": "A gift certificate redemption receipt with the remaining balance.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "hello@juniperlane-cinema.example",
+          "name": "Juniper Lane Cinema"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Gift Certificate Redemption Receipt",
+        "date": 1796085720000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hello,  Your $25 gift certificate was redeemed for $14 toward your cinema purchase. The remaining certificate "
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello,\n\nYour $25 gift certificate was redeemed for $14 toward your cinema purchase. The remaining certificate balance is $11.\n\nThank you for supporting Juniper Lane Cinema.\n\nQuestions? Contact us at hello@juniperlanecinema.example.org."
+    }
+  },
+  {
+    "id": "lw-44",
+    "source": "lw-records-alerts-offers-115-v0",
+    "job": "record",
+    "alsoOk": ["other"],
+    "hard": true,
+    "why": "A stallholder receipt with an optional upsell; the receipt is the point.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "office@alderthread-guild.example",
+          "name": "Alder & Thread Guild"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your stallholder receipt and optional catalog listing",
+        "date": 1796085780000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hello Morgan,  Alder & Thread Guild has issued your stallholder receipt for the upcoming makers’ fair. The rec"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Morgan,\n\nAlder & Thread Guild has issued your stallholder receipt for the upcoming makers’ fair. The receipt records your stallholder place; it does not indicate any payment status beyond what is shown on the receipt.\n\nIf you’d like additional visibility, you can purchase a separate printed catalog placement for $15 per listing. Each listing gives visitors another way to find your work in the event catalog. This is optional and has not been added to your account. Reply to this email if you’d like us to reserve a placement or have questions.\n\nBest,\nRiley Chen\nAlder & Thread Guild Office"
+    }
+  },
+  {
+    "id": "lw-45",
+    "source": "lw-records-alerts-offers-135-v0",
+    "job": "record",
+    "alsoOk": ["other"],
+    "hard": true,
+    "why": "A paid service receipt with an optional upsell.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "hello@harborlight-bikes.example",
+          "name": "Harborlight Bicycle Cooperative"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Wheel truing payment received; optional winter lights",
+        "date": 1796085840000,
+        "list": {
+          "autoSubmitted": "auto-generated"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.updates"],
+        "snippet": "Hi Maya,  Thanks for bringing your bicycle to Harborlight Bicycle Cooperative. The wheel-truing service is com"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Maya,\n\nThanks for bringing your bicycle to Harborlight Bicycle Cooperative. The wheel-truing service is complete, and we’ve received your payment. If you’re preparing for darker, colder rides, we also have an optional winter lighting bundle available.\n\n- Wheel truing: $24 — paid in full\n- Winter lighting bundle: $16 — optional, not yet purchased\n\nThe bundle includes front and rear lights to help you stay visible on winter commutes. Reply to this email or ask at the shop if you’d like to add it; there’s no change to your completed service payment unless you choose to buy the bundle.\n\nBest,\nJonah Lee\nHarborlight Bicycle Cooperative\nhello@harborlight.example.org"
+    }
+  },
+  {
+    "id": "lw-46",
+    "source": "lw-records-alerts-offers-100-v0",
+    "job": "other",
+    "alsoOk": ["update"],
+    "hard": true,
+    "why": "A general reopening note used to sell a membership; nothing specific to the reader.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "news@lanternlane-cinema.example",
+          "name": "Lantern Lane Cinema"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Our refurbished box office counter is open again",
+        "date": 1796085900000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@lanternlane-cinema.example>, <https://lanternlane-cinema.example/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"],
+        "snippet": "Hello,  The box office counter at Lantern Lane Cinema has reopened after refurbishment. You can now buy ticket"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello,\n\nThe box office counter at Lantern Lane Cinema has reopened after refurbishment. You can now buy tickets in person again during our regular opening hours; online booking remains available as usual.\n\nIf you often plan ahead, consider joining our Advance Booking Membership for $10 per year. Members can book tickets in advance, making it easier to secure seats for popular screenings. Membership is optional and does not include tickets; you’ll still purchase admission separately.\n\nVisit the counter on your next visit or email boxoffice@lanternlane.example.org to ask about joining. We look forward to welcoming you back.\n\nBest,\nMara Ellis\nLantern Lane Cinema"
+    }
+  },
+  {
+    "id": "lw-47",
+    "source": "lw-records-alerts-offers-108-v0",
+    "job": "other",
+    "alsoOk": [],
+    "hard": true,
+    "why": "An upsell for an aquarium bundle, sent from a staff member's name with no bulk headers.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "avery.chen@harborfinch-pets.example",
+          "name": "Avery Chen"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Optional aquarium starter accessory bundle for $29",
+        "date": 1796085960000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"],
+        "snippet": "Hello Morgan,  Your current order does not include aquarium equipment or live animals. If you’re setting up a "
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello Morgan,\n\nYour current order does not include aquarium equipment or live animals. If you’re setting up a tank, Harbor Finch Pet Supply’s aquarium starter accessory bundle is available for $29. It contains a net, thermometer, and scraper; no live animals are included.\n\nThis optional bundle can help you keep basic maintenance tools together. Reply to this email or contact our service desk at help@harborfinch.example.org if you’d like to ask about adding it to a future purchase. No changes will be made to your order unless you request them.\n\nBest,\nAvery Chen\nCustomer Service\nHarbor Finch Pet Supply"
+    }
+  },
+  {
+    "id": "lw-48",
+    "source": "lw-records-alerts-offers-134-v0",
+    "job": "other",
+    "alsoOk": [],
+    "hard": true,
+    "why": "A sales pitch for a repair kit from a staff member's address, no bulk headers.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "maya.chen@riverside-bikes.example",
+          "name": "Maya Chen"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Add a $7 puncture repair kit to your next order",
+        "date": 1796086020000,
+        "list": {},
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox"],
+        "snippet": "Hello,  Keep a simple puncture repair kit on hand for your next ride. The kit includes patches, tire levers, a"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello,\n\nKeep a simple puncture repair kit on hand for your next ride. The kit includes patches, tire levers, and adhesive, and costs $7. It can help you handle a flat without waiting for a repair stop.\n\nWould you like to add one to your next cooperative order? Reply to this email, and I’ll arrange it.\n\nBest,\nMaya Chen\nRiverside Bicycle Cooperative"
+    }
+  },
+  {
+    "id": "lw-49",
+    "source": "lw-records-alerts-offers-130-v0",
+    "job": "other",
+    "alsoOk": [],
+    "hard": false,
+    "why": "A promotion for paid evening classes.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "news@willowbridge-studio.example",
+          "name": "Willowbridge Language Studio"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "More evening class places now available—$15 per session",
+        "date": 1796086080000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@willowbridge-studio.example>, <https://willowbridge-studio.example/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"],
+        "snippet": "Hi Clara,  There’s now more room to build your language skills after work. Willowbridge Language Studio has op"
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hi Clara,\n\nThere’s now more room to build your language skills after work. Willowbridge Language Studio has opened its second classroom, increasing capacity for our evening classes and making additional paid enrollment places available.\n\nSessions remain $15 each at our standard price. The extra classroom means more evening places—not unlimited availability—so enrollment is still subject to space in your chosen class.\n\nIf you’d like to join, reply with the language you want to study and your preferred evening. We’ll confirm available options and explain how to enroll before you decide whether to purchase sessions. No place has been booked for you.\n\nBest,\nMaren Ellis\nWillowbridge Language Studio"
+    }
+  },
+  {
+    "id": "lw-50",
+    "source": "lw-records-alerts-offers-210-v0",
+    "job": "other",
+    "alsoOk": [],
+    "hard": false,
+    "why": "A promotion for a paid scanning upgrade.",
+    "input": {
+      "message": {
+        "from": {
+          "address": "news@meridian-docs.example",
+          "name": "Meridian Document Services"
+        },
+        "to": [
+          {
+            "address": "me@home.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Color scanning is now available for $0.05 per page",
+        "date": 1796086140000,
+        "list": {
+          "precedence": "bulk",
+          "listId": "(present)",
+          "listUnsubscribe": "<mailto:leave@meridian-docs.example>, <https://meridian-docs.example/leave>"
+        },
+        "flags": {
+          "seen": false,
+          "flagged": false,
+          "answered": false,
+          "draft": false,
+          "fromMe": false
+        },
+        "roles": ["inbox", "category.promotions"],
+        "snippet": "Hello,  We’ve installed new scanning equipment, and color scanning is now available through Meridian Document "
+      },
+      "self": ["me@home.example"],
+      "knownCorrespondent": false,
+      "userReplied": false,
+      "userEndedThread": false,
+      "text": "Hello,\n\nWe’ve installed new scanning equipment, and color scanning is now available through Meridian Document Services. If color would make your charts, photos, or marked-up pages easier to review, you can request this optional upgrade for $0.05 per page. Standard scanning remains available; color is not added unless you choose it.\n\nTo request color scanning or ask about a job, reply to this email or contact us at service@meridiandocuments.example.org. Please include the document volume and your preferred delivery date so we can confirm the details before work begins.\n\nBest,\nLena Ortiz\nMeridian Document Services"
+    }
+  }
+]

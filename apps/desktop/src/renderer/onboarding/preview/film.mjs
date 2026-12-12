@@ -4,7 +4,8 @@
 //   node src/renderer/onboarding/preview/film.mjs [outDir] [--base http://127.0.0.1:5282] [--only walkthrough]
 // Films:
 //   walkthrough.webm (<60 s, keyboard only): Welcome Return → type an address, Return → connect (stand-in) →
-//     Continue → AI step's Continue → the consent card's Allow → Finish setup → first sync with live progress →
+//     Continue → AI step's Continue → the consent card's Allow → Voice and permissions' Continue (nothing asked) →
+//     the first look's Continue → Finish setup → first sync with live progress →
 //     Esc opens Aplos (the mail pane's first-mail line).
 //   reconnect.webm (<30 s, keyboard only): the status slot's due line → Reconnect → the sheet's waiting →
 //     "Reconnected" toast.
@@ -80,6 +81,12 @@ async function filmWalkthrough(browser) {
   await waitText(page, 'Set up AI');
   await sleep(1400);
   await page.keyboard.press('Enter'); // Continue → Voice and permissions
+  await waitText(page, 'Voice and permissions');
+  await sleep(1400);
+  await page.keyboard.press('Enter'); // Continue, asking nothing → the first look at Home
+  await waitText(page, 'Your Home, sorted');
+  await sleep(1400);
+  await page.keyboard.press('Enter'); // Continue → the keys
   await waitButton(page, 'Finish setup');
   await sleep(1200);
   await page.keyboard.press('Enter'); // → first sync

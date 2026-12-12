@@ -20,8 +20,11 @@ export const aiProviderIds = [
   'custom',
 ] as const;
 export const AiProviderId = openEnum(aiProviderIds);
-/** The features the owner picks a provider and model for in Settings → AI. Voice needs speech to text (Groq or OpenAI). */
-export const aiFeatures = ['ask', 'summaries', 'drafts', 'plans', 'voice'] as const;
+/**
+ * The features the owner picks a provider and model for in Settings → AI. Voice needs speech to text (Groq or OpenAI).
+ * Sorting is the decider (RETHINK.md Part 1 item 10).
+ */
+export const aiFeatures = ['ask', 'summaries', 'sorting', 'drafts', 'plans', 'voice'] as const;
 export const AiFeature = openEnum(aiFeatures);
 
 export const ModelRef = z.object({ provider: AiProviderId, model: line(200) });

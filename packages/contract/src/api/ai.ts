@@ -31,7 +31,7 @@ import {
 } from '../schemas/ai';
 import { SetupStatus } from '../schemas/session';
 import { SectionName } from '../panels/manifest';
-import { PanelRecord } from '../panels/protocol';
+import { BlockOffer, PanelRecord, RsvpAnswer } from '../panels/protocol';
 
 const provider = choice([
   'groq',
@@ -60,13 +60,6 @@ const RecordUndo = z.object({
   conversationId: Id,
   historyId: z.nullable(Count),
   newest: z.nullable(Count),
-});
-/** "Do this for all from this sender / of this kind": the block file a yes would write, as JSON text. */
-const BlockOffer = z.object({
-  scope: choice(['sender', 'kind']),
-  kind: choice(['section', 'treatment']),
-  name: SectionName,
-  block: text(10_000),
 });
 
 export const ai = area('ai', {
@@ -283,6 +276,20 @@ export const ai = area('ai', {
     scope: 'triage',
     input: z.object({ opId: OpId, undo: RecordUndo }),
     output: z.object({ receipt: Receipt }),
+  },
+  'Record/rsvp': {
+    summary:
+      'Answer the calendar invitation linked to a conversation (Yes, Maybe or No); resolves the event by its local ICS UID and holds the reply through the calendar undo window like Event/rsvp.',
+    kind: 'command',
+    scope: 'send',
+    audit: true,
+    input: z.object({
+      opId: OpId,
+      conversationId: Id,
+      answer: RsvpAnswer,
+      notify: z.optional(bool()),
+    }),
+    output: Receipt,
   },
 });
 

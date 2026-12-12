@@ -1,4 +1,5 @@
 import type { Settings } from '@aplos/contract';
+import { defaultSettings } from '../runtime/settings';
 import type { CommitExtension, CommitExtensionTx } from '../store/port';
 import { StoreError } from '../store/port';
 
@@ -12,12 +13,28 @@ import { StoreError } from '../store/port';
 /** The features background jobs run on: summaries, plans, and drafts for follow-ups (R2B-4). */
 const backgroundFeatures = ['summaries', 'plans', 'drafts'] as const;
 
+/** Sorting's default (the DECISIONS.md pair on Groq). */
+const SORTING_DEFAULT = defaultSettings().ai.features.sorting!;
+
+type Choice = { provider: string; model: string };
+const same = (a: Choice, b: Choice) => a.provider === b.provider && a.model === b.model;
+
+/** Sorting sends mail where it went before it had its own row (it followed Summaries; on Groq, the pair), so a grant
+ * from then still covers it; anything else is a new place for mail to go and asks again. */
+function sortingAsBefore(summaries: Choice, sorting: Choice): boolean {
+  return summaries.provider === SORTING_DEFAULT.provider
+    ? same(sorting, SORTING_DEFAULT)
+    : same(sorting, summaries);
+}
+
 /** What a grant covers: each background feature's provider, model and that provider's address ORIGIN+path
  * (a scheme flip on one host, or a different path on a shared gateway, re-asks). */
 export function consentKey(ai: Settings['ai']): string {
-  return backgroundFeatures
-    .map(feature => {
-      const { provider, model } = ai.features[feature];
+  const sorting = ai.features.sorting ?? SORTING_DEFAULT;
+  const choices: Choice[] = backgroundFeatures.map(feature => ai.features[feature]);
+  if (!sortingAsBefore(ai.features.summaries, sorting)) choices.push(sorting);
+  return choices
+    .map(({ provider, model }) => {
       const address = ai.providers[provider]?.address;
       let where = '';
       try {

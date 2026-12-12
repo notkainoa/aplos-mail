@@ -349,3 +349,14 @@ test('Thread/why for every Do now thread with a to-do reads as asked-something a
     'the demo shows a Do now Why with its to-do',
   );
 });
+
+test('Ai/status reports all six features including sorting', async () => {
+  const { call } = start('demo');
+  const status = await call('Ai/status', {});
+  assert.deepEqual(
+    status.features.map(f => f.feature),
+    ['ask', 'summaries', 'sorting', 'drafts', 'plans', 'voice'],
+  );
+  const sorting = status.features.find(f => f.feature === 'sorting');
+  assert.deepEqual(sorting?.model, { provider: 'groq', model: 'openai/gpt-oss-20b' });
+});

@@ -86,6 +86,7 @@ function eventRow(f: EventFacts): EventRow {
     endUtc: epochOf(f.end),
     allDay: f.allDay,
     data: f.raw,
+    ...(f.uid ? { uid: f.uid } : {}),
   };
 }
 
