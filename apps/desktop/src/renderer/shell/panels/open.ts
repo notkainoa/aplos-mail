@@ -3,6 +3,7 @@
  * A command run while the panel is not showing opens it first and reaches the panel once it has said hello.
  */
 import { navigate, type Screen } from '../index';
+import type { PanelTheme } from '@aplos/contract/panels/protocol';
 import type { PanelWall } from './wall';
 import { mayLoad, type InstalledPanel } from './installs';
 
@@ -66,4 +67,9 @@ export function panelGreeted(name: string, wall: PanelWall): void {
 /** The panel's wall closed (the frame reloaded or left the pane). */
 export function panelGone(name: string, wall: PanelWall): void {
   if (walls.get(name) === wall) walls.delete(name);
+}
+
+/** The core re-themed (a theme block, a fallback to Paper, light or night): every panel that said hello gets it. */
+export function themePanels(theme: PanelTheme): void {
+  for (const wall of [...walls.values()]) wall.theme(theme);
 }
