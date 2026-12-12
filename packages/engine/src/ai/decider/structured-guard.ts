@@ -49,10 +49,15 @@ const INJECTION_MARKERS = [
 ];
 
 const ISO_DATE_TIME =
-  /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2})?(?:\.\d{1,9})?(?:[Zz]|[+-]\d{2}:?\d{2})?))?$/;
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T ]((\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d{1,9})?(?:([Zz])|([+-])(\d{2}):?(\d{2}))?))?$/;
+
+const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
+
+const DISALLOWED_CONTROL_CHAR = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 /** 1:1 ASCII-only lowercase (`A`-`Z` -> `a`-`z`). Guaranteed to preserve UTF-16 length and indices. */
 export function asciiLower(value: string): string {
+  if (!/[A-Z]/.test(value)) return value;
   let out = '';
   let last = 0;
   for (let i = 0; i < value.length; i += 1) {
@@ -85,28 +90,112 @@ export function findTagEnd(html: string, from: number, maxScan?: number): number
   return -1;
 }
 
-/** Returns true when a character can legally terminate an HTML tag name (`>`, `/` or whitespace). */
-export function isTagBoundary(ch: string | undefined): boolean {
-  return ch === undefined || ch === '>' || ch === '/' || ch.charCodeAt(0) <= 32;
+/** Returns true when a UTF-16 code unit can legally terminate an HTML tag name (`>`, `/` or whitespace). */
+export function isTagBoundaryCode(code: number): boolean {
+  return code <= 32 || code === 62 || code === 47;
 }
 
-/** Finds `</tagName...>` with a valid tag-name boundary (`[\s/>]`) in linear time. */
+/** Returns true when a character can legally terminate an HTML tag name (`>`, `/` or whitespace). */
+export function isTagBoundary(ch: string | undefined): boolean {
+  return ch === undefined || isTagBoundaryCode(ch.charCodeAt(0));
+}
+
+/** Reads only the closing flag, tag name, and name-end offset from an already ASCII-lowercased HTML tag slice. */
+export function readTagHeadName(
+  lower: string,
+  start: number,
+  end: number,
+): { tagName: string; closing: boolean; nameEnd: number } {
+  let i = start;
+  while (i < end && lower.charCodeAt(i) <= 32) i += 1;
+  const closing = i < end && lower.charCodeAt(i) === 47;
+  if (closing) {
+    i += 1;
+    while (i < end && lower.charCodeAt(i) <= 32) i += 1;
+  }
+  const nameStart = i;
+  while (i < end && !isTagBoundaryCode(lower.charCodeAt(i))) i += 1;
+  return { tagName: lower.slice(nameStart, i), closing, nameEnd: i };
+}
+
+/** Parses an HTML tag's inner slice (between `<` and `>`) into its lowercased name, closing flag and attribute text. */
+export function parseTagHead(tagSlice: string): {
+  tagName: string;
+  attrText: string;
+  closing: boolean;
+} {
+  const trimmed = tagSlice.trimStart();
+  const closing = trimmed.startsWith('/');
+  const body = closing ? trimmed.slice(1).trimStart() : trimmed;
+  let nameEnd = 0;
+  while (nameEnd < body.length && !isTagBoundary(body[nameEnd])) nameEnd += 1;
+  return {
+    tagName: asciiLower(body.slice(0, nameEnd)),
+    attrText: body.slice(nameEnd),
+    closing,
+  };
+}
+
+/** Returns true when `lower[nameStart..nameEnd]` equals the ASCII-lowercase `expected` tag name without slicing. */
+export function matchesLowerTag(
+  lower: string,
+  nameStart: number,
+  nameEnd: number,
+  expected: string,
+): boolean {
+  return nameEnd - nameStart === expected.length && lower.startsWith(expected, nameStart);
+}
+
+/** Finds the end `>` index of the matching closing tag (e.g. `'</script'`) without allocating, or -1 if absent. */
+export function findClosingTagEnd(lower: string, closeNeedle: string, from: number): number {
+  let pos = from;
+  const nlen = closeNeedle.length;
+  while (pos < lower.length) {
+    const start = lower.indexOf(closeNeedle, pos);
+    if (start < 0) return -1;
+    const afterIdx = start + nlen;
+    if (afterIdx >= lower.length || isTagBoundaryCode(lower.charCodeAt(afterIdx))) {
+      const end = lower.indexOf('>', afterIdx);
+      return end < 0 ? lower.length - 1 : end;
+    }
+    pos = afterIdx;
+  }
+  return -1;
+}
+
+/** Finds `</tagName...>` with a valid tag-name boundary (`[\s/>]`), optionally bounded to `maxStart`. */
 export function findClosingTag(
   lower: string,
   tagName: string,
   from: number,
+  maxStart?: number,
 ): { start: number; end: number } | undefined {
   const needle = `</${tagName}`;
-  let pos = from;
-  while (pos < lower.length) {
-    const start = lower.indexOf(needle, pos);
-    if (start < 0) return undefined;
+  const hasLimit = maxStart !== undefined;
+  const windowEnd = hasLimit ? Math.min(lower.length, maxStart + needle.length + 1) : lower.length;
+  const haystack = hasLimit ? lower.slice(from, windowEnd) : lower;
+  const offset = hasLimit ? from : 0;
+  let pos = hasLimit ? 0 : from;
+  while (pos < haystack.length) {
+    const rel = haystack.indexOf(needle, pos);
+    if (rel < 0) return undefined;
+    const start = offset + rel;
+    if (hasLimit && start > maxStart) return undefined;
     const afterIdx = start + needle.length;
-    if (isTagBoundary(lower[afterIdx])) {
+    if (afterIdx >= lower.length || isTagBoundaryCode(lower.charCodeAt(afterIdx))) {
+      if (hasLimit) {
+        const gtWindow = lower.slice(
+          afterIdx,
+          Math.min(lower.length, afterIdx + MAX_OPEN_TAG_CHARS),
+        );
+        const relGt = gtWindow.indexOf('>');
+        if (relGt < 0) return undefined;
+        return { start, end: afterIdx + relGt };
+      }
       const end = lower.indexOf('>', afterIdx);
       return { start, end: end < 0 ? lower.length - 1 : end };
     }
-    pos = afterIdx;
+    pos = rel + needle.length;
   }
   return undefined;
 }
@@ -165,20 +254,7 @@ export function scanTagAttrs(attrs: string): TagAttr[] {
 }
 
 function hasControlChar(value: string): boolean {
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
-    if (
-      code < 32 ||
-      code === 127 ||
-      code === 0x2028 ||
-      code === 0x2029 ||
-      (code >= 0x202a && code <= 0x202e) ||
-      (code >= 0x2066 && code <= 0x2069)
-    ) {
-      return true;
-    }
-  }
-  return false;
+  return DISALLOWED_CONTROL_CHAR.test(value);
 }
 
 /** Returns a trimmed verbatim fact value, or undefined when empty, multiline, oversized or adversarial. */
@@ -186,21 +262,54 @@ export function cleanFactValue(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
   const value = raw.trim();
   if (!value || value.length > MAX_FACT_LEN) return undefined;
-  if (hasControlChar(value)) return undefined;
+  if (hasControlChar(raw)) return undefined;
   if (INJECTION_MARKERS.some(pattern => pattern.test(value))) return undefined;
   return value;
 }
 
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1) return false;
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const maxDay = month === 2 && isLeap ? 29 : MONTH_DAYS[month - 1];
+  return day <= maxDay;
+}
+
+function isValidTimeAndOffset(
+  hourStr: string,
+  minStr: string,
+  secStr: string | undefined,
+  tzHourStr: string | undefined,
+  tzMinStr: string | undefined,
+): boolean {
+  const hour = Number(hourStr);
+  const minute = Number(minStr);
+  if (hour > 23 || minute > 59) return false;
+  if (secStr !== undefined && Number(secStr) > 59) return false;
+  if (tzHourStr !== undefined && tzMinStr !== undefined) {
+    const tzHour = Number(tzHourStr);
+    const tzMin = Number(tzMinStr);
+    if (tzMin > 59) return false;
+    if (tzHour > 14 || (tzHour === 14 && tzMin > 0)) return false;
+  }
+  return true;
+}
+
 /**
  * Splits an ISO-8601 date or datetime string into exact verbatim date and optional time components,
- * preserving fractional seconds and timezone offsets (`Z` or `±HH:MM`) verbatim.
+ * validating calendar, clock and timezone offset ranges while preserving fractional seconds and
+ * timezone offsets (`Z` or `±HH:MM`) verbatim.
  */
 export function splitIsoDateTime(raw: string): { date: string; time?: string } | undefined {
   const value = cleanFactValue(raw);
   if (!value) return undefined;
   const match = ISO_DATE_TIME.exec(value);
   if (!match) return undefined;
-  return match[2] ? { date: match[1], time: match[2] } : { date: match[1] };
+  if (!isValidCalendarDate(Number(match[1]), Number(match[2]), Number(match[3]))) return undefined;
+  if (match[4] && !isValidTimeAndOffset(match[5], match[6], match[7], match[10], match[11])) {
+    return undefined;
+  }
+  const date = `${match[1]}-${match[2]}-${match[3]}`;
+  return match[4] ? { date, time: match[4] } : { date };
 }
 
 /** Maps a normalized HTML/text label to a treatment fact name and kind. */

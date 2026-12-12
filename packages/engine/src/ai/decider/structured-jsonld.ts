@@ -2,8 +2,8 @@ import {
   asciiLower,
   cleanFactValue,
   findClosingTag,
-  findTagEnd,
-  isTagBoundary,
+  findClosingTagEnd,
+  matchesLowerTag,
   MAX_HTML_CHARS,
   MAX_OPEN_TAG_CHARS,
   scanTagAttrs,
@@ -44,41 +44,99 @@ function isJsonLdTag(attrs: string): boolean {
   return false;
 }
 
-/** Linear O(n) scan of `<script type="application/ld+json">...</script>` blocks with strict caps. */
+function fastTagEnd(html: string, from: number, maxScan: number): number {
+  const gt = html.indexOf('>', from);
+  return gt >= 0 && gt - from < maxScan ? gt : -1;
+}
+
+function scanTagEnd(html: string, from: number, maxScan: number): number {
+  const limit = Math.min(html.length, from + maxScan);
+  let quote = 0;
+  for (let i = from; i < limit; i += 1) {
+    const ch = html.charCodeAt(i);
+    if (quote !== 0) {
+      if (ch === quote) quote = 0;
+    } else if (ch === 34 || ch === 39) {
+      quote = ch;
+    } else if (ch === 62) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function skipTagName(lower: string, start: number, end: number): number {
+  let i = start;
+  while (i < end) {
+    const c = lower.charCodeAt(i);
+    if (c <= 32 || c === 62 || c === 47) break;
+    i += 1;
+  }
+  return i;
+}
+
+function consumeScriptOrStyle(
+  bounded: string,
+  lower: string,
+  nameStart: number,
+  nameEnd: number,
+  rawGt: number,
+  gt: number,
+  blocks: string[],
+): number {
+  if (matchesLowerTag(lower, nameStart, nameEnd, 'style')) {
+    const closeEnd = findClosingTagEnd(lower, '</style', gt + 1);
+    return closeEnd < 0 ? bounded.length : closeEnd + 1;
+  }
+  if (!matchesLowerTag(lower, nameStart, nameEnd, 'script')) return gt + 1;
+  if (rawGt < 0 || nameEnd >= gt) {
+    const closeEnd = findClosingTagEnd(lower, '</script', gt + 1);
+    return closeEnd < 0 ? bounded.length : closeEnd + 1;
+  }
+  const close = findClosingTag(lower, 'script', gt + 1);
+  if (!close) return bounded.length;
+  if (isJsonLdTag(bounded.slice(nameEnd, gt))) {
+    const content = bounded.slice(gt + 1, close.start).trim();
+    if (content && content.length <= MAX_JSONLD_CHARS) blocks.push(content);
+  }
+  return close.end + 1;
+}
+
+/** Single-pass, quote-aware O(n) HTML tag tokenizer for `<script type="application/ld+json">` blocks. */
 function findJsonLdBlocks(html: string): string[] {
   const bounded = html.length > MAX_HTML_CHARS ? html.slice(0, MAX_HTML_CHARS) : html;
   const lower = asciiLower(bounded);
+  if (!lower.includes('<script') || !lower.includes('ld+json')) return [];
+  const hasQuotes = bounded.includes('"') || bounded.includes("'");
+  const openTagScan = MAX_OPEN_TAG_CHARS * 2;
   const blocks: string[] = [];
   let pos = 0;
 
-  while (pos < lower.length && blocks.length < MAX_SCRIPT_BLOCKS) {
-    const start = lower.indexOf('<script', pos);
-    if (start < 0) break;
-    const commentStart = bounded.indexOf('<!--', pos);
-    if (commentStart >= 0 && commentStart < start) {
-      const commentEnd = bounded.indexOf('-->', commentStart + 4);
+  while (pos < bounded.length && blocks.length < MAX_SCRIPT_BLOCKS) {
+    const lt = bounded.indexOf('<', pos);
+    if (lt < 0) break;
+
+    if (bounded.startsWith('<!--', lt)) {
+      const commentEnd = bounded.indexOf('-->', lt + 4);
       pos = commentEnd < 0 ? bounded.length : commentEnd + 3;
       continue;
     }
-    if (!isTagBoundary(lower[start + 7])) {
-      pos = start + 7;
+
+    const rawGt = hasQuotes
+      ? scanTagEnd(bounded, lt + 1, openTagScan)
+      : fastTagEnd(bounded, lt + 1, openTagScan);
+    const gt = rawGt < 0 ? bounded.indexOf('>', lt + 1) : rawGt;
+    if (gt < 0) break;
+
+    let i = lt + 1;
+    while (i < gt && lower.charCodeAt(i) <= 32) i += 1;
+    if (i < gt && lower.charCodeAt(i) === 115) {
+      const nameEnd = skipTagName(lower, i, gt);
+      pos = consumeScriptOrStyle(bounded, lower, i, nameEnd, rawGt, gt, blocks);
       continue;
     }
-    const openEnd = findTagEnd(bounded, start + 7, MAX_OPEN_TAG_CHARS);
-    if (openEnd < 0) {
-      pos = start + 7;
-      continue;
-    }
-    const close = findClosingTag(lower, 'script', openEnd + 1);
-    if (!close) break;
-    const attrs = bounded.slice(start + 7, openEnd);
-    if (isJsonLdTag(attrs)) {
-      const content = bounded.slice(openEnd + 1, close.start).trim();
-      if (content && content.length <= MAX_JSONLD_CHARS) {
-        blocks.push(content);
-      }
-    }
-    pos = close.end + 1;
+
+    pos = gt + 1;
   }
   return blocks;
 }
@@ -155,7 +213,11 @@ function reservationPlace(node: JsonObject, target: JsonObject | undefined): str
     if (arrival) return arrival;
     const departure = airportLabel(target.departureAirport);
     if (departure) return departure;
-    const station = stringOrName(target.arrivalStation) ?? stringOrName(target.departureStation);
+    const station =
+      stringOrName(target.arrivalStation) ??
+      stringOrName(target.departureStation) ??
+      stringOrName(target.arrivalBusStop) ??
+      stringOrName(target.departureBusStop);
     if (station) return station;
     const location = stringOrName(target.location);
     if (location) return location;
@@ -174,6 +236,8 @@ function extractReservation(node: JsonObject, entities: EntityGroup[]): void {
   const target = isObject(node.reservationFor) ? node.reservationFor : undefined;
   const code =
     scalarString(target?.flightNumber) ??
+    scalarString(target?.trainNumber) ??
+    scalarString(target?.busNumber) ??
     scalarString(node.flightNumber) ??
     scalarString(node.reservationNumber) ??
     scalarString(node.reservationId) ??

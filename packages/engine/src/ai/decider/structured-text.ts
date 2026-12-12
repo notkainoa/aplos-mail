@@ -33,7 +33,7 @@ const CARRIER_LABELED = new RegExp(
   'i',
 );
 const CARRIER_KNOWN =
-  /\b(UPS|FedEx|USPS|DHL Express|DHL|Royal Mail|Canada Post|Australia Post|OnTrac|LaserShip|Amazon Logistics|DPD|Evri|PostNL|Purolator)\b/;
+  /\b(UPS|FedEx|USPS|DHL Express|DHL|Royal Mail|Canada Post|Australia Post|OnTrac|LaserShip|Amazon Logistics|DPD|Evri|PostNL|Purolator)\b/i;
 const ARRIVAL_DATE = new RegExp(
   `\\b(?:arriv(?:es?|ing)(?:\\s{1,4}(?:on|by))?|arrival(?:\\s{1,4}date)?|expected(?:\\s{1,4}(?:delivery|arrival))?(?:\\s{1,4}date)?|estimated\\s{1,4}(?:delivery|arrival)(?:\\s{1,4}date)?|delivery\\s{1,4}date|delivered(?:\\s{1,4}(?:on|by))?)${SEP_COLON}(${DATE_SRC})\\b`,
   'i',
@@ -150,7 +150,7 @@ function extractTravelFrom(
   if (!inContext && !TRAVEL_CUE.test(text)) return;
 
   const flight = FLIGHT_LABELED.exec(text)?.[1];
-  if (flight && /^[A-Z]{2}\s?\d{1,4}$/.test(flight)) {
+  if (flight && /^[A-Z]{2}\s?\d{1,4}$/i.test(flight)) {
     push(out, 'travel', 'flight or booking number', flight, source);
   } else {
     const booking = BOOKING_LABELED.exec(text)?.[1];

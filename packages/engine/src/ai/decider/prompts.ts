@@ -55,7 +55,8 @@ function headerLine({ list }: LaneInput['message']) {
 
 function sanitizePromptToken(raw: string): string {
   return raw
-    .replace(/[\r\n\u2028\u2029]+/g, ' ')
+    .replace(/[\r\n\t\u0085\u2028\u2029]+/g, ' ')
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, '')
     .replace(/<<<|>>>/g, '')
     .trim();
 }

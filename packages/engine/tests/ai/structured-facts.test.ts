@@ -11,6 +11,7 @@ import {
   type DeciderItem,
   type ExtractedFact,
 } from '../../src/ai/decider';
+import { stripHtmlToText } from '../../src/ai/decider/structured-html';
 
 /*
  * Deterministic structured-fact pre-extractor and decider integration tests.
@@ -596,4 +597,79 @@ test('fallback invariant: unverified, altered, missing or seen-only brief facts 
   assert.doesNotMatch(promptText(seenOnlyTransport.calls[0]), /PP-55401-99/);
   assert.equal(seenOnly?.treatment, 'full');
   assert.equal(seenOnly?.short, null);
+});
+
+test('case-insensitive flight/carrier, Train/Bus JSON-LD, itemprop carrier and <dt> block breaks', () => {
+  const lowerTravel = factMap(
+    extractStructuredFacts({
+      subject: 'Your flight itinerary',
+      text: 'Your flight: ua 418 departs 2026-12-22 at 08:45.',
+    }).facts,
+  );
+  assert.equal(lowerTravel['flight or booking number']?.value, 'ua 418');
+
+  const lowerShip = factMap(
+    extractStructuredFacts({
+      subject: 'Package update',
+      text: 'Your parcel was handed to fedex with tracking number: FX-8812345.',
+    }).facts,
+  );
+  assert.equal(lowerShip['carrier']?.value, 'fedex');
+
+  const busHtml = `
+    <script type="application/ld+json">
+    {
+      "@type": "BusReservation",
+      "reservationFor": {
+        "@type": "BusTrip",
+        "busNumber": "B-402",
+        "departureTime": "2026-12-23T09:15",
+        "departureBusStop": { "name": "Portland Union Bus Bay" },
+        "arrivalBusStop": { "name": "Seattle Central Bus Terminal" }
+      }
+    }
+    </script>`;
+  const bus = factMap(extractStructuredFacts({ html: busHtml }).facts);
+  assert.equal(bus['flight or booking number']?.value, 'B-402');
+  assert.equal(bus['place']?.value, 'Seattle Central Bus Terminal');
+
+  const depBusHtml = `
+    <script type="application/ld+json">
+    {
+      "@type": "BusReservation",
+      "reservationFor": {
+        "@type": "BusTrip",
+        "busNumber": "B-405",
+        "departureBusStop": { "name": "Portland Union Bus Bay" }
+      }
+    }
+    </script>`;
+  const depBus = factMap(extractStructuredFacts({ html: depBusHtml }).facts);
+  assert.equal(depBus['place']?.value, 'Portland Union Bus Bay');
+
+  const trainHtml = `
+    <script type="application/ld+json">
+    {
+      "@type": "TrainReservation",
+      "reservationFor": {
+        "@type": "TrainTrip",
+        "trainNumber": "AM-504",
+        "departureTime": "2026-12-24T11:00",
+        "arrivalStation": { "name": "King Street Station" }
+      }
+    }
+    </script>`;
+  const train = factMap(extractStructuredFacts({ html: trainHtml }).facts);
+  assert.equal(train['flight or booking number']?.value, 'AM-504');
+  assert.equal(train['place']?.value, 'King Street Station');
+
+  const carrierHtml = '<span itemprop="carrier">Pelican Post</span>';
+  const carrierRes = extractStructuredFacts({ html: carrierHtml });
+  assert.equal(factMap(carrierRes.facts)['carrier']?.value, 'Pelican Post');
+  assert.equal(factMap(carrierRes.backstop)['carrier']?.value, 'Pelican Post');
+
+  assert.equal(
+    stripHtmlToText('<dl><dt>Tracking Number</dt><dd>1Z999</dd></dl>'),
+    'Tracking Number\n1Z999',
+  );
 });
