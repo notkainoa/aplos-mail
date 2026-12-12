@@ -56,8 +56,13 @@ export function homeAiNoticeCopy(status: AiSortingStatus): HomeAiNoticeCopy | nu
 }
 
 /** Plain copy for the active AI backfill bar over Home. */
-export function sortingBackfillCopy(count: number, hidingUnsorted: boolean): string {
+export function sortingBackfillCopy(
+  count: number,
+  hidingUnsorted: boolean,
+  waiting = false,
+): string {
   const noun = count === 1 ? 'email' : 'emails';
+  if (waiting) return `Sorting paused — ${count} ${noun} waiting to retry.`;
   if (hidingUnsorted) return `Sorting ${count} ${noun}… Unsorted mail is hidden until it finishes.`;
   return `Sorting ${count} ${noun}…`;
 }
@@ -86,6 +91,8 @@ export interface HomeAiNoticeProps {
   readonly unsortedCount?: number;
   /** Whether unsorted records are currently hidden from the Home list. */
   readonly hidingUnsorted?: boolean;
+  /** True when sorting has made no progress for a while (e.g. provider rate limit or retry backoff). */
+  readonly sortingWaiting?: boolean;
   /** Toggle showing/hiding unsorted records while sorting runs. */
   readonly onToggleUnsorted?: () => void;
 }
@@ -94,6 +101,7 @@ export function HomeAiNotice({
   status,
   unsortedCount = 0,
   hidingUnsorted = false,
+  sortingWaiting = false,
   onToggleUnsorted,
 }: HomeAiNoticeProps) {
   const copy = homeAiNoticeCopy(status);
@@ -120,7 +128,7 @@ export function HomeAiNotice({
     return (
       <div className="aplos-home-ai-notice" role="status">
         <Text variant="small" tone="ink-2">
-          {sortingBackfillCopy(unsortedCount, hidingUnsorted)}
+          {sortingBackfillCopy(unsortedCount, hidingUnsorted, sortingWaiting)}
         </Text>
         {onToggleUnsorted ? (
           <div className="aplos-home-ai-notice__actions">

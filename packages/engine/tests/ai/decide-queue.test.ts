@@ -825,7 +825,7 @@ test('runDecides prefetches missing bodies before deciding and routes owner-repl
   assert.deepEqual(prefetched, [`${ACCOUNT}:T-thread:prefetch`]);
   const prompt = fake.deciderCalls()[0]?.messages[1]?.content ?? '';
   assert.match(prompt, /Can you confirm your shipping address before we ship\?/);
-  assert.match(prompt, /\[1\] Track order — https:\/\/track\.example\/pkg-9/);
+  assert.match(prompt, /\[1\] Track order \(track\.example\/pkg-9\)/);
   const row = w.services.store.read(q =>
     q.get<{ section: string; action_json: string | null }>(
       `SELECT r.section, r.action_json FROM thread_record r

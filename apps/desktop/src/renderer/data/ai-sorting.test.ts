@@ -207,6 +207,7 @@ describe('aiSortingStatus and Inbox naming', () => {
       sortingBackfillCopy(1, true),
       'Sorting 1 email… Unsorted mail is hidden until it finishes.',
     );
+    assert.equal(sortingBackfillCopy(3, true, true), 'Sorting paused — 3 emails waiting to retry.');
 
     feed.setHideUnsorted(false);
     assert.deepEqual(feed.stats(), { total: 2, visible: 2, unsorted: 1 });

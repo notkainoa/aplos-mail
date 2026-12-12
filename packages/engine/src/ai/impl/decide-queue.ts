@@ -208,7 +208,11 @@ function emailsOf(
     }
     const body = readBody(q, accountId, m.remote_id);
     const boundedHtml = body?.html ? body.html.slice(0, MAX_HTML_CHARS) : undefined;
-    const text = body?.text ?? (boundedHtml ? plain(boundedHtml) : (m.snippet ?? ''));
+    const text = body?.text?.trim()
+      ? body.text
+      : boundedHtml
+        ? plain(boundedHtml)
+        : (m.snippet ?? '');
     return boundedHtml
       ? { remoteId: m.remote_id, text, html: boundedHtml }
       : { remoteId: m.remote_id, text };
@@ -441,6 +445,37 @@ function commitRecords(services: EngineServices, writes: RecordWrite[]) {
 }
 
 const PREFETCH_CONCURRENCY = 4;
+/** Conversations decided and committed per chunk so Home populates progressively during backfill. */
+const RUN_CHUNK = 8;
+
+function logDecideFailure(
+  services: EngineServices,
+  row: JobRow,
+  config: DeciderConfig,
+  code: string | undefined,
+  outcome: DecideOutcome,
+) {
+  try {
+    services.log.event('ai.job.failed', {
+      job: String(row.id),
+      feature: 'sorting',
+      provider: config.decisions.provider,
+      model: config.decisions.model,
+      attempt: row.attempts + 1,
+      ...('nextAt' in outcome && outcome.nextAt !== undefined
+        ? { nextInMs: Math.max(0, outcome.nextAt - services.clock.now()) }
+        : {}),
+      error: {
+        class: outcome.state === 'dead' ? 'permanent' : 'transient',
+        provider: 'ai',
+        method: 'chat',
+        reason: code ? `ai.${code}` : 'ai.failed',
+      },
+    });
+  } catch {
+    /* a logless host keeps the pass moving */
+  }
+}
 
 function hasActiveAccount(services: EngineServices, accountId: string): boolean {
   try {
@@ -525,22 +560,41 @@ export async function runDecides(
     }),
   );
   const live = items.flatMap((item, i) => (item ? [{ item, i }] : []));
-  const accounts = new Set(live.map(l => l.item.accountId));
-  const { deps, state } = depsOf(services, { config, accounts });
-  const results = await decideMany(
-    live.map(l => l.item),
-    config,
-    deps,
-  );
   const outcomes: DecideOutcome[] = rows.map(() => ({ state: 'skipped' }));
-  const writes: RecordWrite[] = [];
-  live.forEach(({ item, i }, k) => {
-    const write = results[k];
-    if (write && decided(write)) {
-      writes.push({ ...write, whileFactsFrom: item.newest.remoteId });
-      outcomes[i] = { state: 'done', wrote: true };
-    } else outcomes[i] = undecided(services, rows[i], config, state);
-  });
-  commitRecords(services, writes);
+  let stopped: CallState | undefined;
+  for (let offset = 0; offset < live.length; offset += RUN_CHUNK) {
+    const slice = live.slice(offset, offset + RUN_CHUNK);
+    if (stopped) {
+      for (const { i } of slice) outcomes[i] = undecided(services, rows[i], config, stopped);
+      continue;
+    }
+    const accounts = new Set(slice.map(l => l.item.accountId));
+    const { deps, state } = depsOf(services, { config, accounts });
+    const results = await decideMany(
+      slice.map(l => l.item),
+      config,
+      deps,
+    );
+    const writes: RecordWrite[] = [];
+    let loggedFailure = false;
+    slice.forEach(({ item, i }, k) => {
+      const write = results[k];
+      if (write && decided(write)) {
+        writes.push({ ...write, whileFactsFrom: item.newest.remoteId });
+        outcomes[i] = { state: 'done', wrote: true };
+      } else {
+        const outcome = undecided(services, rows[i], config, state);
+        outcomes[i] = outcome;
+        if (!loggedFailure && (outcome.state === 'failed' || outcome.state === 'dead')) {
+          loggedFailure = true;
+          logDecideFailure(services, rows[i], config, state.failure, outcome);
+        }
+      }
+    });
+    commitRecords(services, writes);
+    if (state.failure && STOPS.has(state.failure)) {
+      stopped = { failure: state.failure, retryAfterMs: state.retryAfterMs };
+    }
+  }
   return outcomes;
 }
