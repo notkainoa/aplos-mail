@@ -18,6 +18,7 @@ import {
   type HomeMetrics,
 } from '../../../src/renderer/screens/home/panel/homeLayout';
 import { homeRows } from '../../../src/renderer/screens/home/panel/homeStore';
+import { suggestedActionFor } from '../../../src/renderer/screens/home/panel/homeSections';
 import { sampleHome } from './homeFixtures';
 import { linkFakeHost } from './fakeLink';
 
@@ -203,4 +204,145 @@ test('the letter buttons run Later and Done on their conversation', () => {
     op: 'later',
     conversationId: 'c1',
   });
+});
+
+test('subsequent section headers carry sectionGap separation while the first header sits flush', () => {
+  const { panel } = start();
+  const layout = buildLayout(panel.store, { ...metrics, sectionGap: 32 });
+  const headers = layout.items
+    .map((item, i) => ({ item, height: layout.offsets[i + 1] - layout.offsets[i] }))
+    .filter(entry => entry.item.kind === 'header');
+  assert.equal(headers.length, 4);
+  assert.equal(headers[0].item.kind === 'header' && headers[0].item.first, true);
+  assert.equal(headers[0].height, metrics.header);
+  for (const next of headers.slice(1)) {
+    assert.equal(next.item.kind === 'header' && next.item.first, false);
+    assert.equal(next.height, metrics.header + 32);
+  }
+});
+
+test('the focus letter exposes suggested, Later and Done hints and runs mail.suggested per lane', () => {
+  const { link, panel, ids, last } = start();
+  assert.deepEqual(last().hints.suggested, ['Space']);
+  assert.ok(last().hints.later.includes('l'));
+  assert.ok(last().hints.done.includes('e'));
+  assert.equal(suggestedActionFor({ section: 'needsYou', job: 'ask' }).label, 'Reply');
+  assert.equal(suggestedActionFor({ section: 'updates', job: 'update' }).isDone, true);
+  assert.equal(
+    suggestedActionFor({ section: 'waitingOn', job: 'ask' }).label,
+    'Reply with a nudge',
+  );
+  // Needs you: main action forwards Space to core (opens Reply).
+  panel.act('mail.suggested', 'c0');
+  link.flush();
+  assert.deepEqual(link.host.received.at(-1), {
+    v: 1,
+    type: 'key',
+    chord: 'Space',
+    conversationId: 'c0',
+  });
+  // Updates: main action is Done, handled optimistically inside the panel.
+  panel.act('mail.suggested', 'c2');
+  assert.ok(!ids().includes('c2'), 'Done on Updates commits optimistically');
+  link.flush();
+  const done = link.host.received.find(
+    m => m.type === 'propose' && m.action.op === 'done' && m.action.conversationId === 'c2',
+  );
+  assert.ok(done, 'proposes Done for c2');
+});
+
+test('external shell commands move focus with list.down / list.up and run mail.suggested', () => {
+  const { link, panel, ids } = start();
+  assert.equal(panel.store.focusId, 'c0');
+  link.host.send({ v: 1, type: 'command', command: 'list.down' });
+  link.flush();
+  assert.equal(panel.store.focusId, 'c1');
+  link.host.send({ v: 1, type: 'command', command: 'list.up' });
+  link.flush();
+  assert.equal(panel.store.focusId, 'c0');
+  link.host.send({ v: 1, type: 'command', command: 'list.down' });
+  link.host.send({ v: 1, type: 'command', command: 'list.down' });
+  link.host.send({ v: 1, type: 'command', command: 'mail.suggested' });
+  link.flush();
+  assert.ok(!ids().includes('c2'), 'Space via shell command marks Updates row done');
+});
+
+test('clicking the focus letter primary button never hijacks into retryByKey on a readError', () => {
+  const { link, panel } = start();
+  // Inject a section readError on waitingOn while focusing healthy c0 in needsYou.
+  panel.store.readErrors.set('waitingOn', 'Offline.');
+  const beforeReads = link.host.received.filter(m => m.type === 'readSection').length;
+  panel.act('mail.suggested', 'c0');
+  link.flush();
+  assert.equal(
+    link.host.received.filter(m => m.type === 'readSection').length,
+    beforeReads,
+    'clicking Reply does not retry waitingOn',
+  );
+  assert.deepEqual(link.host.received.at(-1), {
+    v: 1,
+    type: 'key',
+    chord: 'Space',
+    conversationId: 'c0',
+  });
+});
+
+test('Space on Updates marks only the focused row done, even when multiple rows are selected', () => {
+  const { link, press, ids } = start();
+  // Select c0, move down to c2 (Updates), press Space.
+  press('x');
+  press('j');
+  press('j');
+  press(' ');
+  link.flush();
+  assert.ok(!ids().includes('c2'), 'focused Updates row marked done');
+  assert.ok(ids().includes('c0'), 'bulk-selected c0 is untouched by Space');
+});
+
+test('remapped suggested and reply chords are honored by hints, Space handling, and shell commands', () => {
+  const { link, press, last, ids } = start();
+  link.host.send({
+    v: 1,
+    type: 'keys',
+    keys: {
+      bindings: [
+        { context: 'list', chord: 'j', command: 'list.down' },
+        { context: 'list', chord: 'l', command: 'mail.later' },
+        { context: 'list', chord: 'y', command: 'mail.later' },
+        { context: 'home', chord: 'ArrowLeft', command: 'mail.later' },
+        { context: 'list', chord: 'e', command: 'mail.done' },
+        { context: 'home', chord: 'ArrowRight', command: 'mail.done' },
+        { context: 'list', chord: 'g', command: 'mail.suggested' },
+        { context: 'list', chord: 'w', command: 'mail.reply' },
+      ],
+    },
+  });
+  link.flush();
+  assert.deepEqual(last().hints.suggested, ['g']);
+  assert.deepEqual(last().hints.later, ['ArrowLeft', 'l', 'y']);
+  assert.deepEqual(last().hints.done, ['ArrowRight', 'e']);
+  // Move to Updates (c2): unmapped Space forwards to core, while remapped 'g' marks c2 done locally.
+  press('j');
+  press('j');
+  press(' ');
+  link.flush();
+  assert.ok(ids().includes('c2'), 'unmapped Space no longer runs local Done');
+  assert.equal(link.host.received.at(-1)?.type, 'key');
+  press('g');
+  link.flush();
+  assert.ok(!ids().includes('c2'), 'remapped g runs Updates Done locally');
+  // Shell-forwarded mail.reply uses remapped chord 'w'.
+  link.host.send({ v: 1, type: 'command', command: 'mail.reply' });
+  link.flush();
+  const lastMsg = link.host.received.at(-1);
+  assert.equal(lastMsg?.type === 'key' && lastMsg.chord, 'w');
+});
+
+test('empty Home shell commands never bounce keys back to the core', () => {
+  const { link } = start([]);
+  const before = link.host.received.length;
+  link.host.send({ v: 1, type: 'command', command: 'mail.reply' });
+  link.host.send({ v: 1, type: 'command', command: 'mail.suggested' });
+  link.flush();
+  assert.equal(link.host.received.length, before);
 });

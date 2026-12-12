@@ -76,10 +76,33 @@ export function routeKey(keymap: ReadonlyMap<string, HomeCommand>, event: KeyInp
   return { to: 'core', chord: id };
 }
 
-/** The chords that run `command` in Home, for the hints on the focus letter's buttons. */
+/** The chords that run `command` in Home, in keymap insertion order (list-context chords precede Home-only ones). */
 export function commandChords(
   keymap: ReadonlyMap<string, HomeCommand>,
   command: HomeCommand,
 ): string[] {
   return [...keymap].filter(([, bound]) => bound === command).map(([chord]) => chord);
+}
+
+/**
+ * Resolves effective chords for `command` across Home's contexts (`home` overrides `list` per chord), returning
+ * Home-context chords first and then unshadowed list chords, each in their original binding order.
+ */
+export function chordsForCommand(keys: PanelKeys, command: string): string[] {
+  const effective = new Map<string, { readonly command: string; readonly context: string }>();
+  for (const context of [...CONTEXTS].reverse()) {
+    for (const binding of keys.bindings) {
+      if (binding.context !== context) continue;
+      const id = idOf(binding.chord);
+      if (id !== null) {
+        effective.delete(id);
+        effective.set(id, { command: binding.command, context });
+      }
+    }
+  }
+  const byContext = (target: string) =>
+    [...effective]
+      .filter(([, entry]) => entry.context === target && entry.command === command)
+      .map(([chord]) => chord);
+  return CONTEXTS.flatMap(byContext);
 }

@@ -8,7 +8,8 @@ html:has(> .hp) {
 }
 .hp {
   --hp-row: var(--row);
-  --hp-header: var(--space-7);
+  --hp-header: var(--space-8);
+  --hp-section-gap: var(--group-gap);
   --hp-brief-short: var(--space-7);
   --hp-fact: var(--space-5);
   --hp-brief-end: var(--space-3);
@@ -49,6 +50,9 @@ html:has(> .hp) {
 }
 .hp-probe__header {
   height: var(--hp-header);
+}
+.hp-probe__section-gap {
+  height: var(--hp-section-gap);
 }
 .hp-probe__brief-short {
   height: var(--hp-brief-short);
@@ -96,26 +100,42 @@ html:has(> .hp) {
 
 .hp-header {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-2);
   height: var(--hp-header);
-  padding: 0 var(--space-3) 0 var(--space-5);
+  padding: var(--space-3) var(--space-3) var(--space-1) var(--space-5);
   color: var(--ink);
-  font: var(--type-ui);
-  letter-spacing: var(--track-ui);
+}
+.hp-header[data-first='false'] {
+  height: calc(var(--hp-header) + var(--hp-section-gap));
+  padding-top: calc(var(--hp-section-gap) + var(--space-3));
+}
+.hp-header[data-first='false']::before {
+  content: '';
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-3);
+  left: var(--space-5);
+  height: var(--hairline);
+  background-color: var(--line);
 }
 .hp-header__label {
-  font-weight: 500;
+  color: var(--ink);
+  font: var(--type-title);
+  letter-spacing: var(--track-title);
 }
 .hp-header__count {
   color: var(--dim);
-  font-variant-numeric: tabular-nums;
+  font: var(--type-small);
+  letter-spacing: var(--track-small);
+  font-variant-numeric: var(--num-small);
 }
 /* New mail waiting under hold: a quiet count, never a jump. */
 .hp-header__new {
   color: var(--accent);
   font: var(--type-small);
   letter-spacing: var(--track-small);
+  font-variant-numeric: var(--num-small);
 }
 
 .hp-row {
@@ -238,6 +258,7 @@ html:has(> .hp) {
   position: absolute;
   inset: var(--space-1) 0 var(--space-2);
   box-sizing: border-box;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   /* The text starts where a row's sender starts and the date ends where a row's date ends. */
@@ -321,8 +342,32 @@ html:has(> .hp) {
   display: flex;
   flex: none;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--space-1);
   min-width: 0;
   margin-top: auto;
+}
+.hp-letter__suggest {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: calc(2 * var(--control-md));
+  margin-right: auto;
+}
+/* A Done lane puts Later first (← Later, Done →): the pair sits at the right, matching FocusLetter. */
+.hp-letter__actions[data-primary='done'] > .kit-button:first-child {
+  margin-left: auto;
+}
+.hp-letter__actions[data-primary='done'] .hp-letter__suggest {
+  margin-right: 0;
+}
+.hp-letter__actions > .kit-button {
+  flex: none;
+}
+.hp-letter__key {
+  flex: none;
+  margin-right: calc(-1 * var(--space-1));
+}
+@container (max-width: 24.5rem) {
+  .hp-letter__key {
+    display: none;
+  }
 }

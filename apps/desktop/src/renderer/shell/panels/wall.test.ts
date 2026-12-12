@@ -350,10 +350,12 @@ test('bad messages: a closed wall answers nothing', async () => {
   assert.equal(posted.length, 1);
 });
 
-test('commands: only the manifest’s own reach the panel', async () => {
+test('commands: manifest commands and key-bound commands reach the panel; undeclared ones are blocked', async () => {
   const { wall, last, posted } = await greeted();
   wall.command('snooze');
   assert.deepEqual(last(), { v: 1, type: 'command', command: 'snooze' });
+  wall.command('done');
+  assert.deepEqual(last(), { v: 1, type: 'command', command: 'done' });
   const before = posted.length;
   wall.command('deleteEverything');
   assert.equal(posted.length, before);

@@ -95,7 +95,7 @@ export interface PanelWall {
    * one before hello waits for init.
    */
   show(conversationId: string): Promise<void>;
-  /** A palette or key command of the panel's own, by its manifest id. */
+  /** A palette or key command of the panel's own (by manifest id) or a core key-bound command. */
   command(id: string): void;
   theme(theme: PanelTheme): void;
   close(): void;
@@ -545,7 +545,11 @@ export function createPanelWall(options: WallOptions): PanelWall {
       if (greeted) await showNow(conversationId);
     },
     command(id) {
-      if (greeted && manifest.commands.some(command => command.id === id))
+      if (
+        greeted &&
+        (manifest.commands.some(command => command.id === id) ||
+          core.keys().bindings.some(binding => binding.command === id))
+      )
         send({ v, type: 'command', command: id });
     },
     theme(theme) {

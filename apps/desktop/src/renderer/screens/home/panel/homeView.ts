@@ -18,6 +18,7 @@ import {
   type LetterSpot,
 } from './homeLayout';
 import type { HomePanel, HomeView, HomeViewState } from './homePanel';
+import { suggestedActionFor } from './homeSections';
 import { focusIndex } from './homeStore';
 
 const OVERSCAN = 8;
@@ -160,30 +161,67 @@ function letterError(
   return { node, destroy: () => button.destroy() };
 }
 
-/** Later and Done as text buttons (← Later, Done →), their keys in the tooltip. */
+/** Attaches the primary inline keycap to a focus letter text button so Later / Done show their key at rest. */
+function attachInlineKeycap(
+  kit: PaperKit,
+  buttonEl: HTMLElement,
+  chords: readonly string[],
+): (() => void) | null {
+  if (chords.length === 0) return null;
+  const hint = kit.keyHint({ keys: [chords[0]] });
+  hint.element.classList.add('hp-letter__key');
+  hint.element.setAttribute('aria-hidden', 'true');
+  buttonEl.append(hint.element);
+  return () => hint.destroy();
+}
+
+/** The focus letter's action row (DESIGN.md §7.2): suggested primary button (Space), Later (←) and Done (→). */
 function letterActions(
   kit: PaperKit,
-  id: string,
+  record: PanelRecord,
   state: HomeViewState,
   panel: HomePanel | null,
 ): { node: HTMLElement; destroy: () => void } {
+  const id = record.conversationId;
+  const suggestion = suggestedActionFor(record);
   const node = el('div', 'hp-letter__actions');
+  if (suggestion.isDone) node.dataset.primary = 'done';
+  const cleanups: (() => void)[] = [];
+  const primaryKeys = state.hints.suggested.length > 0 ? [state.hints.suggested[0]] : [];
+  const suggest = kit.button({
+    label: suggestion.label,
+    variant: 'primary',
+    keyHint: { keys: primaryKeys },
+    onPress: () => panel?.act('mail.suggested', id),
+  });
+  cleanups.push(() => suggest.destroy());
+  const suggestWrap = el('span', 'hp-letter__suggest');
+  suggestWrap.append(suggest.element);
   const later = kit.button({
     label: 'Later',
     keyHint: { keys: state.hints.later },
     onPress: () => panel?.act('mail.later', id),
   });
-  const done = kit.button({
-    label: 'Done',
-    keyHint: { keys: state.hints.done },
-    onPress: () => panel?.act('mail.done', id),
-  });
-  node.append(later.element, done.element);
+  cleanups.push(() => later.destroy());
+  const laterCap = attachInlineKeycap(kit, later.element, state.hints.later);
+  if (laterCap) cleanups.push(laterCap);
+  if (suggestion.isDone) {
+    node.append(later.element, suggestWrap);
+  } else {
+    const done = kit.button({
+      label: 'Done',
+      keyHint: { keys: state.hints.done },
+      onPress: () => panel?.act('mail.done', id),
+    });
+    cleanups.push(() => done.destroy());
+    const doneCap = attachInlineKeycap(kit, done.element, state.hints.done);
+    if (doneCap) cleanups.push(doneCap);
+    node.append(suggestWrap, later.element, done.element);
+  }
   return {
     node,
     destroy: () => {
-      later.destroy();
-      done.destroy();
+      for (const cleanup of cleanups) cleanup();
     },
   };
 }
@@ -214,7 +252,7 @@ function letterSlot(
     card.dataset.state = 'refused';
     card.append(failure.node);
   }
-  const actions = letterActions(kit, id, state, panel);
+  const actions = letterActions(kit, record, state, panel);
   card.append(actions.node);
   card.addEventListener('click', event => {
     if (!(event.target as Element).closest('button')) panel?.open(id);
@@ -229,6 +267,7 @@ function letterSlot(
 
 function headerNode(item: Extract<HomeItem, { kind: 'header' }>): HTMLElement {
   const node = el('div', 'hp-header');
+  node.dataset.first = String(item.first);
   node.setAttribute('role', 'presentation');
   node.append(
     el('span', 'hp-header__label', item.label),
@@ -260,11 +299,15 @@ function readErrorSlot(
 }
 
 function signature(item: HomeItem, state: HomeViewState, letter: boolean): string {
-  if (item.kind === 'header') return `header|${item.label}|${item.count}|${item.waiting}`;
+  if (item.kind === 'header')
+    return `header|${item.first}|${item.label}|${item.count}|${item.waiting}`;
   if (item.kind !== 'row') return item.kind;
   const id = item.row.record.conversationId;
-  const hints = letter ? `|${state.hints.later.join(' ')}|${state.hints.done.join(' ')}` : '';
-  return `${letter ? 'letter' : 'row'}|${state.store.errors.get(id) ?? ''}${hints}`;
+  const action = letter ? `|${suggestedActionFor(item.row.record).kind}` : '';
+  const hints = letter
+    ? `|${state.hints.suggested.join(' ')}|${state.hints.later.join(' ')}|${state.hints.done.join(' ')}`
+    : '';
+  return `${letter ? 'letter' : 'row'}|${state.store.errors.get(id) ?? ''}${action}${hints}`;
 }
 
 function kebab(name: string): string {
@@ -277,6 +320,7 @@ function measure(root: HTMLElement): HomeMetrics {
   const names = [
     'row',
     'header',
+    'sectionGap',
     'briefShort',
     'fact',
     'briefEnd',
@@ -293,12 +337,13 @@ function measure(root: HTMLElement): HomeMetrics {
   return {
     row: sizes[0],
     header: sizes[1],
-    briefShort: sizes[2],
-    fact: sizes[3],
-    briefEnd: sizes[4],
-    notice: sizes[5],
-    letter: sizes[6],
-    letterFit: sizes[7],
+    sectionGap: sizes[2],
+    briefShort: sizes[3],
+    fact: sizes[4],
+    briefEnd: sizes[5],
+    notice: sizes[6],
+    letter: sizes[7],
+    letterFit: sizes[8],
   };
 }
 
@@ -363,9 +408,11 @@ export function createHomeDom(root: HTMLElement, kit: PaperKit): HomeDom {
     }
     for (const [key, entry] of painted) {
       if (keep.has(key)) continue;
+      const hadFocus = entry.el.contains(root.ownerDocument.activeElement);
       entry.destroy?.();
       entry.el.remove();
       painted.delete(key);
+      if (hadFocus) scroller.focus({ preventScroll: true });
     }
     const focusedItem = current.items[focused];
     if (focusedItem?.kind === 'row')
@@ -420,10 +467,12 @@ export function createHomeDom(root: HTMLElement, kit: PaperKit): HomeDom {
           ? { el: headerNode(item), sig, item }
           : readErrorSlot(kit, item, panel);
     next.sig = sig;
+    const hadFocus = entry ? entry.el.contains(root.ownerDocument.activeElement) : false;
     entry?.destroy?.();
     if (entry) entry.el.replaceWith(next.el);
     else track.append(next.el);
     painted.set(item.key, next);
+    if (hadFocus) scroller.focus({ preventScroll: true });
     return next.el;
   }
 

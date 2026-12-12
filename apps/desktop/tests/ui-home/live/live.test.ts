@@ -15,7 +15,9 @@ import { FAKE_KEYS } from '../panel/fakeHomeHost';
 import { homeRecord, largeHome, sampleHome } from '../panel/homeFixtures';
 import { createHomeFeed } from '../../../src/renderer/screens/home/live/homeFeed';
 import { createFakeRecordApi } from './fakeRecordApi';
+import type { CommandContext } from '../../../src/renderer/commands/types';
 import { createHomeCore } from '../../../src/renderer/screens/home/live/homeCore';
+import { createHomePanelCommands } from '../../../src/renderer/screens/home/live/homePanelCommands';
 
 const theme: PanelTheme = {
   scheme: 'light',
@@ -84,7 +86,7 @@ function start(seed = sampleHome(), refuse?: (action: ThreadAction) => boolean) 
     { setTimer: () => {} },
   );
   const ids = () => homeRows(panel.store).map(row => row.record.conversationId);
-  return { port, panel, acted, opened, handed, ids, toasts, dismissed, undone };
+  return { port, wall, panel, acted, opened, handed, ids, toasts, dismissed, undone };
 }
 
 test('live Home reads every section through the wall and keeps each record whole', async () => {
@@ -205,4 +207,72 @@ test('Return opens the reader through the core; keys Home lacks go to the core',
   await settle();
   assert.deepEqual(opened, ['c0']);
   assert.deepEqual(handed, ['r']);
+});
+
+test('shell commands forward navigation and triage into the Home panel when focus is outside the frame', () => {
+  const sent: string[] = [];
+  const opened: string[] = [];
+  let ctx: { conversationId?: string; selectedIds?: readonly string[] } | null = null;
+  const { handlers } = createHomePanelCommands({
+    context: () => ctx,
+    known: () => undefined,
+    act: () => ({ opId: 'op1', receipt: Promise.resolve() }),
+    push: () => {},
+    dismiss: () => {},
+    undo: () => {},
+    open: id => void opened.push(id),
+    forward: () => {},
+    oneByOne: () => {},
+    confirmation: () => null,
+    setConfirmation: () => {},
+    clearSelection: () => {},
+    panelCommand: cmd => void sent.push(cmd),
+    panelReady: () => true,
+  });
+  const cmdCtx: CommandContext = {
+    stack: ['home', 'list'],
+    target: null,
+    selection: [],
+    conditions: {},
+    prefs: { singleKeyShortcuts: true, holdThresholdMs: 250, swapTriageArrows: false, keymap: {} },
+    focus: 'none',
+  };
+  for (const id of ['list.down', 'list.up', 'mail.later', 'mail.done', 'mail.suggested'] as const) {
+    assert.equal(handlers[id]?.when?.(cmdCtx), true, `${id} enabled when focus is in shell`);
+    handlers[id]?.run(cmdCtx);
+  }
+  assert.deepEqual(sent, ['list.down', 'list.up', 'mail.later', 'mail.done', 'mail.suggested']);
+  ctx = { conversationId: 'c0' };
+  assert.equal(handlers['list.down']?.when?.(cmdCtx), false);
+  assert.equal(handlers['mail.suggested']?.when?.(cmdCtx), true);
+  handlers['mail.suggested']?.run(cmdCtx);
+  assert.deepEqual(opened, ['c0']);
+  assert.equal(sent.length, 5);
+});
+
+test('real PanelWall.command delivers bound list/mail commands and manifest commands to Home', async () => {
+  const { wall, panel, acted, ids } = start();
+  await settle();
+  assert.equal(panel.store.focusId, 'c0');
+  wall.command('list.down');
+  await settle();
+  assert.equal(panel.store.focusId, 'c1');
+  wall.command('list.up');
+  await settle();
+  assert.equal(panel.store.focusId, 'c0');
+  wall.command('nextSection');
+  await settle();
+  assert.equal(panel.store.focusId, 'c2', 'Updates first row');
+  wall.command('mail.suggested');
+  await settle();
+  assert.ok(!ids().includes('c2'), 'Updates primary action marks c2 done through the real wall');
+  assert.deepEqual(acted, [{ id: 'c2', action: { type: 'done' } }]);
+  wall.command('mail.later');
+  await settle();
+  assert.equal(acted[1]?.action.type, 'later');
+  // Undeclared / unbound commands remain blocked by the wall.
+  const before = acted.length;
+  wall.command('deleteEverything');
+  await settle();
+  assert.equal(acted.length, before);
 });
