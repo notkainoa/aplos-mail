@@ -1,14 +1,21 @@
 /**
  * The core behind an installed panel's wall in the running app, over the data layer's `Record/*` reads and
  * `Thread/act`. A section reads Home's pages and keeps that section's records (there's no per-section read yet). A
- * `Record` state change carries no ids, so the core re-reads the records the panel has seen and pushes what moved or
- * went; a new record reaches the panel on its next read. Full text is each message's `MessageBody/get` text, the
- * engine's sanitised plain-text rendering (the wall sends it only to a full-text panel). Send, forward and delete
- * forever ask you first (irreversible.ts).
+ * records change re-reads the seen records it names, by conversation or by account, and pushes what moved or went; a
+ * new record reaches the panel on its next read, and the wall drops whatever falls outside the panel's grant. Full
+ * text is each message's `MessageBody/get` text, the engine's sanitised plain-text rendering (the wall sends it only
+ * to a full-text panel). Send, forward and delete forever ask you first (irreversible.ts).
  */
 import { useMemo } from 'react';
 import type { PanelAction, PanelRecord, RecordChange } from '@aplos/contract/panels/protocol';
-import { api, subscribeRecords, type DataApi, type Message, type ThreadAction } from '../../data';
+import {
+  api,
+  subscribeRecords,
+  type DataApi,
+  type Message,
+  type RecordsChanged,
+  type ThreadAction,
+} from '../../data';
 import { openThread } from '../index';
 import { releaseSend } from '../../screens/compose/runtime/sendHandoff';
 import { askOwner } from './confirm';
@@ -52,7 +59,7 @@ export interface AppPanelPorts extends IrreversiblePorts {
     readonly treatment: Treatment;
   }): Promise<unknown>;
   act(opId: string, conversationId: string, action: ThreadAction): Promise<unknown>;
-  subscribe(listener: () => void): () => void;
+  subscribe(listener: (changed: RecordsChanged) => void): () => void;
   open(conversationId: string): void;
 }
 
@@ -176,13 +183,21 @@ async function changeOf(
   ports: AppPanelPorts,
   before: PanelRecord,
 ): Promise<RecordChange | undefined> {
-  const after = await ports.get(before.conversationId).catch(() => undefined);
-  if (!after) {
-    return { change: 'removed', conversationId: before.conversationId, section: before.section };
-  }
+  const { conversationId } = before;
+  const after = await ports.get(conversationId).catch(() => undefined);
+  if (!after) return { change: 'removed', conversationId, section: before.section };
   if (JSON.stringify(after) === JSON.stringify(before)) return undefined;
   if (after.section === before.section) return { change: 'moved', record: after };
   return { change: 'moved', record: after, from: before.section };
+}
+
+/** The seen records a change names, by conversation or by account; the core never reads mail the panel hasn't seen,
+ * since it can't tell whether the grant covers it. */
+function namedSeen(changed: RecordsChanged, seen: ReadonlyMap<string, PanelRecord>): PanelRecord[] {
+  if (changed.all) return [...seen.values()];
+  const ids = new Set(changed.conversationIds);
+  const accounts = new Set(changed.accountIds);
+  return [...seen.values()].filter(r => ids.has(r.conversationId) || accounts.has(r.accountId));
 }
 
 /** `title` names the panel on the core's card. */
@@ -245,22 +260,36 @@ export function createAppPanelCore(ports: AppPanelPorts, title = 'This panel'): 
     }
   }
 
-  async function changes(): Promise<RecordChange[]> {
-    const found = await Promise.all([...seen.values()].map(before => changeOf(ports, before)));
+  async function changes(changed: RecordsChanged): Promise<RecordChange[]> {
+    const named = namedSeen(changed, seen);
+    const found = await Promise.all(named.map(before => changeOf(ports, before)));
     const out = found.filter((change): change is RecordChange => change !== undefined);
     for (const change of out) {
       if (change.change === 'removed') seen.delete(change.conversationId);
-      else seen.set(change.record.conversationId, change.record);
+      else remember([change.record]);
     }
     return out;
   }
 
   function onChange(listener: (changes: RecordChange[]) => void) {
-    return ports.subscribe(() => {
-      reading = reading.then(changes).then(out => {
-        if (out.length > 0) listener(out);
-      });
+    let active = true;
+    const stop = ports.subscribe(changed => {
+      reading = reading
+        .then(() => (active ? changes(changed) : []))
+        .then(out => {
+          if (!active || out.length === 0) return;
+          try {
+            listener(out);
+          } catch {
+            /* a throwing listener must not poison later record pushes */
+          }
+        })
+        .catch(() => undefined);
     });
+    return () => {
+      active = false;
+      stop();
+    };
   }
 
   return {
