@@ -11,6 +11,8 @@ export interface CompiledMatch {
   fixedFacts: (c: Conversation, now: number) => boolean;
   /** Whether the match gives any fixed field; with AI off a topic-only section has nothing to fall back to. */
   hasFixed: boolean;
+  /** Whether the match inspects record fields (`job` or `kind`) that a pending decider pass can rewrite. */
+  hasRecordFields: boolean;
   /** The topic in its compared form, when the match has one. */
   topic?: string;
 }
@@ -113,9 +115,10 @@ export function compileMatch(match: Match): CompiledMatch {
   const fixed = (c: Conversation, now: number) => tests.every(t => t(c, now));
   const fixedFacts = (c: Conversation, now: number) => factTests.every(t => t(c, now));
   const hasFixed = tests.length > 0;
+  const hasRecordFields = recordTests.length > 0;
   return match.topic === undefined
-    ? { fixed, fixedFacts, hasFixed }
-    : { fixed, fixedFacts, hasFixed, topic: fold(match.topic) };
+    ? { fixed, fixedFacts, hasFixed, hasRecordFields }
+    : { fixed, fixedFacts, hasFixed, hasRecordFields, topic: fold(match.topic) };
 }
 
 /**

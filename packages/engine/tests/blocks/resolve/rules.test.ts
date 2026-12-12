@@ -5,6 +5,7 @@ import {
   compileBlocks,
   resolveConversation,
   rulesFor,
+  topicClashPossible,
 } from '../../../src/blocks/resolve';
 import type { RuleAction, RuleBlock } from '../../../src/blocks/types';
 import { AI_OFF, AI_ON, blocks, conv, DEFAULT_SECTIONS, loaded } from './fixtures';
@@ -154,4 +155,23 @@ test('rules: a rule on mail awaiting a reply', () => {
     { action: pin, rules: ['pinWaiting'] },
   ]);
   assert.deepEqual(rulesFor(compiled, conv(), AI_OFF).run, []);
+});
+
+test('topicClashPossible: accounts for job and kind matchers a pending decider can rewrite', () => {
+  const c = conv({ job: 'update', mailKind: null }, { sender: 'orders@shop.example' });
+  const kindRule = compileBlocks(
+    blocks({ rules: [loaded('pinKind', rule([pin], { kind: 'shipping' }))] }),
+  );
+  assert.equal(topicClashPossible(kindRule, c, AI_ON, archive), true);
+  assert.equal(topicClashPossible(kindRule, c, AI_ON, markRead), false);
+
+  const jobRule = compileBlocks(
+    blocks({ rules: [loaded('pinAsk', rule([pin], { job: 'ask', sender: 'shop.example' }))] }),
+  );
+  assert.equal(topicClashPossible(jobRule, c, AI_ON, archive), true);
+
+  const wrongSender = compileBlocks(
+    blocks({ rules: [loaded('pinOther', rule([pin], { job: 'ask', sender: 'other.example' }))] }),
+  );
+  assert.equal(topicClashPossible(wrongSender, c, AI_ON, archive), false);
 });

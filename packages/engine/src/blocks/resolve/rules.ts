@@ -26,9 +26,9 @@ export function actionsClash(a: RuleAction, b: RuleAction) {
 }
 
 /**
- * Whether an unchecked topic rule can still clash with this action. The fields the decider cannot rewrite must
- * hold; job and kind are left out because the pending pass may still change them. A topic rule that already
- * matches is handled by the ordinary clash filter instead.
+ * Whether an unchecked rule whose match depends on decider output (`topic`, `job` or `kind`) can still clash with
+ * this action. The fields the decider cannot rewrite must hold; `job` and `kind` are left open because the pending
+ * pass may still rewrite them. A rule that already matches is handled by the ordinary clash filter instead.
  */
 export function topicClashPossible(
   compiled: CompiledBlocks,
@@ -37,7 +37,8 @@ export function topicClashPossible(
   action: RuleAction,
 ) {
   return compiled.rules.some(rule => {
-    if (rule.match.topic === undefined || matches(rule.match, c, options, 'act')) return false;
+    const deciderField = rule.match.topic !== undefined || rule.match.hasRecordFields;
+    if (!deciderField || matches(rule.match, c, options, 'act')) return false;
     if (!rule.match.fixedFacts(c, options.now)) return false;
     return rule.actions.some(other => actionsClash(action, other));
   });

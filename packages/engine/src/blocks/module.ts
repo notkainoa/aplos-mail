@@ -7,6 +7,7 @@
  */
 import type { CommitExtension } from '../store/port';
 import type { Receipt } from '@aplos/contract';
+import type { Caller } from '../methods/types';
 import type { EngineServices, LaneModule } from '../runtime/services';
 import type { CommandRegistry } from './check/commands';
 import type { BlockFiles } from './loader/files';
@@ -33,10 +34,14 @@ export interface BlocksHub {
   open(): Promise<BlocksService | undefined>;
   /** The conversations a commit placed: their matching rules run once the blocks are compiled (`rules-run/`). */
   recordsTouched(conversationIds: readonly string[]): void;
+  /** Re-runs rules only for conversations that previously deferred an action (all, or those named). */
+  retouchDeferred(conversationIds?: readonly string[]): void;
   /** Once every rule run asked for so far is done: what the recent ones did, refused and skipped. */
   rulesSettled(): Promise<readonly RuleReport[]>;
+  /** Whether `opId` is a rule "notify me" action whose undo metadata is still known (memory or durable meta). */
+  hasNotifyRule(opId: string): boolean;
   /** Undoes one action a rule did, as `Operation/undo` does yours; "notify me" clears its row. */
-  undoRule(args: { opId: string; undoOpId: string }): Promise<Receipt>;
+  undoRule(args: { opId: string; undoOpId: string }, caller?: Caller): Promise<Receipt>;
 }
 
 declare module '../runtime/services' {
@@ -97,26 +102,83 @@ async function openService(
 
 /** How many recent rule reports `rulesSettled` keeps. */
 const REPORTS_KEPT = 20;
+/** FIFO bounds on in-memory deferred conversation tracking and notify undo targets. */
+const DEFERRED_CAP = 5_000;
+const NOTIFIED_CAP = 1_000;
+const NOTIFY_META_PREFIX = 'rule.notify.';
+
+function addBounded<T>(set: Set<T>, value: T, cap: number) {
+  set.delete(value);
+  set.add(value);
+  if (set.size > cap) set.delete(set.values().next().value as T);
+}
+
+function setBounded<K, V>(map: Map<K, V>, key: K, value: V, cap: number) {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > cap) map.delete(map.keys().next().value as K);
+}
+
+type RulesRunner = typeof import('./rules-run/run');
+
+function runBatchIsolated(
+  mod: RulesRunner,
+  services: EngineServices,
+  compiled: CompiledBlocks,
+  ids: readonly string[],
+): RuleReport {
+  try {
+    return mod.runRules(services, compiled, ids);
+  } catch {
+    const report: RuleReport = { done: [], refused: [], deferred: [], clashes: [] };
+    for (const id of ids) {
+      try {
+        const one = mod.runRules(services, compiled, [id]);
+        report.done.push(...one.done);
+        report.refused.push(...one.refused);
+        report.deferred.push(...one.deferred);
+        report.clashes.push(...one.clashes);
+      } catch {
+        // Isolate a single bad conversation so the rest of the batch still runs.
+      }
+    }
+    return report;
+  }
+}
 
 /** The rules' side: conversations wait for the compiled blocks, then run one batch at a time, in order. */
 function ruleQueue(services: EngineServices, isStopped: () => boolean) {
   let compiled: CompiledBlocks | undefined;
   const waiting = new Set<string>();
+  const deferred = new Set<string>();
   const reports: RuleReport[] = [];
   const notified = new Map<string, NotifyTarget>();
   let chain: Promise<unknown> = Promise.resolve();
   const runner = () => import('./rules-run/run');
   const batch = async () => {
     if (!compiled || !waiting.size || isStopped()) return;
+    const mod = await runner();
+    if (!compiled || !waiting.size || isStopped()) return;
     const ids = [...waiting];
     waiting.clear();
-    const report = (await runner()).runRules(services, compiled, ids);
-    for (const done of report.done) if (done.notify) notified.set(done.opId, done.notify);
+    const report = runBatchIsolated(mod, services, compiled, ids);
+    const stillDeferred = new Set(report.deferred.map(d => d.conversationId));
+    for (const id of ids) {
+      if (stillDeferred.has(id)) addBounded(deferred, id, DEFERRED_CAP);
+      else deferred.delete(id);
+    }
+    for (const done of report.done)
+      if (done.notify) setBounded(notified, done.opId, done.notify, NOTIFIED_CAP);
     reports.push(report);
     reports.splice(0, Math.max(0, reports.length - REPORTS_KEPT));
   };
   const drain = () => {
     chain = chain.then(batch).catch(() => undefined);
+  };
+  const enqueue = (ids: readonly string[]) => {
+    if (!services.blockFiles || isStopped() || !ids.length) return;
+    for (const id of ids) waiting.add(id);
+    drain();
   };
   return {
     /** `initial`: the blocks the loader opened with, unless a change already came in after them. */
@@ -125,10 +187,10 @@ function ruleQueue(services: EngineServices, isStopped: () => boolean) {
       compiled = next;
       drain();
     },
-    touched(ids: readonly string[]) {
-      if (!services.blockFiles || isStopped()) return;
-      for (const id of ids) waiting.add(id);
-      drain();
+    touched: enqueue,
+    retouchDeferred(only?: readonly string[]) {
+      if (!deferred.size) return;
+      enqueue(only ? only.filter(id => deferred.has(id)) : [...deferred]);
     },
     async settled() {
       let seen: Promise<unknown>;
@@ -138,8 +200,18 @@ function ruleQueue(services: EngineServices, isStopped: () => boolean) {
       } while (seen !== chain);
       return [...reports];
     },
-    async undo(args: { opId: string; undoOpId: string }) {
-      return (await runner()).undoRule(services, args, notified.get(args.opId));
+    hasNotifyRule(opId: string) {
+      if (notified.has(opId)) return true;
+      return (
+        services.store.read(q =>
+          q.get('SELECT 1 AS one FROM meta WHERE key = ?', `${NOTIFY_META_PREFIX}${opId}`),
+        ) !== undefined
+      );
+    },
+    async undo(args: { opId: string; undoOpId: string }, caller?: Caller) {
+      const receipt = (await runner()).undoRule(services, args, notified.get(args.opId), caller);
+      notified.delete(args.opId);
+      return receipt;
     },
   };
 }
@@ -160,7 +232,9 @@ export function createModule(services: EngineServices): LaneModule {
   const blocks: BlocksHub = {
     open,
     recordsTouched: rules.touched,
+    retouchDeferred: rules.retouchDeferred,
     rulesSettled: rules.settled,
+    hasNotifyRule: rules.hasNotifyRule,
     undoRule: rules.undo,
   };
   return {

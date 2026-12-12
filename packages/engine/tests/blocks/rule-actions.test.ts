@@ -632,7 +632,11 @@ test('B8: notify me writes one row, a redo does not write it again, and Undo cle
   const r = await rig(t, {
     shop: { match: { sender: 'shop.example' }, actions: [{ do: 'notify' }] },
   });
-  const report = await sync(r, [...setup, shop('m-ship', 'T-ship', 1)]);
+  const report = await sync(r, [
+    { ...accountWrite, baselineDoneAt: r.clock.now() },
+    ...folderWrites,
+    shop('m-ship', 'T-ship', 1),
+  ]);
   assert.deepEqual(notificationsOf(r, 'm-ship'), ['pending']);
   const op = opOf(report, 'T-ship', 'notify');
   const redo = await redoShop(r);
