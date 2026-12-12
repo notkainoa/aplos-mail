@@ -32,14 +32,16 @@ function atFirstSync(): FlowState {
     { type: 'next' },
     { type: 'next' },
     { type: 'next' },
+    { type: 'next' },
   ]);
   assert.equal(state.step, 'firstSync');
   return state;
 }
 
-/** A window on the last setup step, no accounts: welcome → accounts → ai → firstLook → keys. */
+/** A window on the last setup step, no accounts: welcome → accounts → ai → permissions → firstLook → keys. */
 function atKeys(): FlowState {
   const { state } = runFlow([
+    { type: 'next' },
     { type: 'next' },
     { type: 'next' },
     { type: 'next' },

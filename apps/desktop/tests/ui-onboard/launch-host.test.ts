@@ -163,6 +163,7 @@ const firstRun: FlowEvent[] = [
   { type: 'next' },
   { type: 'next' },
   { type: 'next' },
+  { type: 'next' },
   { type: 'open' },
 ];
 

@@ -2,7 +2,8 @@
  * The onboarding window's step machine (DESIGN 7.11; plan 30 U8; Appendix C F1, F9, F12). Pure: no React, no DOM,
  * no engine. The window root feeds it events and runs the effects it returns.
  *
- * Steps: Welcome → Connect Gmail → AI key (optional) → a first look at Home → the keys → first sync. First sync follows
+ * Steps: Welcome → Connect Gmail → AI key (optional) → Voice and permissions (optional) → a first look at Home → the
+ * keys → first sync. First sync follows
  * only when a real account was connected in this session; demo mail skips it and hands over at once. There is no
  * telemetry step: where counts would go is not decided.
  *
@@ -26,10 +27,18 @@ import { DEFAULT_KEY_PREFS, keyPrefsFromUi, type KeyPrefs, type UiKeyFields } fr
 import type { OnboardingFooter } from '../ui/props';
 
 /** The window's steps, in order. */
-export type StepId = 'welcome' | 'accounts' | 'ai' | 'firstLook' | 'keys' | 'firstSync';
+export type StepId =
+  'welcome' | 'accounts' | 'ai' | 'permissions' | 'firstLook' | 'keys' | 'firstSync';
 
-/** The steps that show dashes ("Step 2 of 5"); first sync has none. */
-export const SETUP_STEPS = ['welcome', 'accounts', 'ai', 'firstLook', 'keys'] as const;
+/** The steps that show dashes ("Step 2 of 6"); first sync has none. */
+export const SETUP_STEPS = [
+  'welcome',
+  'accounts',
+  'ai',
+  'permissions',
+  'firstLook',
+  'keys',
+] as const;
 
 /** Why the setup session ended: the contract's `Setup/end.reason`. */
 export type EndReason = 'finished' | 'closed' | 'skipped' | 'demo';
@@ -118,7 +127,8 @@ const PREVIOUS: Readonly<Record<StepId, StepId | null>> = {
   welcome: null,
   accounts: 'welcome',
   ai: 'accounts',
-  firstLook: 'ai',
+  permissions: 'ai',
+  firstLook: 'permissions',
   keys: 'firstLook',
   firstSync: null,
 };
@@ -241,6 +251,8 @@ export function reduceFlow(state: FlowState, event: FlowEvent): FlowResult {
         case 'accounts':
           return same({ ...state, step: 'ai' });
         case 'ai':
+          return same({ ...state, step: 'permissions' });
+        case 'permissions':
           return same({ ...state, step: 'firstLook' });
         case 'firstLook':
           return same({ ...state, step: 'keys' });
@@ -266,7 +278,7 @@ export type FocusTarget =
 /** The derived facts the window draws from the flow. */
 export interface FlowView {
   readonly step: StepId;
-  /** Short dashes for "Step 2 of 4"; absent on first sync. */
+  /** Short dashes for "Step 2 of 6"; absent on first sync. */
   readonly dashes?: { readonly step: number; readonly of: number };
   /** "Try demo mail" in the top strip: only on Welcome and Accounts while no demo account exists. */
   readonly tryDemo: boolean;
@@ -282,7 +294,7 @@ export interface FlowView {
   readonly handoffFailed: boolean;
 }
 
-/** Step dashes: Welcome is 1 of 5 … the keys 5 of 5. */
+/** Step dashes: Welcome is 1 of 6 … the keys 6 of 6. */
 export function dashesFor(step: StepId): { step: number; of: number } | undefined {
   const at = (SETUP_STEPS as readonly StepId[]).indexOf(step);
   return at < 0 ? undefined : { step: at + 1, of: SETUP_STEPS.length };
@@ -373,7 +385,7 @@ export function shouldMoveFocus(
 
 /** What the window gives every step: the dashes, the strip's demo button, Back, and a phase line to announce. */
 export interface StepChrome {
-  /** "Step 2 of 4". */
+  /** "Step 2 of 6". */
   readonly dashes?: { readonly step: number; readonly of: number };
   /** An account is connected (this session or already): only then is anything setting up in the background. */
   readonly connected?: boolean;
