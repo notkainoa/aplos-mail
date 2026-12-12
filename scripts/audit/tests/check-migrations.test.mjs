@@ -151,6 +151,16 @@ describe('check-migrations base ref resolution', () => {
       ref: 'custom',
       sha: 'eee',
     });
+    assert.deepEqual(
+      resolveBaseRef('/r', {
+        env: { GITHUB_BASE_SHA: 'ddd', GITHUB_BASE_REF: 'revamp' },
+        git: fakeGit({ HEAD: 'aaa', ddd: 'ddd', 'origin/revamp': 'ccc' }),
+      }),
+      {
+        ref: 'ddd',
+        sha: 'ddd',
+      },
+    );
     assert.deepEqual(resolveBaseRef('/r', { env: { GITHUB_BASE_REF: 'revamp' }, git }), {
       ref: 'origin/revamp',
       sha: 'ccc',
@@ -259,6 +269,53 @@ describe('check-migrations end-to-end (system Node runtime)', () => {
       assert.throws(
         () => checkMigrations({ repo: repo.dir, base: 'HEAD^', runtime: 'node' }),
         /Migration .* failed/,
+      );
+    } finally {
+      repo.cleanup();
+    }
+  });
+
+  it('fails when a migration corrupts seeded row contents without changing counts', () => {
+    const repo = makeTempStoreRepo();
+    try {
+      const indexText = readFileSync(
+        join(repo.dir, 'packages/engine/src/store/migrations/index.ts'),
+        'utf8',
+      );
+      const baseCount = (indexText.match(/migration\d{4}/g) ?? []).length / 2;
+      appendMigration(
+        repo.dir,
+        baseCount + 1,
+        'corrupt_message',
+        "UPDATE messages SET subject = 'corrupted' WHERE remote_id = 'msg-mig-1';",
+      );
+      runGit(repo.dir, ['add', 'packages', 'apps']);
+      runGit(repo.dir, ['commit', '-m', 'add row-corrupting migration']);
+
+      assert.throws(
+        () => checkMigrations({ repo: repo.dir, base: 'HEAD^', runtime: 'node' }),
+        /seeded messages preserved/,
+      );
+    } finally {
+      repo.cleanup();
+    }
+  });
+
+  it('fails when a migration drops message_folders placements while keeping core row counts', () => {
+    const repo = makeTempStoreRepo();
+    try {
+      const indexText = readFileSync(
+        join(repo.dir, 'packages/engine/src/store/migrations/index.ts'),
+        'utf8',
+      );
+      const baseCount = (indexText.match(/migration\d{4}/g) ?? []).length / 2;
+      appendMigration(repo.dir, baseCount + 1, 'drop_placements', 'DELETE FROM message_folders;');
+      runGit(repo.dir, ['add', 'packages', 'apps']);
+      runGit(repo.dir, ['commit', '-m', 'add placement-dropping migration']);
+
+      assert.throws(
+        () => checkMigrations({ repo: repo.dir, base: 'HEAD^', runtime: 'node' }),
+        /seeded messageFolders preserved/,
       );
     } finally {
       repo.cleanup();

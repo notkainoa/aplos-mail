@@ -129,16 +129,21 @@ jobs:
         with:
           # Push runs compare against HEAD^; pull requests fetch their target base ref below.
           fetch-depth: 2
-      - name: Fetch PR base ref
+      - name: Fetch PR base commit
         if: github.event_name == 'pull_request'
-        run: git fetch --no-tags --depth=1 origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git fetch --no-tags --depth=1 origin "$BASE_SHA"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
           cache: npm
       - run: npm ci --ignore-scripts
       - run: node node_modules/electron/install.js
-      - run: npm run check:migrations
+      - name: Run previous-revision migration check
+        env:
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: npm run check:migrations
 
   unit-desktop:
     name: Unit tests (desktop ${{ matrix.shard }})

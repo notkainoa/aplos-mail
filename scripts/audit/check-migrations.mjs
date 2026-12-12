@@ -10,7 +10,15 @@
 // Runs database phases under Electron's own Node by default (scripts/audit/electron-node.mjs) so
 // node:sqlite matches the runtime the app ships.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -58,7 +66,11 @@ export function parseArgs(argv) {
     else if (flag === '--store-root') options.storeRoot = resolve(requireValue(flag, args.shift()));
     else if (flag === '--db') options.db = resolve(requireValue(flag, args.shift()));
     else if (flag === '--expected') options.expected = JSON.parse(requireValue(flag, args.shift()));
-    else throw new Error(`unknown argument ${flag}`);
+    else if (flag === '--expected-file') {
+      options.expected = JSON.parse(
+        readFileSync(resolve(requireValue(flag, args.shift())), 'utf8'),
+      );
+    } else throw new Error(`unknown argument ${flag}`);
   }
   return options;
 }
@@ -104,6 +116,11 @@ export function resolveBaseRef(
     return { ref: explicitBase, sha };
   }
   const headSha = revParse('HEAD');
+  const githubBaseSha = env.GITHUB_BASE_SHA?.trim();
+  if (githubBaseSha) {
+    const resolvedSha = revParse(githubBaseSha);
+    if (resolvedSha) return { ref: githubBaseSha, sha: resolvedSha };
+  }
   const githubBase = env.GITHUB_BASE_REF?.trim();
   if (githubBase) {
     const remoteRef = `origin/${githubBase}`;
@@ -237,6 +254,38 @@ export function buildSeedWrites() {
       folders: [{ folder: 'Label_Receipts' }],
     },
     {
+      kind: 'workflow',
+      accountId: ACCOUNT_ID,
+      remoteThreadId: 'thr-mig-1',
+      patch: { dueDate: '2026-12-15', dueSource: 'user' },
+    },
+    {
+      kind: 'calendar',
+      accountId: ACCOUNT_ID,
+      remoteId: 'cal-mig-primary',
+      name: 'Primary',
+      primary: true,
+      hidden: false,
+      selected: true,
+      readOnly: false,
+      timeZone: 'UTC',
+    },
+    {
+      kind: 'event',
+      accountId: ACCOUNT_ID,
+      calendarRemoteId: 'cal-mig-primary',
+      remoteId: 'evt-mig-1',
+      rows: [
+        {
+          status: 'confirmed',
+          startUtc: SEED_TIMESTAMP + 3_600_000,
+          endUtc: SEED_TIMESTAMP + 7_200_000,
+          allDay: false,
+          data: JSON.stringify({ iCalUID: 'evt-mig-1@mail.example', summary: 'Team sync' }),
+        },
+      ],
+    },
+    {
       kind: 'meta',
       key: 'migration.fixture',
       value: 'seeded-on-base',
@@ -284,21 +333,79 @@ function readCounts(store) {
   }));
 }
 
+function readSnapshot(store) {
+  return store.read(q => ({
+    accounts: q.all('SELECT id, provider, address, capabilities, status FROM accounts ORDER BY id'),
+    folders: q.all(
+      'SELECT account_id, remote_id, name, role, kind FROM folders ORDER BY account_id, remote_id',
+    ),
+    threads: q.all(
+      `SELECT account_id, remote_id, subject, snippet, first_date, last_date, msg_count, unread_count, flagged
+       FROM threads ORDER BY account_id, remote_id`,
+    ),
+    messages: q.all(
+      `SELECT m.account_id, m.remote_id, t.remote_id AS thread_remote_id, m.from_addr, m.from_name,
+              m.to_json, m.cc_json, m.subject, m.snippet, m.date, m.internal_date, m.flags
+       FROM messages m JOIN threads t ON t.id = m.thread_id
+       ORDER BY m.account_id, m.remote_id`,
+    ),
+    messageFolders: q.all(
+      `SELECT m.account_id, m.remote_id AS message_remote_id, f.remote_id AS folder_remote_id
+       FROM message_folders mf
+       JOIN messages m ON m.id = mf.message_id
+       JOIN folders f ON f.id = mf.folder_id
+       ORDER BY m.account_id, m.remote_id, f.remote_id`,
+    ),
+    threadFolders: q.all(
+      `SELECT t.account_id, t.remote_id AS thread_remote_id, f.remote_id AS folder_remote_id,
+              tf.last_date, tf.unread
+       FROM thread_folders tf
+       JOIN threads t ON t.id = tf.thread_id
+       JOIN folders f ON f.id = tf.folder_id
+       ORDER BY t.account_id, t.remote_id, f.remote_id`,
+    ),
+    workflow: q.all(
+      `SELECT t.account_id, t.remote_id AS thread_remote_id, w.status, w.due_date, w.due_source,
+              w.later_until, w.hidden_from_home
+       FROM thread_workflow w
+       JOIN threads t ON t.id = w.thread_id
+       ORDER BY t.account_id, t.remote_id`,
+    ),
+    calendars: q.all(
+      `SELECT account_id, remote_id, name, is_primary, hidden, read_only, selected
+       FROM calendars ORDER BY account_id, remote_id`,
+    ),
+    events: q.all(
+      `SELECT c.account_id, c.remote_id AS calendar_remote_id, e.remote_id, e.recurrence_id,
+              e.status, e.start_utc, e.end_utc, e.all_day, e.data
+       FROM events e
+       JOIN calendars c ON c.id = e.calendar_id
+       ORDER BY c.account_id, c.remote_id, e.remote_id, e.recurrence_id`,
+    ),
+    metaMarker: q.get('SELECT value FROM meta WHERE key = ?', 'migration.fixture')?.value ?? null,
+  }));
+}
+
 /** Phase 1 (runs inside the target runtime): seeds a fixture database on the base revision's store. */
 export async function seedDatabase(storeRoot, dbPath) {
   const { openSqlite, openStore } = await loadStoreModules(storeRoot);
-  const store = openStore(openSqlite(dbPath), { now: () => SEED_TIMESTAMP });
+  const db = openSqlite(dbPath);
+  let store = null;
   try {
+    store = openStore(db, { now: () => SEED_TIMESTAMP });
     store.commit({ opId: 'mig-check-seed', origin: 'sync', writes: buildSeedWrites() });
     const counts = readCounts(store);
+    const snapshot = readSnapshot(store);
     return {
       schemaVersion: store.schemaVersion,
       dbEpoch: store.dbEpoch,
       seq: store.seq(),
       counts,
+      snapshot,
     };
   } finally {
-    store.close();
+    if (store) store.close();
+    else db.close();
   }
 }
 
@@ -307,14 +414,15 @@ export async function verifyUpgrade(storeRoot, dbPath, baseline) {
   const { openSqlite, openStore, MIGRATIONS } = await loadStoreModules(storeRoot);
   let upgradeHook = null;
   const db = openSqlite(dbPath);
-  const store = openStore(db, {
-    now: () => SEED_TIMESTAMP + 180_000,
-    beforeUpgrade: (from, to) => {
-      upgradeHook = { from, to };
-    },
-  });
+  let store = null;
   let postWriteSeq = 0;
   try {
+    store = openStore(db, {
+      now: () => SEED_TIMESTAMP + 180_000,
+      beforeUpgrade: (from, to) => {
+        upgradeHook = { from, to };
+      },
+    });
     assertEqual(store.schemaVersion, MIGRATIONS.length, 'upgraded schemaVersion');
     if (store.schemaVersion < baseline.schemaVersion) {
       throw new Error(
@@ -347,6 +455,13 @@ export async function verifyUpgrade(storeRoot, dbPath, baseline) {
     assertEqual(countsBefore.messages, baseline.counts.messages, 'messages count preserved');
     assertEqual(countsBefore.metaMarker, 'seeded-on-base', 'meta marker preserved');
 
+    if (baseline.snapshot) {
+      const snapshotAfter = readSnapshot(store);
+      for (const key of Object.keys(baseline.snapshot)) {
+        assertDeepEqual(snapshotAfter[key], baseline.snapshot[key], `seeded ${key} preserved`);
+      }
+    }
+
     const commit = store.commit({
       opId: 'mig-check-post-upgrade',
       origin: 'sync',
@@ -362,17 +477,20 @@ export async function verifyUpgrade(storeRoot, dbPath, baseline) {
     assertEqual(countsAfter.messages, baseline.counts.messages + 1, 'post-upgrade message count');
     assertEqual(countsAfter.threads, baseline.counts.threads + 1, 'post-upgrade thread count');
   } finally {
-    store.close();
+    if (store) store.close();
+    else db.close();
   }
 
   // Reopening an already-upgraded database must be an idempotent no-op.
   let reopenedUpgrade = false;
-  const reopened = openStore(openSqlite(dbPath), {
-    beforeUpgrade: () => {
-      reopenedUpgrade = true;
-    },
-  });
+  const reopenDb = openSqlite(dbPath);
+  let reopened = null;
   try {
+    reopened = openStore(reopenDb, {
+      beforeUpgrade: () => {
+        reopenedUpgrade = true;
+      },
+    });
     if (reopenedUpgrade) throw new Error('reopening upgraded database triggered beforeUpgrade');
     assertEqual(reopened.dbEpoch, baseline.dbEpoch, 'reopen dbEpoch');
     assertEqual(reopened.seq(), postWriteSeq, 'reopen seq');
@@ -383,12 +501,21 @@ export async function verifyUpgrade(storeRoot, dbPath, baseline) {
       postWriteSeq,
     };
   } finally {
-    reopened.close();
+    if (reopened) reopened.close();
+    else reopenDb.close();
   }
 }
 
 function assertEqual(actual, expected, label) {
   if (actual !== expected) {
+    throw new Error(
+      `${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`,
+    );
+  }
+}
+
+function assertDeepEqual(actual, expected, label) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
     throw new Error(
       `${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`,
     );
@@ -448,6 +575,8 @@ export function checkMigrations(options = {}) {
       '--db',
       dbPath,
     ]);
+    const baselinePath = join(tempDir, 'baseline.json');
+    writeFileSync(baselinePath, JSON.stringify(baseline));
     const verified = runPhase(runtime, [
       '--phase',
       'verify',
@@ -455,8 +584,8 @@ export function checkMigrations(options = {}) {
       repo,
       '--db',
       dbPath,
-      '--expected',
-      JSON.stringify(baseline),
+      '--expected-file',
+      baselinePath,
     ]);
     return { base, baseline, verified };
   } finally {
