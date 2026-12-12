@@ -239,7 +239,15 @@ export function Ai({ data, view, actions }: SectionProps) {
         <Row
           section="ai"
           anchor="background"
-          description={backgroundLine(settings)}
+          description={
+            settings.ai.background && consent.state === 'granted'
+              ? backgroundLine(settings)
+              : !settings.ai.background
+                ? 'Off. Mail is shown as a plain inbox until you turn this on.'
+                : consent.state === 'review'
+                  ? 'Paused until you review the updated provider.'
+                  : 'Off until you allow background AI. Mail is shown as a plain inbox.'
+          }
           control={id => (
             <Switch
               label="Summarize in the background"
@@ -267,7 +275,7 @@ export function Ai({ data, view, actions }: SectionProps) {
             ) : settings.ai.background && consent.state === 'off' && !view.consentCard ? (
               <div className="settings-notice" role="status">
                 <Text variant="small" tone="ink-2">
-                  Background sorting and summaries are paused until you allow them.
+                  Background sorting and summaries are off until you allow them.
                 </Text>
                 <Button
                   variant="text"

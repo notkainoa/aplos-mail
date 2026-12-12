@@ -29,11 +29,13 @@ import type { Confirmation } from '../lists/listActions';
 import { ListConfirm } from '../lists/ListStates';
 import { replayChord } from '../reader/ReaderPanelHost';
 import { undoOperation } from '../undoOperation';
+import { Button } from '../../ui/buttons-keys';
+import { Text } from '../../ui/surfaces';
 import { HomeAiNotice } from './HomeAiNotice';
 import type { OpenHow } from './homeActions';
 import { densityOf } from './homeRows';
 import { createHomeCore } from './live/homeCore';
-import { createHomeFeed, type HomeFeed } from './live/homeFeed';
+import { createHomeFeed, type HomeFeed, type HomeFeedStats } from './live/homeFeed';
 import { createHomePanelCommands } from './live/homePanelCommands';
 import { followRecords, recordCallsFrom } from './live/recordCalls';
 
@@ -151,6 +153,15 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
   confirmationRef.current = confirmation;
 
   const feed = useMemo(() => createHomeFeed(recordCallsFrom(api.record)), []);
+  const [showUnsorted, setShowUnsorted] = useState(false);
+  const [feedStats, setFeedStats] = useState<HomeFeedStats>(() => feed.stats());
+  useEffect(() => feed.onStats(setFeedStats), [feed]);
+  const hideUnsorted = aiStatus.state === 'active' && !showUnsorted;
+  useEffect(() => feed.setHideUnsorted(hideUnsorted), [feed, hideUnsorted]);
+  useEffect(() => {
+    if (feedStats.unsorted === 0 && showUnsorted) setShowUnsorted(false);
+  }, [feedStats.unsorted, showUnsorted]);
+  const toggleUnsorted = useCallback(() => setShowUnsorted(value => !value), []);
   useEffect(() => followRecords(feed, subscribeRecords), [feed]);
   // Drop a stale bulk Trash confirmation if all of its fixed target IDs have already left Home.
   useEffect(
@@ -213,6 +224,8 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
     if (canFocusHomeFrame(root.current)) focusFrame();
   }, [focusFrame]);
 
+  const sortingEmpty = hideUnsorted && feedStats.unsorted > 0 && feedStats.visible === 0;
+
   if (!grant) return null;
   return (
     <div
@@ -220,9 +233,27 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
       data-screen="home"
       data-keyctx="home"
       data-ready={ready ? 'true' : 'false'}
+      data-sorting-empty={sortingEmpty ? 'true' : undefined}
       ref={root}
     >
-      <HomeAiNotice status={aiStatus} />
+      {!sortingEmpty ? (
+        <HomeAiNotice
+          status={aiStatus}
+          unsortedCount={aiStatus.state === 'active' ? feedStats.unsorted : 0}
+          hidingUnsorted={hideUnsorted}
+          onToggleUnsorted={toggleUnsorted}
+        />
+      ) : (
+        <div className="aplos-home-sorting-empty" role="status">
+          <Text variant="title" tone="ink">
+            {`Sorting ${feedStats.unsorted} ${feedStats.unsorted === 1 ? 'email' : 'emails'}…`}
+          </Text>
+          <Text variant="small" tone="dim">
+            Unsorted mail is hidden while AI sorts your inbox.
+          </Text>
+          <Button variant="text" size="sm" label="Show unsorted" onPress={toggleUnsorted} />
+        </div>
+      )}
       <PanelFrame
         key={key}
         manifest={shown.manifest}

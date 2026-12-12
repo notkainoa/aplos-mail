@@ -36,6 +36,16 @@ export interface SectionPage {
   next?: string;
 }
 
+export interface HomeFeedStats {
+  readonly total: number;
+  readonly visible: number;
+  readonly unsorted: number;
+}
+
+/** True when a record is still on the plain-facts fallback waiting for AI sorting. */
+export const isUnsortedRecord = (record: PanelRecord): boolean =>
+  record.decidedBy === 'facts' && !record.sure;
+
 export interface HomeFeed {
   /** The sections in the order Home shows them. */
   order(): Promise<readonly string[]>;
@@ -53,6 +63,11 @@ export interface HomeFeed {
   /** The record as the last read had it, without asking the engine (a toast's name). */
   known(conversationId: string): PanelRecord | undefined;
   onSections(listener: (sections: readonly string[]) => void): () => void;
+  /** Hide plain-facts unsorted records while AI sorting is actively running over the inbox. */
+  setHideUnsorted(hide: boolean): void;
+  /** Live counts of total, visible and unsorted records in the last snapshot. */
+  stats(): HomeFeedStats;
+  onStats(listener: (stats: HomeFeedStats) => void): () => void;
 }
 
 export interface Snapshot {
@@ -238,6 +253,30 @@ const refusalOf = (correction: Correction) =>
  * frame that shows it. */
 export const QUIET_MS = 50;
 
+function visibleSnapshot(snap: Snapshot, hideUnsorted: boolean): Snapshot {
+  if (!hideUnsorted) return snap;
+  const sections = new Map<string, PanelRecord[]>();
+  const byId = new Map<string, PanelRecord>();
+  for (const [section, list] of snap.sections) {
+    const kept = list.filter(record => !isUnsortedRecord(record));
+    sections.set(section, kept);
+    for (const record of kept) byId.set(record.conversationId, record);
+  }
+  return { order: snap.order, sections, byId };
+}
+
+function computeStats(snap: Snapshot | undefined, hideUnsorted: boolean): HomeFeedStats {
+  if (!snap) return { total: 0, visible: 0, unsorted: 0 };
+  let total = 0;
+  let unsorted = 0;
+  for (const record of snap.byId.values()) {
+    if (record.treatment === 'hidden') continue;
+    total += 1;
+    if (isUnsortedRecord(record)) unsorted += 1;
+  }
+  return { total, visible: hideUnsorted ? total - unsorted : total, unsorted };
+}
+
 export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): HomeFeed {
   const listeners = new Set<(changes: RecordChange[]) => void>();
   let current: Promise<Snapshot> | null = null;
@@ -247,7 +286,23 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
   let waiting: ReturnType<typeof setTimeout> | undefined;
   let order: readonly string[] | undefined;
   let last: Snapshot | undefined;
+  let hideUnsorted = false;
+  let lastStats: HomeFeedStats = { total: 0, visible: 0, unsorted: 0 };
   const orderListeners = new Set<(sections: readonly string[]) => void>();
+  const statsListeners = new Set<(stats: HomeFeedStats) => void>();
+
+  function noteStats(): void {
+    const next = computeStats(last, hideUnsorted);
+    if (
+      next.total === lastStats.total &&
+      next.visible === lastStats.visible &&
+      next.unsorted === lastStats.unsorted
+    ) {
+      return;
+    }
+    lastStats = next;
+    for (const listener of statsListeners) listener(next);
+  }
 
   /** Told only once `current` holds the read, so a section read the new order prompts sees its records. */
   function noteOrder(next: readonly string[]): void {
@@ -263,6 +318,7 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
     const read = readFeed(calls).then(done => {
       last = done;
       noteOrder(done.order);
+      noteStats();
       return done;
     });
     current = read;
@@ -274,22 +330,27 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
 
   async function reread(): Promise<RecordChange[]> {
     const before = await snapshot();
+    const hideBefore = hideUnsorted;
     const after = await readFeed(calls);
     current = Promise.resolve(after);
     last = after;
     noteOrder(after.order);
-    return diffFeed(before, after);
+    noteStats();
+    return diffFeed(visibleSnapshot(before, hideBefore), visibleSnapshot(after, hideUnsorted));
   }
 
   async function refresh(ids: readonly string[]): Promise<RecordChange[]> {
     const before = await snapshot();
+    const hideBefore = hideUnsorted;
     const [found, head] = await Promise.all([readRecords(calls, ids), calls.home({ limit: 1 })]);
     const sameOrder = head.order.join('\n') === before.order.join('\n');
     const after = sameOrder ? applyRecords(before, found) : undefined;
     if (!after) return reread();
     current = Promise.resolve(after);
     last = after;
-    return changesFor(before, found);
+    noteStats();
+    if (!hideBefore && !hideUnsorted) return changesFor(before, found);
+    return diffFeed(visibleSnapshot(before, hideBefore), visibleSnapshot(after, hideUnsorted));
   }
 
   function nextRead(): Promise<RecordChange[]> {
@@ -323,7 +384,8 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
   const feed: HomeFeed = {
     order: async () => (await snapshot()).order,
     async readSection(section, after, limit) {
-      return pageOf((await snapshot()).sections.get(section) ?? [], after, limit);
+      const snap = visibleSnapshot(await snapshot(), hideUnsorted);
+      return pageOf(snap.sections.get(section) ?? [], after, limit);
     },
     record: async conversationId => last?.byId.get(conversationId) ?? calls.get(conversationId),
     async correct(correction) {
@@ -352,6 +414,20 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
     onSections(listener) {
       orderListeners.add(listener);
       return () => orderListeners.delete(listener);
+    },
+    setHideUnsorted(hide) {
+      if (hide === hideUnsorted) return;
+      const before = last ? visibleSnapshot(last, hideUnsorted) : undefined;
+      hideUnsorted = hide;
+      noteStats();
+      if (!last || !before) return;
+      const changes = diffFeed(before, visibleSnapshot(last, hideUnsorted));
+      if (changes.length > 0) for (const listener of listeners) listener(changes);
+    },
+    stats: () => lastStats,
+    onStats(listener) {
+      statsListeners.add(listener);
+      return () => statsListeners.delete(listener);
     },
   };
   return feed;

@@ -541,7 +541,7 @@ describe('states, copy and design rules', () => {
     );
     assert.match(
       unconsentedMarkup,
-      /Background sorting and summaries are paused until you allow them\./,
+      /Background sorting and summaries are off until you allow them\./,
     );
     assert.match(unconsentedMarkup, />Review and allow</);
 

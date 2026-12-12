@@ -6,7 +6,8 @@ import { topPlaces } from '../shell/nav';
 import { sectionLabel } from '../screens/home/panel/homeSections';
 import { createHomeStore, receivePage, setSectionLabels } from '../screens/home/panel/homeStore';
 import { buildLayout } from '../screens/home/panel/homeLayout';
-import { homeAiNoticeCopy } from '../screens/home/HomeAiNotice';
+import { homeAiNoticeCopy, sortingBackfillCopy } from '../screens/home/HomeAiNotice';
+import { createHomeFeed, type HomeFeedPage } from '../screens/home/live/homeFeed';
 
 const baseSettings = (over?: Partial<Settings['ai']>): Pick<Settings, 'ai'> => ({
   ai: {
@@ -153,5 +154,79 @@ describe('aiSortingStatus and Inbox naming', () => {
     ]);
     assert.deepEqual(trains, { state: 'providerTrains', provider: 'groq', label: 'Groq' });
     assert.match(homeAiNoticeCopy(trains)?.text ?? '', /paused for Groq/);
+  });
+
+  test('HomeFeed hides unsorted facts records while sorting backfill runs and reveals them once sorted', async () => {
+    const unsorted = {
+      conversationId: 'c1',
+      accountId: 'a1',
+      decidedFrom: 'm1',
+      job: 'ask' as const,
+      section: 'needsYou',
+      treatment: 'full' as const,
+      why: 'Plain facts.',
+      sure: false,
+      decidedBy: 'facts' as const,
+      decidedAt: 1,
+      headers: {
+        from: { address: 'a@test.example' },
+        subject: 'Unsorted',
+        date: 2,
+        unread: true,
+        messageCount: 1,
+      },
+    };
+    const sorted = {
+      ...unsorted,
+      conversationId: 'c2',
+      sure: true,
+      decidedBy: 'decisions' as const,
+      model: 'openai/gpt-oss-20b',
+      headers: { ...unsorted.headers, subject: 'Sorted', date: 1 },
+    };
+    let page: HomeFeedPage = { order: ['needsYou'], records: [unsorted, sorted] };
+    const feed = createHomeFeed(
+      {
+        home: async () => page,
+        get: async id => page.records.find(r => r.conversationId === id),
+        correct: async () => ({ ok: true }),
+      },
+      0,
+    );
+    const changes: unknown[] = [];
+    feed.onChange(c => changes.push(...c));
+
+    feed.setHideUnsorted(true);
+    const initial = await feed.readSection('needsYou', undefined, 50);
+    assert.deepEqual(
+      initial.records.map(r => r.conversationId),
+      ['c2'],
+    );
+    assert.deepEqual(feed.stats(), { total: 2, visible: 1, unsorted: 1 });
+    assert.equal(
+      sortingBackfillCopy(1, true),
+      'Sorting 1 email… Unsorted mail is hidden until it finishes.',
+    );
+
+    feed.setHideUnsorted(false);
+    assert.deepEqual(feed.stats(), { total: 2, visible: 2, unsorted: 1 });
+    assert.equal(changes.length, 1);
+
+    feed.setHideUnsorted(true);
+    page = {
+      order: ['needsYou'],
+      records: [
+        { ...unsorted, decidedBy: 'decisions', sure: true, model: 'openai/gpt-oss-20b' },
+        sorted,
+      ],
+    };
+    feed.changed({ conversationIds: ['c1'], accountIds: [] });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.deepEqual(feed.stats(), { total: 2, visible: 2, unsorted: 0 });
+    const after = await feed.readSection('needsYou', undefined, 50);
+    assert.deepEqual(
+      after.records.map(r => r.conversationId),
+      ['c1', 'c2'],
+    );
   });
 });
