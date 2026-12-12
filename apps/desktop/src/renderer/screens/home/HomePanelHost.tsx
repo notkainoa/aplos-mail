@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PanelGrant, PanelKeys } from '@aplos/contract/panels/protocol';
 import { chordId, focusKindOf } from '../../commands/keys';
 import type { Registry } from '../../commands/registry';
-import { api, subscribeRecords, useSettings, type ThreadId } from '../../data';
+import { api, subscribeRecords, useAccounts, useSettings, type ThreadId } from '../../data';
 import { isAiSortingActive, useAiSortingStatus } from '../../data/ai-sorting';
 import {
   dismissToast,
@@ -29,8 +29,7 @@ import type { Confirmation } from '../lists/listActions';
 import { ListConfirm } from '../lists/ListStates';
 import { replayChord } from '../reader/ReaderPanelHost';
 import { undoOperation } from '../undoOperation';
-import { Button } from '../../ui/buttons-keys';
-import { Text } from '../../ui/surfaces';
+import { EmptyLine } from '../../ui/list';
 import { HomeAiNotice } from './HomeAiNotice';
 import type { OpenHow } from './homeActions';
 import { densityOf } from './homeRows';
@@ -152,12 +151,24 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
   const confirmationRef = useRef<Confirmation | null>(confirmation);
   confirmationRef.current = confirmation;
 
+  const accounts = useAccounts();
+  const aiAllowedAccounts = useMemo(
+    () =>
+      accounts.length > 0 ? new Set(accounts.filter(a => a.aiAllowed).map(a => a.id)) : undefined,
+    [accounts],
+  );
   const feed = useMemo(() => createHomeFeed(recordCallsFrom(api.record)), []);
   const [showUnsorted, setShowUnsorted] = useState(false);
   const [feedStats, setFeedStats] = useState<HomeFeedStats>(() => feed.stats());
-  useEffect(() => feed.onStats(setFeedStats), [feed]);
+  useEffect(() => {
+    setFeedStats(feed.stats());
+    return feed.onStats(setFeedStats);
+  }, [feed]);
   const hideUnsorted = aiStatus.state === 'active' && !showUnsorted;
-  useEffect(() => feed.setHideUnsorted(hideUnsorted), [feed, hideUnsorted]);
+  useEffect(
+    () => feed.setHideUnsorted(hideUnsorted, aiAllowedAccounts),
+    [feed, hideUnsorted, aiAllowedAccounts],
+  );
   useEffect(() => {
     if (feedStats.unsorted === 0 && showUnsorted) setShowUnsorted(false);
   }, [feedStats.unsorted, showUnsorted]);
@@ -218,13 +229,21 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
     wall.current = next;
     if (!next) setReady(false);
   }, []);
+  const sortingEmpty = hideUnsorted && feedStats.unsorted > 0 && feedStats.visible === 0;
+  const sortingEmptyRef = useRef(sortingEmpty);
+  sortingEmptyRef.current = sortingEmpty;
+  const prevSortingEmpty = useRef(sortingEmpty);
+  useEffect(() => {
+    const wasEmpty = prevSortingEmpty.current;
+    prevSortingEmpty.current = sortingEmpty;
+    if (ready && wasEmpty && !sortingEmpty && canFocusHomeFrame(root.current)) focusFrame();
+  }, [ready, sortingEmpty, focusFrame]);
+
   // Keys go to Home once the panel has greeted, unless focus has already moved to a text field, overlay or dock.
   const onGreeted = useCallback(() => {
     setReady(true);
-    if (canFocusHomeFrame(root.current)) focusFrame();
+    if (!sortingEmptyRef.current && canFocusHomeFrame(root.current)) focusFrame();
   }, [focusFrame]);
-
-  const sortingEmpty = hideUnsorted && feedStats.unsorted > 0 && feedStats.visible === 0;
 
   if (!grant) return null;
   return (
@@ -243,25 +262,31 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
           hidingUnsorted={hideUnsorted}
           onToggleUnsorted={toggleUnsorted}
         />
-      ) : (
+      ) : null}
+      <div
+        className="aplos-home-panel__frame"
+        aria-hidden={sortingEmpty || undefined}
+        inert={sortingEmpty || undefined}
+      >
+        <PanelFrame
+          key={key}
+          manifest={shown.manifest}
+          grant={grant}
+          core={core}
+          onWall={onWall}
+          onGreeted={onGreeted}
+        />
+      </div>
+      {sortingEmpty ? (
         <div className="aplos-home-sorting-empty" role="status">
-          <Text variant="title" tone="ink">
-            {`Sorting ${feedStats.unsorted} ${feedStats.unsorted === 1 ? 'email' : 'emails'}…`}
-          </Text>
-          <Text variant="small" tone="dim">
-            Unsorted mail is hidden while AI sorts your inbox.
-          </Text>
-          <Button variant="text" size="sm" label="Show unsorted" onPress={toggleUnsorted} />
+          <EmptyLine
+            placement="pane"
+            text={`Sorting ${feedStats.unsorted} ${feedStats.unsorted === 1 ? 'email' : 'emails'}`}
+            detail="Unsorted mail is hidden while sorting finishes."
+            action={{ label: 'Show unsorted', emphasis: 'text', onSelect: toggleUnsorted }}
+          />
         </div>
-      )}
-      <PanelFrame
-        key={key}
-        manifest={shown.manifest}
-        grant={grant}
-        core={core}
-        onWall={onWall}
-        onGreeted={onGreeted}
-      />
+      ) : null}
       {confirmation ? (
         <ListConfirm
           confirmation={confirmation}

@@ -330,7 +330,7 @@ export function createHomeDom(root: HTMLElement, kit: PaperKit): HomeDom {
   let frame = 0;
 
   function layoutFor(state: HomeViewState): HomeLayout {
-    if (metricsDensity !== state.density || !metrics) {
+    if (metricsDensity !== state.density || !metrics || metrics.row <= 0) {
       root.dataset.density = state.density;
       metrics = measure(root);
       metricsDensity = state.density;

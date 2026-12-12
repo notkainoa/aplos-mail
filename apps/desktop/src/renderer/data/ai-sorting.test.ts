@@ -228,5 +228,18 @@ describe('aiSortingStatus and Inbox naming', () => {
       after.records.map(r => r.conversationId),
       ['c1', 'c2'],
     );
+
+    // Excluded accounts (aiAllowed === false) are never hidden or counted as unsorted.
+    const excluded = { ...unsorted, conversationId: 'c3', accountId: 'a-excluded' };
+    page = { order: ['needsYou'], records: [unsorted, excluded] };
+    feed.setHideUnsorted(true, new Set(['a1']));
+    feed.changed({ conversationIds: [], accountIds: ['a1'] });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.deepEqual(feed.stats(), { total: 2, visible: 1, unsorted: 1 });
+    const scoped = await feed.readSection('needsYou', undefined, 50);
+    assert.deepEqual(
+      scoped.records.map(r => r.conversationId),
+      ['c3'],
+    );
   });
 });

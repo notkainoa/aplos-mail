@@ -64,7 +64,7 @@ export interface HomeFeed {
   known(conversationId: string): PanelRecord | undefined;
   onSections(listener: (sections: readonly string[]) => void): () => void;
   /** Hide plain-facts unsorted records while AI sorting is actively running over the inbox. */
-  setHideUnsorted(hide: boolean): void;
+  setHideUnsorted(hide: boolean, aiAllowedAccounts?: ReadonlySet<string>): void;
   /** Live counts of total, visible and unsorted records in the last snapshot. */
   stats(): HomeFeedStats;
   onStats(listener: (stats: HomeFeedStats) => void): () => void;
@@ -105,7 +105,8 @@ export async function readFeed(calls: RecordCalls): Promise<Snapshot> {
   return { order, sections, byId };
 }
 
-const sameRecord = (a: PanelRecord, b: PanelRecord) => JSON.stringify(a) === JSON.stringify(b);
+const sameRecord = (a: PanelRecord, b: PanelRecord) =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
 
 function changeOf(before: PanelRecord | undefined, record: PanelRecord): RecordChange | null {
   if (!before) return { change: 'added', record };
@@ -213,10 +214,13 @@ export function applyRecords(
 function changesFor(
   before: Snapshot,
   found: ReadonlyMap<string, PanelRecord | undefined>,
+  isHidden: (record: PanelRecord) => boolean,
 ): RecordChange[] {
   const changes: RecordChange[] = [];
-  for (const [conversationId, record] of found) {
-    const old = before.byId.get(conversationId);
+  for (const [conversationId, raw] of found) {
+    const rawOld = before.byId.get(conversationId);
+    const old = rawOld && !isHidden(rawOld) ? rawOld : undefined;
+    const record = raw && !isHidden(raw) ? raw : undefined;
     const change = record
       ? changeOf(old, record)
       : old && { change: 'removed' as const, conversationId, section: old.section };
@@ -253,28 +257,54 @@ const refusalOf = (correction: Correction) =>
  * frame that shows it. */
 export const QUIET_MS = 50;
 
-function visibleSnapshot(snap: Snapshot, hideUnsorted: boolean): Snapshot {
+function isBackfillUnsorted(
+  record: PanelRecord,
+  aiAllowedAccounts: ReadonlySet<string> | undefined,
+): boolean {
+  if (!isUnsortedRecord(record)) return false;
+  return aiAllowedAccounts === undefined || aiAllowedAccounts.has(record.accountId);
+}
+
+function visibleSnapshot(
+  snap: Snapshot,
+  hideUnsorted: boolean,
+  aiAllowedAccounts: ReadonlySet<string> | undefined,
+): Snapshot {
   if (!hideUnsorted) return snap;
   const sections = new Map<string, PanelRecord[]>();
   const byId = new Map<string, PanelRecord>();
   for (const [section, list] of snap.sections) {
-    const kept = list.filter(record => !isUnsortedRecord(record));
+    const kept = list.filter(record => !isBackfillUnsorted(record, aiAllowedAccounts));
     sections.set(section, kept);
     for (const record of kept) byId.set(record.conversationId, record);
   }
   return { order: snap.order, sections, byId };
 }
 
-function computeStats(snap: Snapshot | undefined, hideUnsorted: boolean): HomeFeedStats {
+function computeStats(
+  snap: Snapshot | undefined,
+  hideUnsorted: boolean,
+  aiAllowedAccounts: ReadonlySet<string> | undefined,
+): HomeFeedStats {
   if (!snap) return { total: 0, visible: 0, unsorted: 0 };
   let total = 0;
   let unsorted = 0;
   for (const record of snap.byId.values()) {
     if (record.treatment === 'hidden') continue;
     total += 1;
-    if (isUnsortedRecord(record)) unsorted += 1;
+    if (isBackfillUnsorted(record, aiAllowedAccounts)) unsorted += 1;
   }
   return { total, visible: hideUnsorted ? total - unsorted : total, unsorted };
+}
+
+function sameAccountSet(
+  a: ReadonlySet<string> | undefined,
+  b: ReadonlySet<string> | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.size !== b.size) return false;
+  for (const id of a) if (!b.has(id)) return false;
+  return true;
 }
 
 export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): HomeFeed {
@@ -287,12 +317,16 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
   let order: readonly string[] | undefined;
   let last: Snapshot | undefined;
   let hideUnsorted = false;
+  let aiAllowedAccounts: ReadonlySet<string> | undefined;
   let lastStats: HomeFeedStats = { total: 0, visible: 0, unsorted: 0 };
   const orderListeners = new Set<(sections: readonly string[]) => void>();
   const statsListeners = new Set<(stats: HomeFeedStats) => void>();
 
+  const isHidden = (record: PanelRecord): boolean =>
+    hideUnsorted && isBackfillUnsorted(record, aiAllowedAccounts);
+
   function noteStats(): void {
-    const next = computeStats(last, hideUnsorted);
+    const next = computeStats(last, hideUnsorted, aiAllowedAccounts);
     if (
       next.total === lastStats.total &&
       next.visible === lastStats.visible &&
@@ -330,18 +364,19 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
 
   async function reread(): Promise<RecordChange[]> {
     const before = await snapshot();
-    const hideBefore = hideUnsorted;
     const after = await readFeed(calls);
     current = Promise.resolve(after);
     last = after;
     noteOrder(after.order);
     noteStats();
-    return diffFeed(visibleSnapshot(before, hideBefore), visibleSnapshot(after, hideUnsorted));
+    return diffFeed(
+      visibleSnapshot(before, hideUnsorted, aiAllowedAccounts),
+      visibleSnapshot(after, hideUnsorted, aiAllowedAccounts),
+    );
   }
 
   async function refresh(ids: readonly string[]): Promise<RecordChange[]> {
     const before = await snapshot();
-    const hideBefore = hideUnsorted;
     const [found, head] = await Promise.all([readRecords(calls, ids), calls.home({ limit: 1 })]);
     const sameOrder = head.order.join('\n') === before.order.join('\n');
     const after = sameOrder ? applyRecords(before, found) : undefined;
@@ -349,8 +384,7 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
     current = Promise.resolve(after);
     last = after;
     noteStats();
-    if (!hideBefore && !hideUnsorted) return changesFor(before, found);
-    return diffFeed(visibleSnapshot(before, hideBefore), visibleSnapshot(after, hideUnsorted));
+    return changesFor(before, found, isHidden);
   }
 
   function nextRead(): Promise<RecordChange[]> {
@@ -384,7 +418,7 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
   const feed: HomeFeed = {
     order: async () => (await snapshot()).order,
     async readSection(section, after, limit) {
-      const snap = visibleSnapshot(await snapshot(), hideUnsorted);
+      const snap = visibleSnapshot(await snapshot(), hideUnsorted, aiAllowedAccounts);
       return pageOf(snap.sections.get(section) ?? [], after, limit);
     },
     record: async conversationId => last?.byId.get(conversationId) ?? calls.get(conversationId),
@@ -410,18 +444,22 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
       return () => listeners.delete(listener);
     },
     sections: () => order,
-    known: conversationId => last?.byId.get(conversationId),
+    known: conversationId => {
+      const record = last?.byId.get(conversationId);
+      return record && !isHidden(record) ? record : undefined;
+    },
     onSections(listener) {
       orderListeners.add(listener);
       return () => orderListeners.delete(listener);
     },
-    setHideUnsorted(hide) {
-      if (hide === hideUnsorted) return;
-      const before = last ? visibleSnapshot(last, hideUnsorted) : undefined;
+    setHideUnsorted(hide, nextAllowed) {
+      if (hide === hideUnsorted && sameAccountSet(nextAllowed, aiAllowedAccounts)) return;
+      const before = last ? visibleSnapshot(last, hideUnsorted, aiAllowedAccounts) : undefined;
       hideUnsorted = hide;
+      aiAllowedAccounts = nextAllowed;
       noteStats();
       if (!last || !before) return;
-      const changes = diffFeed(before, visibleSnapshot(last, hideUnsorted));
+      const changes = diffFeed(before, visibleSnapshot(last, hideUnsorted, aiAllowedAccounts));
       if (changes.length > 0) for (const listener of listeners) listener(changes);
     },
     stats: () => lastStats,

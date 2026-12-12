@@ -539,11 +539,9 @@ describe('states, copy and design rules', () => {
       unconsentedMarkup,
       /data-setting-anchor="background"[\s\S]*?role="switch"[^>]*aria-checked="false"/,
     );
-    assert.match(
-      unconsentedMarkup,
-      /Background sorting and summaries are off until you allow them\./,
-    );
+    assert.match(unconsentedMarkup, /Allow background sorting and summaries, or keep them off\./);
     assert.match(unconsentedMarkup, />Review and allow</);
+    assert.match(unconsentedMarkup, />Keep off</);
 
     // ConsentDialog surfaces Sorting's cloud provider and local note even when Summaries is local Ollama.
     const ollama = { provider: 'ollama', model: 'llama3.2:3b' };

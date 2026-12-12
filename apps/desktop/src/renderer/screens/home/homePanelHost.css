@@ -5,6 +5,14 @@
 }
 
 .aplos-home-panel {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.aplos-home-panel__frame {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -39,17 +47,15 @@
   gap: var(--space-2);
 }
 
-.aplos-home-panel[data-sorting-empty='true'] iframe {
-  display: none;
+/* Keep the panel laid out at full size while the sorting overlay sits above it so row measurements never cache 0px. */
+.aplos-home-panel[data-sorting-empty='true'] .aplos-home-panel__frame {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .aplos-home-sorting-empty {
+  position: absolute;
+  inset: 0;
   display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-8) var(--gutter);
-  text-align: center;
+  background-color: var(--canvas);
 }
