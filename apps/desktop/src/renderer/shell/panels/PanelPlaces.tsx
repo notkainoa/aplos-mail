@@ -1,21 +1,24 @@
 /**
  * The sidebar's Panels group: every code panel that may load (ours, and yours once you added it), each opening its
- * panel in the pane. Nothing shows while there are none, and a revoked panel leaves the group.
+ * panel in the pane. Nothing shows while there are none, and a revoked panel leaves the group. A conversation panel (the
+ * reader) is left out: it opens only from a conversation.
  */
 import { NavHead, Puck } from '../../ui/surfaces';
 import type { PuckItem } from '../../ui/props';
 import type { Screen } from '../index';
 import { mayLoad, usePanels, type InstalledPanel } from './installs';
-import { panelScreen, shownPanel } from './open';
+import { opensWithConversation, panelScreen, shownPanel } from './open';
 
 const PANELS_HEAD_ID = 'sidebar-panels';
 
 export function panelItems(panels: readonly InstalledPanel[]): PuckItem[] {
-  return panels.filter(mayLoad).map(panel => ({
-    id: panel.manifest.name,
-    label: panel.manifest.title,
-    icon: 'monitor',
-  }));
+  return panels
+    .filter(panel => mayLoad(panel) && !opensWithConversation(panel))
+    .map(panel => ({
+      id: panel.manifest.name,
+      label: panel.manifest.title,
+      icon: 'monitor',
+    }));
 }
 
 export function PanelPlaces({

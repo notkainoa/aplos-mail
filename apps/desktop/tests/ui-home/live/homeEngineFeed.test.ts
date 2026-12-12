@@ -142,11 +142,20 @@ function mountOnRealEngine(world: Awaited<ReturnType<typeof realEngineWorld>>) {
     }),
     0,
   );
-  const stopFollow = followRecords(feed, listener =>
-    world.session.subscribe(frame => {
-      if (frame.frame === 'state' && 'Record' in frame.types) listener();
-    }),
-  );
+  const stopFollow = followRecords(feed, listener => {
+    let named = false;
+    return world.session.subscribe(frame => {
+      if (frame.frame === 'Record/changed') {
+        named = true;
+        listener({ conversationIds: frame.conversationIds, accountIds: frame.accountIds });
+        return;
+      }
+      if (frame.frame !== 'state' && frame.frame !== 'reset') return;
+      const unnamed = frame.frame === 'reset' || (!named && 'Record' in frame.types);
+      named = false;
+      if (unnamed) listener({ conversationIds: [], accountIds: [], all: true });
+    });
+  });
   const core = createHomeCore({
     feed,
     act: (conversationId, action) => {

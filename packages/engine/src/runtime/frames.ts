@@ -266,24 +266,41 @@ export function observeCommits(
   return observed;
 }
 
+/** Account prefix of a conversation id (`accountId:remoteId`), if present. */
+function accountOf(id: string): string | undefined {
+  const colon = id.indexOf(':');
+  return colon > 0 ? id.slice(0, colon) : undefined;
+}
+
 /**
- * A `Record` row names its conversation (`*`: its account). A conversation's Home membership and headers also move
- * whenever its thread changes (Done, Later, Trash, Restore, Undo, read state, deletion) or its account is removed, so
- * those changes name the same conversation or account in `Record/changed` and derive a `Record` mark in `state`.
+ * A `Record` row names its conversation (`*`: its account). A conversation's Home membership also changes on workflow
+ * updates (`Thread` `u` without a `Record` mark: Done, Later, Clear from Home, Undo, setDue), thread deletion/folding,
+ * or account removal. Workflow updates also name the account so `HomeFeed` re-reads `Record/home` authoritatively
+ * instead of trusting `Record/get`, which still returns records for Done/Later threads.
  */
 function noteRecords(
   { type, id, op }: { type: string; id: string; op: string },
   records: { conversationIds: string[]; accountIds: string[] },
+  recordIds: Set<string>,
+  threadUpdates: Set<string>,
 ): boolean {
   const affects = type === 'Record' || type === 'Thread' || (type === 'Account' && op !== 'u');
   if (!affects) return false;
-  (op === '*' || type === 'Account' ? records.accountIds : records.conversationIds).push(id);
+  if (op === '*' || type === 'Account') {
+    records.accountIds.push(id);
+  } else {
+    records.conversationIds.push(id);
+    if (type === 'Record') recordIds.add(id);
+    else if (type === 'Thread' && op === 'u') threadUpdates.add(id);
+  }
   return true;
 }
 
 function touchedSince(store: StorePort, from: number) {
   const types: Record<string, number> = {};
   const records = { conversationIds: [] as string[], accountIds: [] as string[] };
+  const recordIds = new Set<string>();
+  const threadUpdates = new Set<string>();
   let since = from;
   for (;;) {
     const page = store.changesSince(since);
@@ -292,9 +309,16 @@ function touchedSince(store: StorePort, from: number) {
       const put = (t: string) => (types[t] = Math.max(change.seq, types[t] ?? 0));
       put(change.type);
       if (COUNTS_TYPES.includes(` ${change.type} `)) put('Counts');
-      if (noteRecords(change, records)) put('Record');
+      if (noteRecords(change, records, recordIds, threadUpdates)) put('Record');
     }
-    if (!page.hasMore || page.toSeq <= since) return { types, records };
+    if (!page.hasMore || page.toSeq <= since) {
+      for (const id of threadUpdates) {
+        if (recordIds.has(id)) continue;
+        const accountId = accountOf(id);
+        if (accountId) records.accountIds.push(accountId);
+      }
+      return { types, records };
+    }
     since = page.toSeq;
   }
 }

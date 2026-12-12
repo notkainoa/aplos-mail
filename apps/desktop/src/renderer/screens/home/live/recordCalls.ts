@@ -1,8 +1,8 @@
 /**
  * Home's record calls on the renderer's `api.record` (`Record/home`, `Record/get`, `Record/correct`), and the feed
- * kept current by `subscribeRecords`: each `Record` state frame asks the feed to read again.
+ * kept current by `subscribeRecords`: each change it names reaches the feed, which reads again only what changed.
  */
-import type { DataApi } from '../../../data';
+import type { DataApi, RecordsChanged } from '../../../data';
 import type { HomeFeed, RecordCalls } from './homeFeed';
 
 const isNotFound = (error: unknown) =>
@@ -23,10 +23,10 @@ export function recordCallsFrom(record: DataApi['record']): RecordCalls {
   };
 }
 
-/** Re-reads the feed on every `Record` state frame until the return is called. */
+/** Hands each records change to the feed until the return is called. */
 export function followRecords(
   feed: Pick<HomeFeed, 'changed'>,
-  subscribe: (listener: () => void) => () => void,
+  subscribe: (listener: (changed: RecordsChanged) => void) => () => void,
 ): () => void {
-  return subscribe(() => feed.changed());
+  return subscribe(changed => feed.changed(changed));
 }

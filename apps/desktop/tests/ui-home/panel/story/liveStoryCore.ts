@@ -25,7 +25,7 @@ function storyRecords() {
 
 const port = createFakeRecordApi(storyRecords());
 const feed = createHomeFeed(port);
-port.onFrame(() => feed.changed());
+port.onFrame(changed => feed.changed(changed));
 
 let ops = 0;
 function act(id: string, action: ThreadAction) {

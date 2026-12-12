@@ -40,7 +40,7 @@ interface Acted {
 function start(seed = sampleHome(), refuse?: (action: ThreadAction) => boolean) {
   const port = createFakeRecordApi(seed);
   const feed = createHomeFeed(port, 0);
-  port.onFrame(() => feed.changed());
+  port.onFrame(changed => feed.changed(changed));
   const acted: Acted[] = [];
   const opened: string[] = [];
   const handed: string[] = [];

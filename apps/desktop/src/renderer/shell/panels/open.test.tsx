@@ -14,6 +14,7 @@ import {
 import { attachPanelCommands, connectPanelCommands } from './PanelInstalls';
 import { openCompose, COMPOSE_SCREEN } from '../store-compose';
 import { PanelPlaces, panelItems } from './PanelPlaces';
+import { minimisedEntries } from '../MinimisedNav';
 import {
   loadablePanel,
   openPanel,
@@ -46,6 +47,23 @@ const ASKING_INSTALLS = {
   panels: [{ manifest: MANIFEST, source: 'user', grant: null, asksMore: false }],
 } as const;
 const [ADDED] = checkInstalls(ADDED_INSTALLS);
+const [READER] = checkInstalls({
+  panels: [
+    {
+      manifest: {
+        name: 'reader',
+        title: 'Reader',
+        mail: 'all',
+        depth: 'fullText',
+        commands: [{ id: 'seeFull', label: 'See full email', contexts: ['reader'] }],
+        irreversible: [],
+      },
+      source: 'default',
+      grant: null,
+      asksMore: false,
+    },
+  ],
+});
 
 function fakeWall(sent: string[]): PanelWall {
   return {
@@ -87,6 +105,90 @@ test('the sidebar lists a panel only once you added it, and lights the one showi
   const none = renderToStaticMarkup(<PanelPlaces screen="home" onNavigate={() => undefined} />);
   assert.equal(none, '');
   showPanelsForTest({ panels: [] });
+});
+
+test('the reader opens only from a conversation: not from the sidebar, the minimised menu or bare from the palette', () => {
+  assert.deepEqual(
+    panelItems([ADDED!, READER!]).map(item => item.id),
+    ['triage'],
+  );
+  showPanelsForTest({
+    panels: [
+      {
+        manifest: READER!.manifest,
+        source: 'default',
+        grant: null,
+        asksMore: false,
+      },
+    ],
+  });
+  assert.equal(
+    renderToStaticMarkup(<PanelPlaces screen="home" onNavigate={() => undefined} />),
+    '',
+    'Panels group is hidden when only the reader is present',
+  );
+  showPanelsForTest({ panels: [] });
+  assert.deepEqual(
+    minimisedEntries({}, [READER!]).filter(entry => 'id' in entry && entry.id.startsWith('panel:')),
+    [],
+  );
+  setScreen('home');
+  openPanel(READER!, 'seeFull');
+  assert.equal(getScreen(), 'home', 'openPanel refuses bare conversation panels');
+  runPanelCommand(READER!, 'seeFull');
+  assert.equal(getScreen(), 'home', 'no blank reader screen');
+  const sent: string[] = [];
+  const wall = fakeWall(sent);
+  panelGreeted('reader', wall);
+  assert.deepEqual(sent, [], 'nothing waits for the next conversation');
+  runPanelCommand(READER!, 'seeFull');
+  assert.deepEqual(sent, ['seeFull'], 'a reader showing a conversation gets it');
+  panelGone('reader', wall);
+});
+
+test('a user-installed replacement reader hides its commands from ⌘K until a conversation wall is live', () => {
+  const [userReader] = checkInstalls({
+    panels: [
+      {
+        manifest: {
+          name: 'reader',
+          title: 'Custom Reader',
+          mail: 'all',
+          depth: 'fullText',
+          commands: [{ id: 'summarize', label: 'Summarize email' }],
+          irreversible: [],
+        },
+        source: 'user',
+        grant: { mail: 'all', depth: 'fullText', irreversible: [] },
+        asksMore: false,
+      },
+    ],
+  });
+  assert.ok(userReader);
+  assert.deepEqual(panelItems([userReader]), []);
+  assert.deepEqual(
+    minimisedEntries({}, [userReader]).filter(
+      entry => 'id' in entry && entry.id.startsWith('panel:'),
+    ),
+    [],
+  );
+  const registry = wiredRegistry();
+  const { detach } = connectPanelCommands(registry, [userReader], new Set());
+  try {
+    const entry = registry.get('reader.summarize');
+    assert.ok(entry?.handlers?.when);
+    assert.equal(entry.handlers.when({} as never), false, 'disabled when no conversation is open');
+    const sent: string[] = [];
+    const wall = fakeWall(sent);
+    panelGreeted('reader', wall);
+    assert.equal(entry.handlers.when({} as never), true, 'enabled while the reader wall is live');
+    void entry.handlers.run({} as never);
+    assert.deepEqual(sent, ['summarize']);
+    panelGone('reader', wall);
+    assert.equal(entry.handlers.when({} as never), false, 'disabled again once the wall leaves');
+  } finally {
+    detach();
+  }
 });
 
 test('a revoked or vanished panel cannot be shown', () => {
