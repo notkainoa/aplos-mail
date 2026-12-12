@@ -56,6 +56,13 @@ function actDone(s: ActionState) {
   after(s, s.settings.mail.doneAction);
 }
 
+function actArchive(s: ActionState) {
+  s.w.status = 'done';
+  s.w.doneAt = s.now;
+  delete s.w.laterUntil;
+  after(s, 'archive');
+}
+
 function actRestore(s: ActionState) {
   s.w.status = 'new';
   delete s.w.laterUntil;
@@ -164,6 +171,7 @@ type ActionHandlers = {
 
 const actionHandlers: ActionHandlers = {
   done: actDone,
+  archive: actArchive,
   restore: actRestore,
   later: actLater,
   trash: actTrash,

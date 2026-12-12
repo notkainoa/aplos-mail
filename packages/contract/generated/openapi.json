@@ -13059,7 +13059,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "enum": ["you", "facts", "decisions", "thinking"]
+                    "enum": ["you", "facts", "kind", "decisions", "thinking"]
                   },
                   {
                     "type": "string"
@@ -13367,7 +13367,7 @@
                   "anyOf": [
                     {
                       "type": "string",
-                      "enum": ["you", "facts", "decisions", "thinking"]
+                      "enum": ["you", "facts", "kind", "decisions", "thinking"]
                     },
                     {
                       "type": "string"
@@ -15852,6 +15852,16 @@
               "type": {
                 "type": "string",
                 "const": "done"
+              }
+            },
+            "required": ["type"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "archive"
               }
             },
             "required": ["type"]

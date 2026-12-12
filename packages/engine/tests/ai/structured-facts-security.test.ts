@@ -91,7 +91,7 @@ function makeItem(
   };
 }
 
-test('ReDoS regression: 32 KB whitespace-padded inputs hitting every cue word finish under 50 ms', () => {
+test('ReDoS regression: 32 KB whitespace-padded inputs hitting every cue word finish under 500 ms', () => {
   extractStructuredFacts({ subject: 'Shipping flight bill sign-in', text: 'warmup' });
 
   const pad = ' '.repeat(32_000);

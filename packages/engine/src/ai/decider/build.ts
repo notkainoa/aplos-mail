@@ -130,7 +130,7 @@ export function modelRecord(item: DeciderItem, decided: Decided): RecordWrite {
   const job = pinned ?? answer.job;
   const sure = pinned !== undefined || (answer.sure && answer.confidence >= decided.sureAt);
   const person = fromPerson(item.input);
-  const mailKind = person ? null : answer.kind;
+  const mailKind = person ? null : (item.kindDecision?.mailKind ?? answer.kind);
   const asked = askedTopics(
     answer,
     (item.topics ?? []).map(t => t.topic),

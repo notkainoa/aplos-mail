@@ -7,8 +7,12 @@ export const DAY_MS = 86_400_000;
 export interface CompiledMatch {
   /** Every fixed field given holds (item 12). */
   fixed: (c: Conversation, now: number) => boolean;
+  /** Every fixed field the decider cannot rewrite holds: all but job and kind. */
+  fixedFacts: (c: Conversation, now: number) => boolean;
   /** Whether the match gives any fixed field; with AI off a topic-only section has nothing to fall back to. */
   hasFixed: boolean;
+  /** Whether the match inspects record fields (`job` or `kind`) that a pending decider pass can rewrite. */
+  hasRecordFields: boolean;
   /** The topic in its compared form, when the match has one. */
   topic?: string;
 }
@@ -96,9 +100,10 @@ export type MatchUse = 'section' | 'act';
 
 /** Compiles one `match`; an empty match is all mail. */
 export function compileMatch(match: Match): CompiledMatch {
-  const tests = [
-    jobTest(match.job),
-    kindTest(match.kind),
+  const recordTests = [jobTest(match.job), kindTest(match.kind)].filter(
+    (t): t is Test => t !== undefined,
+  );
+  const factTests = [
     senderTest(match.sender),
     accountTest(match.account),
     labelTest(match.label),
@@ -106,11 +111,14 @@ export function compileMatch(match: Match): CompiledMatch {
     writtenToTest(match.writtenTo),
     awaitingReplyTest(match.awaitingReply),
   ].filter((t): t is Test => t !== undefined);
+  const tests = [...recordTests, ...factTests];
   const fixed = (c: Conversation, now: number) => tests.every(t => t(c, now));
+  const fixedFacts = (c: Conversation, now: number) => factTests.every(t => t(c, now));
   const hasFixed = tests.length > 0;
+  const hasRecordFields = recordTests.length > 0;
   return match.topic === undefined
-    ? { fixed, hasFixed }
-    : { fixed, hasFixed, topic: fold(match.topic) };
+    ? { fixed, fixedFacts, hasFixed, hasRecordFields }
+    : { fixed, fixedFacts, hasFixed, hasRecordFields, topic: fold(match.topic) };
 }
 
 /**

@@ -19,6 +19,21 @@ export interface MatchedTreatment {
   required?: readonly string[];
 }
 
+/**
+ * The last sure decision on one kind of machine mail (Part 1 item 4): its job, section and treatment, and who made it.
+ * A correction (`you`) is the owner's word for the whole kind.
+ */
+export interface KindDecision {
+  job: Job;
+  mailKind: string | null;
+  section: string;
+  treatment: Treatment;
+  facts?: readonly string[];
+  topics: readonly TopicMatch[] | null;
+  decidedBy: DecidedBy;
+  model: string | null;
+}
+
 /** What the model decided, for placing the conversation with the blocks. */
 export interface Placeable {
   job: Job;
@@ -58,6 +73,8 @@ export interface DeciderItem {
   place?: (decided: Placeable) => Placement;
   /** The kinds of machine mail the blocks name, so the model's kind can match them. */
   kinds?: readonly string[];
+  /** The last sure decision on machine mail of this kind (same sender, same subject shape); never for mail from people. */
+  kindDecision?: KindDecision;
   /** The stored record's decider; a correction (`you`) is never replaced. */
   current?: { decidedBy: DecidedBy } | null;
   /** Pre-extracted structured facts when already computed so raw `html` can be released early. */

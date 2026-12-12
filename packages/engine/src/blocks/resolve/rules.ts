@@ -15,14 +15,33 @@ const PLACEMENT = new Set(['archive', 'pin', 'snooze']);
 
 /**
  * Whether two different actions undo each other's point (item 25): two placements (archive and pin, archive and
- * snooze, pin and snooze, or two snoozes for different days), and marking read against notifying you. Labels never
- * clash.
+ * snooze, pin and snooze, or two snoozes for different days), and notifying you against marking read, archiving or
+ * snoozing, which drop the banner before it shows. Labels never clash.
  */
 export function actionsClash(a: RuleAction, b: RuleAction) {
   if (actionKey(a) === actionKey(b)) return false;
   if (PLACEMENT.has(a.do) && PLACEMENT.has(b.do)) return true;
   const pair = new Set([a.do, b.do]);
-  return pair.has('markRead') && pair.has('notify');
+  return pair.has('notify') && (pair.has('markRead') || pair.has('archive') || pair.has('snooze'));
+}
+
+/**
+ * Whether an unchecked rule whose match depends on decider output (`topic`, `job` or `kind`) can still clash with
+ * this action. The fields the decider cannot rewrite must hold; `job` and `kind` are left open because the pending
+ * pass may still rewrite them. A rule that already matches is handled by the ordinary clash filter instead.
+ */
+export function topicClashPossible(
+  compiled: CompiledBlocks,
+  c: Conversation,
+  options: ResolveOptions,
+  action: RuleAction,
+) {
+  return compiled.rules.some(rule => {
+    const deciderField = rule.match.topic !== undefined || rule.match.hasRecordFields;
+    if (!deciderField || matches(rule.match, c, options, 'act')) return false;
+    if (!rule.match.fixedFacts(c, options.now)) return false;
+    return rule.actions.some(other => actionsClash(action, other));
+  });
 }
 
 function collect(compiled: CompiledBlocks, c: Conversation, options: ResolveOptions) {

@@ -190,6 +190,9 @@ function coreServices(options: EngineOptions, hub: ReturnType<typeof createFrame
             // The source re-reads on its own schedule; a registry fault never fails a commit's caller.
           }
         hub.changed(types, records);
+        // The rules of eng-blocks run on every record a commit placed (RETHINK.md Part 3 item 17).
+        if ('Record' in types && records?.conversationIds.length)
+          services.blocks?.recordsTouched(records.conversationIds);
       },
     }),
     clock: options.clock,

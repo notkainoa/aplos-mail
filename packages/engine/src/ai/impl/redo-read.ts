@@ -1,4 +1,5 @@
 import type { Conversation } from '../../blocks/resolve';
+import { FLAG } from '../../store/commit';
 import type { StoreReader } from '../../store/port';
 import type { DecidedBy, RecordWrite } from '../record';
 
@@ -7,6 +8,8 @@ export interface StoredRecord {
   id: string;
   write: RecordWrite;
   conversation: Conversation;
+  /** The newest live non-Trash/non-Spam inbound message remote id, when loaded for rule evaluation. */
+  messageRemoteId?: string;
 }
 
 interface Row {
@@ -29,6 +32,7 @@ interface Row {
   model: string | null;
   sender: string | null;
   date: number | null;
+  message_remote_id: string | null;
   account: string;
   sent_to: number | null;
   reply_status: string | null;
@@ -37,17 +41,35 @@ interface Row {
 
 const LABEL_SEP = '\u001f';
 
-/** Every record with the fixed facts of the email it was decided from, in one pass (Part 3 item 33). */
-const ALL = `SELECT r.thread_id, t.account_id, t.remote_id, r.decided_from, r.job, r.kind, r.section, r.treatment, r.short,
+const NOT_BINNED = `NOT EXISTS (SELECT 1 FROM message_folders mf2 JOIN folders f2 ON f2.id = mf2.folder_id
+  WHERE mf2.message_id = m2.id AND f2.role IN ('trash', 'spam', 'junk'))`;
+
+const LIVE_INBOUND_ID = `(SELECT m2.id FROM messages m2
+  WHERE m2.thread_id = t.id AND (m2.flags & ${FLAG.fromMe | FLAG.draft}) = 0 AND ${NOT_BINNED}
+  ORDER BY m2.internal_date DESC, m2.id DESC LIMIT 1)`;
+
+const SELECT_COLS = `SELECT r.thread_id, t.account_id, t.remote_id, r.decided_from, r.job, r.kind, r.section, r.treatment, r.short,
   r.facts_json, r.why, r.topics_json, r.confidence, r.sure, r.decided_by, r.model,
-  m.from_addr AS sender, m.date, a.address AS account, c.sent_to, w.reply_status,
+  m.remote_id AS message_remote_id, m.from_addr AS sender, m.date, a.address AS account, c.sent_to, w.reply_status,
   (SELECT group_concat(f.name, char(31)) FROM message_folders mf JOIN folders f ON f.id = mf.folder_id
     WHERE mf.message_id = m.id) AS labels
-FROM thread_record r JOIN threads t ON t.id = r.thread_id JOIN accounts a ON a.id = t.account_id
+FROM thread_record r JOIN threads t ON t.id = r.thread_id JOIN accounts a ON a.id = t.account_id`;
+
+const TAIL_JOINS = `LEFT JOIN correspondents c ON c.account_id = t.account_id AND c.address = lower(trim(m.from_addr))
+LEFT JOIN thread_workflow w ON w.thread_id = r.thread_id`;
+
+/** Every record with the fixed facts of the email it was decided from, in one pass (Part 3 item 33). */
+const ALL = `${SELECT_COLS}
 LEFT JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from
-LEFT JOIN correspondents c ON c.account_id = t.account_id AND c.address = lower(trim(m.from_addr))
-LEFT JOIN thread_workflow w ON w.thread_id = r.thread_id
-ORDER BY r.thread_id`;
+${TAIL_JOINS} ORDER BY r.thread_id`;
+
+/**
+ * The stored records for rule evaluation, paired with each thread's newest non-Trash/non-Spam inbound message
+ * (a corrected thread keeps `r.decided_from` pinned to an older email, so rules must read the live inbound one).
+ */
+const OF = `${SELECT_COLS}
+JOIN messages m ON m.id = ${LIVE_INBOUND_ID}
+${TAIL_JOINS} WHERE t.account_id || ':' || t.remote_id IN (SELECT value FROM json_each(?)) ORDER BY r.thread_id`;
 
 const parsed = <T>(json: string | null): T | null => (json ? (JSON.parse(json) as T) : null);
 
@@ -88,10 +110,32 @@ function conversationOf(r: Row, w: RecordWrite): Conversation {
 }
 
 export function readRecords(q: StoreReader): StoredRecord[] {
+  return recordsOf(q.iterate<Row>(ALL));
+}
+
+/** The stored records of these conversations; one with no record is left out. */
+export function readRecordsOf(q: StoreReader, conversationIds: readonly string[]): StoredRecord[] {
+  return conversationIds.length
+    ? recordsOf(q.iterate<Row>(OF, JSON.stringify(conversationIds)))
+    : [];
+}
+
+function recordsOf(rows: Iterable<Row>): StoredRecord[] {
   const out: StoredRecord[] = [];
-  for (const r of q.iterate<Row>(ALL)) {
-    const write = writeOf(r);
-    out.push({ id: String(r.thread_id), write, conversation: conversationOf(r, write) });
+  for (const r of rows) {
+    try {
+      const write = writeOf(r);
+      out.push({
+        id: String(r.thread_id),
+        write,
+        conversation: conversationOf(r, write),
+        ...(typeof r.message_remote_id === 'string'
+          ? { messageRemoteId: r.message_remote_id }
+          : {}),
+      });
+    } catch {
+      // One corrupt row (e.g. invalid JSON in facts_json/topics_json) never aborts the rest of the batch.
+    }
   }
   return out;
 }

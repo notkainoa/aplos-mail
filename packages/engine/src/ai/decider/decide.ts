@@ -6,6 +6,7 @@ import { factsRecord, type RecordWrite } from '../record';
 import { parseAnswers, type ModelAnswer } from './answer';
 import { capOpen, spend, turnTokens } from './budget';
 import { DEFAULT_SHAPE, earlierNewText, modelRecord } from './build';
+import { kindPlan } from './kind';
 import { DECIDER_SYSTEM, deciderPrompt, type PromptEmail } from './prompts';
 import { extractItemFacts, type StructuredExtractResult } from './structured';
 import type { DeciderConfig, DeciderDeps, DeciderItem } from './types';
@@ -201,13 +202,23 @@ export async function decideMany(
   const pending: Pending[] = [];
   items.forEach((item, index) => {
     if (item.current?.decidedBy === 'you') return;
-    const pinned = sureJobOf(item.input, item.newest.text);
-    if (!aiOn || factsSuffice(item, pinned)) {
+    if (!config.enabled) {
       results[index] = facts(item);
       return;
     }
-    const extracted = item.extracted ?? extractItemFacts(item);
-    pending.push({ index, item: releaseItemHtml(item), extracted, pinned });
+    const kind = kindPlan(item);
+    if (kind && 'record' in kind) {
+      results[index] = kind.record;
+      return;
+    }
+    const next = kind?.item ?? item;
+    const pinned = kind?.pinned ?? sureJobOf(item.input, item.newest.text);
+    if (!aiOn || factsSuffice(next, pinned)) {
+      results[index] = facts(item);
+      return;
+    }
+    const extracted = next.extracted ?? extractItemFacts(next);
+    pending.push({ index, item: releaseItemHtml(next), extracted, pinned });
   });
   const escalate = await firstPass(pending, results, config, deps);
   await secondPass(escalate, results, config, deps);

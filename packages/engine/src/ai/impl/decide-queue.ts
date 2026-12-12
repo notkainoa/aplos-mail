@@ -26,6 +26,7 @@ import type {
 import { plain, rateLimitWait } from './execute';
 import { blocksPart, conversationFacts, decideBlocks, type DecideBlocks } from './decide-blocks';
 import { aiSettings, backgroundGate, keyed } from './gate';
+import { lastOfKind } from './kind-memory';
 import { enqueue, type JobRow } from './jobs';
 import { meteredChat } from './runtime';
 import type { SlowDeps, SlowSource } from './redo';
@@ -48,7 +49,8 @@ interface DecidePayload {
 }
 
 export type DecideOutcome =
-  | { state: 'done' | 'skipped' | 'dead'; lastError?: string }
+  | { state: 'done'; lastError?: string; wrote?: boolean }
+  | { state: 'skipped' | 'dead'; lastError?: string }
   | { state: 'failed'; lastError: string; nextAt: number }
   | { state: 'release'; code: string; nextAt?: number };
 
@@ -95,10 +97,17 @@ function storedRecord(q: StoreReader, accountId: string, remoteThreadId: string)
   );
 }
 
-/** A plain-facts record from a new email gets one `decide` job; the key makes a replay a no-op. */
-export function queueDecide(services: EngineServices, accountId: string, remoteThreadId: string) {
-  if (!deciderConfig(services) || !backgroundGate(services, 'sorting', accountId).ok) return;
-  enqueueDecide(services, accountId, remoteThreadId);
+/**
+ * A plain-facts record from a new email gets one `decide` job; the key makes a replay a no-op.
+ * False means no runnable job can decide it now, so a rule waiting on it must fall back to the fixed fields.
+ */
+export function queueDecide(
+  services: EngineServices,
+  accountId: string,
+  remoteThreadId: string,
+): boolean {
+  if (!deciderConfig(services) || !backgroundGate(services, 'sorting', accountId).ok) return false;
+  return enqueueDecide(services, accountId, remoteThreadId);
 }
 
 const CATCH_UP_LIMIT = 100;
@@ -107,7 +116,7 @@ const CATCH_UP_LIMIT = 100;
  * The `ai:backfill` half: mail stored before the runner loaded, or before AI was switched on, gets the same job.
  * Bounded to the newest plain-facts records on AI-allowed accounts; the singleton key makes a re-run a no-op.
  */
-export function catchUpDecides(services: EngineServices) {
+export function catchUpDecides(services: EngineServices): void {
   if (!deciderConfig(services)) return;
   const rows = services.store.read(q =>
     q.all<{ account_id: string; remote_id: string }>(
@@ -124,17 +133,36 @@ export function catchUpDecides(services: EngineServices) {
       enqueueDecide(services, r.account_id, r.remote_id);
 }
 
-function enqueueDecide(services: EngineServices, accountId: string, remoteThreadId: string) {
+function isRunnableNow(row: Pick<JobRow, 'state' | 'next_at'>, now: number): boolean {
+  if (row.state === 'running') return true;
+  return row.state === 'queued' && (row.next_at === null || row.next_at <= now);
+}
+
+function enqueueDecide(
+  services: EngineServices,
+  accountId: string,
+  remoteThreadId: string,
+): boolean {
   const stored = services.store.read(q => storedRecord(q, accountId, remoteThreadId));
-  if (stored?.decided_by !== 'facts') return;
+  if (stored?.decided_by !== 'facts') return false;
   const key = `decide:${accountId}:${remoteThreadId}:${stored.decided_from}`;
-  enqueue(services, `ai-decide-${stored.thread_id}-${hexId(services.randomBytes, 'q')}`, {
-    kind: 'decide',
-    key,
-    priority: DECIDE_PRIORITY,
-    nextAt: services.clock.now(),
-    payload: { accountId, remoteThreadId, decidedFrom: stored.decided_from },
-  });
+  const now = services.clock.now();
+  const existing = services.store.read(q =>
+    q.get<Pick<JobRow, 'state' | 'next_at'>>('SELECT state, next_at FROM jobs WHERE key = ?', key),
+  );
+  if (existing) return isRunnableNow(existing, now);
+  const row = enqueue(
+    services,
+    `ai-decide-${stored.thread_id}-${hexId(services.randomBytes, 'q')}`,
+    {
+      kind: 'decide',
+      key,
+      priority: DECIDE_PRIORITY,
+      nextAt: now,
+      payload: { accountId, remoteThreadId, decidedFrom: stored.decided_from },
+    },
+  );
+  return isRunnableNow(row, now);
 }
 
 /** `decisionInput` reads through a commit's statements; a plain reader answers the same two calls. */
@@ -224,6 +252,7 @@ function itemOf(
     input: decision.input,
     earlier: emails.slice(0, at),
     seenUpTo: effectiveSeenUpTo,
+    kindDecision: lastOfKind(q, p.accountId, decision.input, stored.thread_id),
     current: { decidedBy: 'facts' },
   });
 }
@@ -389,8 +418,8 @@ function undecided(
   return { state: 'failed', lastError, nextAt: now + RETRY_MS[Math.min(row.attempts, 3)] };
 }
 
-const byModel = (w: RecordWrite | undefined) =>
-  w?.decidedBy === 'decisions' || w?.decidedBy === 'thinking';
+/** Decided by a model, or by the kind's last sure decision (a copy of your correction is a `kind` write). */
+const decided = (w: RecordWrite | undefined) => w !== undefined && w.decidedBy !== 'facts';
 
 function commitRecords(services: EngineServices, writes: RecordWrite[]) {
   if (!writes.length) return;
@@ -429,9 +458,9 @@ export async function runDecides(
   const writes: RecordWrite[] = [];
   live.forEach(({ item, i }, k) => {
     const write = results[k];
-    if (write && byModel(write)) {
+    if (write && decided(write)) {
       writes.push({ ...write, whileFactsFrom: item.newest.remoteId });
-      outcomes[i] = { state: 'done' };
+      outcomes[i] = { state: 'done', wrote: true };
     } else outcomes[i] = undecided(services, rows[i], config, state);
   });
   commitRecords(services, writes);

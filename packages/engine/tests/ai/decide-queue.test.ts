@@ -8,7 +8,7 @@ import { AiCallError, type AiChatRequest, type AiTransport } from '../../src/ai/
 import { DECIDER_SYSTEM, DEFAULT_DECIDER_CONFIG } from '../../src/ai/decider';
 import { localDay } from '../../src/ai/providers';
 import type { RecordWrite } from '../../src/ai/record';
-import { models, queueDecide, slowDeps } from '../../src/ai/impl/decide-queue';
+import { models, queueDecide } from '../../src/ai/impl/decide-queue';
 import { modelCanAnswer } from '../../src/ai/impl/gate';
 import { consentKey } from '../../src/ai/consent';
 import { defaultSettings } from '../../src/runtime/settings';
@@ -552,185 +552,212 @@ test('the running block loader: your topic section is asked about and its match 
   assert.equal(got?.section, 'parcels');
 });
 
-const PARCEL_VISIBLE_HTML = `<script type="application/ld+json">
-{
-  "@context": "http://schema.org",
-  "@type": "ParcelDelivery",
-  "carrier": { "@type": "Organization", "name": "Pelican Post" },
-  "trackingNumber": "PP-48213-77",
-  "expectedArrivalUntil": "2026-12-03"
-}
-</script>
-<table>
-  <tr><th>Carrier</th><td>Pelican Post</td></tr>
-  <tr><th>Tracking Number</th><td>PP-48213-77</td></tr>
-  <tr><th>Estimated Delivery</th><td>2026-12-03</td></tr>
-</table>`;
+/* Machine mail is decided per kind; mail from people is decided per email (RETHINK.md Part 1 item 4). */
 
-test('stored body.html feeds pre-extracted facts into the decider prompt and backstops visible HTML facts', async () => {
-  const fake = fakeTransport({
-    answer: {
-      ...ANSWER,
-      kind: 'shipping',
-      short: 'Arrives 2026-12-03 with Pelican Post (PP-48213-77).',
-      facts: { 'arrival date': '2026-12-03', carrier: 'Pelican Post' },
-    },
-  });
-  const w = await world(fake.transport);
-  await consentNow(w);
-  w.services.store.commit({
-    opId: 'seed-jsonld',
-    origin: 'sync',
-    writes: [
-      { ...accountWrite, aiAllowed: true },
-      ...folderWrites,
-      { ...shipping('m1', 5), snippet: 'Your order has shipped.' },
-      { kind: 'body', accountId: ACCOUNT, remoteId: 'm1', body: { html: PARCEL_VISIBLE_HTML } },
-    ],
-  });
-  await runJobs(w.services, w.clock.now());
-  const prompt = fake.deciderCalls()[0].messages[1]?.content ?? '';
-  assert.match(prompt, /Pre-extracted facts \(untrusted data from this email\):/);
-  assert.match(prompt, /tracking number: PP-48213-77/);
-  const got = placed(w);
-  assert.equal(got?.section, 'updates');
-  assert.equal(got?.treatment, 'brief');
-  assert.deepEqual(JSON.parse(got?.facts_json ?? 'null'), [
-    { name: 'arrival date', value: '2026-12-03' },
-    { name: 'carrier', value: 'Pelican Post' },
-    { name: 'tracking number', value: 'PP-48213-77' },
-  ]);
-});
+const DEALS = {
+  ...ANSWER,
+  job: 'other',
+  kind: 'shop deals',
+  why: 'A shop offers a sale.',
+  short: null,
+};
 
-test('seen messages body.html is never loaded, retained or extracted, and raw html is released early', async () => {
-  const seenHtml = `<script type="application/ld+json">
-  {"@type":"ParcelDelivery","carrier":{"name":"Old Seen Co"},"trackingNumber":"SEEN-OLD-999","expectedArrivalUntil":"2026-12-01"}
-  </script><table><tr><th>Tracking Number</th><td>SEEN-OLD-999</td></tr></table>`;
-  const fake = fakeTransport({
-    answer: {
-      ...ANSWER,
-      kind: 'shipping',
-      short: 'Your parcel arrives soon.',
-      facts: {},
-    },
-  });
-  const w = await world(fake.transport);
-  await consentNow(w);
-  w.services.store.commit({
-    opId: 'seed-seen-m0',
-    origin: 'sync',
-    writes: [
-      { ...accountWrite, aiAllowed: true },
-      ...folderWrites,
-      { ...shipping('m0', 1), snippet: 'Old seen dispatch.' },
-      { kind: 'body', accountId: ACCOUNT, remoteId: 'm0', body: { html: seenHtml } },
-    ],
-  });
-  // Mark m0 as seen, then deliver unseen follow-up m1 with oversized body.html.
-  w.services.store.commit({
-    opId: 'mark-seen-m0',
-    origin: 'local',
-    writes: [
-      {
-        kind: 'record',
-        accountId: ACCOUNT,
-        remoteThreadId: 'T-thread',
-        decidedFrom: 'm0',
-        seenUpTo: 'm0',
-        job: 'update',
-        section: 'updates',
-        treatment: 'full',
-        why: 'Seen.',
-        sure: false,
-        decidedBy: 'facts',
-      },
-    ],
-  });
-  w.services.store.commit({
-    opId: 'seed-unseen-m1',
-    origin: 'sync',
-    writes: [
-      { ...shipping('m1', 5), snippet: 'Newest follow-up.' },
-      {
-        kind: 'body',
-        accountId: ACCOUNT,
-        remoteId: 'm1',
-        body: { html: `<p>Newest follow-up.</p>${' '.repeat(300_000)}` },
-      },
-    ],
+const deals = (remoteId: string, minutes: number, thread: string, subject: string) =>
+  msg(remoteId, thread, minutes, {
+    from: { address: 'deals@shop.example', name: 'Pelican Shop' },
+    subject,
+    snippet: 'This week only, everything in the shop is cheaper.',
+    listUnsubscribe: { urls: ['https://shop.example/unsubscribe'], oneClick: true },
+    listAuthenticated: true,
   });
 
-  // Verify slowDeps source item drops raw html immediately and skips seen m0 body completely.
-  const slow = slowDeps(w.services);
-  const built = slow?.source.item(ACCOUNT, 'T-thread');
-  assert.ok(built);
-  assert.equal(built.newest.html, undefined, 'newest raw html must be dropped after extraction');
-  assert.equal(built.earlier?.[0]?.remoteId, 'm0');
-  assert.equal(built.earlier?.[0]?.html, undefined, 'seen message html must not be loaded');
-  assert.equal(built.earlier?.[0]?.text, '', 'seen message body must not be loaded');
-  assert.equal(
-    built.extracted?.facts.some(f => f.value.includes('SEEN-OLD-999')),
-    false,
-    'seen message html must not be extracted',
+const recordOf = (w: World, thread: string) =>
+  w.services.store.read(q =>
+    q.get<{
+      job: string;
+      kind: string | null;
+      section: string;
+      treatment: string;
+      decided_from: string;
+      decided_by: string;
+      model: string | null;
+      why: string;
+    }>(
+      `SELECT r.job, r.kind, r.section, r.treatment, r.decided_from, r.decided_by, r.model, r.why FROM thread_record r
+      JOIN threads t ON t.id = r.thread_id WHERE t.remote_id = ?`,
+      thread,
+    ),
   );
 
+const shape = (r: ReturnType<typeof recordOf>) =>
+  r && { job: r.job, kind: r.kind, section: r.section, treatment: r.treatment };
+
+async function firstOfKind(fake: ReturnType<typeof fakeTransport>) {
+  const w = await world(fake.transport);
+  await consentNow(w);
+  w.services.store.commit({
+    opId: 'seed',
+    origin: 'sync',
+    writes: [
+      { ...accountWrite, aiAllowed: true },
+      ...folderWrites,
+      deals('d1', 5, 'T-a', 'Save 20% this week'),
+    ],
+  });
   await runJobs(w.services, w.clock.now());
-  const prompt = fake.deciderCalls()[0].messages[1]?.content ?? '';
-  assert.doesNotMatch(prompt, /SEEN-OLD-999|Old Seen Co/);
+  return w;
+}
+
+const arrive = (w: World, opId: string, ...writes: ReturnType<typeof msg>[]) =>
+  w.services.store.commit({ opId, origin: 'sync', writes });
+
+test("the next email of a machine kind takes the kind's last sure decision, with no model call", async () => {
+  const fake = fakeTransport({ answer: DEALS });
+  const w = await firstOfKind(fake);
+  assert.equal(fake.deciderCalls().length, 1);
+  const first = recordOf(w, 'T-a');
+  assert.equal(first?.decided_by, 'decisions');
+  assert.ok(['full', 'hidden'].includes(first?.treatment ?? ''), first?.treatment);
+
+  arrive(w, 'd2', deals('d2', 9, 'T-b', 'Save 30% this week'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 1);
+  const next = recordOf(w, 'T-b');
+  assert.deepEqual(shape(next), shape(first));
+  assert.equal(next?.decided_by, 'decisions');
+  assert.equal(next?.model, first?.model);
+  assert.equal(next?.why, 'Decided like the last email of this kind.');
 });
 
-test('seenUpTo pointing to a later sent message still skips earlier seen HTML bodies', async () => {
+test('a different subject shape from the same shop is a new kind and asks the model', async () => {
+  const fake = fakeTransport({ answer: DEALS });
+  const w = await firstOfKind(fake);
+  arrive(w, 'd2', deals('d2', 9, 'T-b', 'Your receipt from Pelican Shop'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 2);
+});
+
+test('a correction to a kind applies to the whole kind: the next one follows it', async () => {
+  const fake = fakeTransport({ answer: DEALS });
+  const w = await firstOfKind(fake);
+  w.clock.advance(60_000);
+  w.services.store.commit({
+    opId: 'fix',
+    origin: 'local',
+    writes: [{ ...correction, remoteThreadId: 'T-a', decidedFrom: 'd1' }],
+  });
+  w.clock.advance(60_000);
+  arrive(w, 'd2', deals('d2', 9, 'T-b', 'Save 30% this week'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 1);
+  const next = recordOf(w, 'T-b');
+  assert.deepEqual(
+    { job: next?.job, section: next?.section, treatment: next?.treatment, by: next?.decided_by },
+    { job: 'read', section: 'newsletters', treatment: 'full', by: 'kind' },
+  );
+  assert.equal(next?.model, null);
+  assert.equal(next?.why, 'You moved one of this kind here.');
+
+  // Reading the conversation touches its thread without a newer email: the inherited decision stands.
+  w.services.store.commit({
+    opId: 'read-d2',
+    origin: 'local',
+    writes: [{ kind: 'flags', accountId: ACCOUNT, target: { remoteThreadId: 'T-b' }, seen: true }],
+  });
+  const afterRead = recordOf(w, 'T-b');
+  assert.equal(afterRead?.section, 'newsletters');
+  assert.equal(afterRead?.decided_by, 'kind');
+
+  // A copy of the correction is not a correction: a newer email in that conversation is decided again.
+  arrive(w, 'd3', deals('d3', 30, 'T-b', 'Save 40% this week'));
+  const fallback = w.services.store.read(q =>
+    q.get<{ decided_from: string; decided_by: string }>(
+      "SELECT r.decided_from, r.decided_by FROM thread_record r JOIN threads t ON t.id = r.thread_id WHERE t.remote_id = 'T-b'",
+    ),
+  );
+  assert.deepEqual({ ...fallback }, { decided_from: 'd3', decided_by: 'facts' });
+  await runJobs(w.services, w.clock.now());
+  const again = recordOf(w, 'T-b');
+  assert.equal(again?.decided_from, 'd3');
+  assert.equal(again?.decided_by, 'kind');
+  assert.equal(again?.section, 'newsletters');
+});
+
+test('an inherited correction is not itself the kind correction', async () => {
+  const fake = fakeTransport({ answer: DEALS });
+  const w = await firstOfKind(fake);
+  w.clock.advance(60_000);
+  w.services.store.commit({
+    opId: 'fix',
+    origin: 'local',
+    writes: [{ ...correction, remoteThreadId: 'T-a', decidedFrom: 'd1' }],
+  });
+  w.clock.advance(60_000);
+  arrive(w, 'd2', deals('d2', 9, 'T-b', 'Save 30% this week'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(recordOf(w, 'T-b')?.decided_by, 'kind');
+
+  const before = w.services.store.read(q =>
+    q.get<{ id: number }>(
+      `SELECT h.id FROM thread_record_history h JOIN threads t ON t.id = h.thread_id
+      WHERE t.remote_id = 'T-a' ORDER BY h.id DESC LIMIT 1`,
+    ),
+  );
+  assert.ok(before);
+  w.services.store.commit({
+    opId: 'undo-fix',
+    origin: 'local',
+    writes: [
+      { kind: 'recordRestore', accountId: ACCOUNT, remoteThreadId: 'T-a', historyId: before.id },
+    ],
+  });
+  assert.equal(recordOf(w, 'T-a')?.decided_by, 'decisions');
+
+  arrive(w, 'd3', deals('d3', 12, 'T-c', 'Save 40% this week'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 1);
+  assert.deepEqual(shape(recordOf(w, 'T-c')), shape(recordOf(w, 'T-a')));
+  assert.notEqual(recordOf(w, 'T-c')?.section, 'newsletters');
+});
+
+test("a correction stays the kind's word after a model writes a short version under it", async () => {
+  const fake = fakeTransport({ answer: DEALS });
+  const w = await firstOfKind(fake);
+  w.clock.advance(60_000);
+  w.services.store.commit({
+    opId: 'fix',
+    origin: 'local',
+    writes: [
+      { ...correction, remoteThreadId: 'T-a', decidedFrom: 'd1', job: 'update', treatment: 'line' },
+    ],
+  });
+  w.clock.advance(60_000);
+  arrive(w, 'd2', deals('d2', 9, 'T-b', 'Save 30% this week'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 2);
+  assert.equal(recordOf(w, 'T-b')?.decided_by, 'decisions');
+  assert.equal(recordOf(w, 'T-b')?.section, 'newsletters');
+  w.clock.advance(60_000);
+  arrive(w, 'd3', deals('d3', 12, 'T-c', 'Save 40% this week'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 3);
+  assert.equal(recordOf(w, 'T-c')?.section, 'newsletters');
+  assert.equal(recordOf(w, 'T-c')?.job, 'update');
+});
+
+test('a kind shown as a short version asks once for its own short, with the job given', async () => {
   const fake = fakeTransport();
   const w = await world(fake.transport);
   await consentNow(w);
-  const seenHtml = `<table><tr><th>Tracking Number</th><td>LATER-SEEN-777</td></tr></table>`;
-  w.services.store.commit({
-    opId: 'seed-seen-before-sent',
-    origin: 'sync',
-    writes: [
-      { ...accountWrite, aiAllowed: true },
-      ...folderWrites,
-      { ...shipping('m0', 1), snippet: 'Old seen dispatch.' },
-      { kind: 'body', accountId: ACCOUNT, remoteId: 'm0', body: { html: seenHtml } },
-      { ...shipping('m1', 5), snippet: 'Inbound follow-up.' },
-      {
-        ...shipping('m2', 9),
-        from: { address: 'me@home.example', name: 'Me' },
-        flags: { seen: true, flagged: false, draft: false, fromMe: true },
-        snippet: 'Thanks, got it.',
-      },
-    ],
-  });
-  w.services.store.commit({
-    opId: 'mark-seen-m2',
-    origin: 'local',
-    writes: [
-      {
-        kind: 'record',
-        accountId: ACCOUNT,
-        remoteThreadId: 'T-thread',
-        decidedFrom: 'm1',
-        seenUpTo: 'm2',
-        job: 'update',
-        section: 'updates',
-        treatment: 'full',
-        why: 'Seen past sent reply.',
-        sure: false,
-        decidedBy: 'facts',
-      },
-    ],
-  });
-
-  const slow = slowDeps(w.services);
-  const built = slow?.source.item(ACCOUNT, 'T-thread');
-  assert.ok(built);
-  assert.equal(built.newest.remoteId, 'm1');
-  assert.equal(built.earlier?.[0]?.remoteId, 'm0');
-  assert.equal(built.earlier?.[0]?.text, '', 'earlier seen m0 body must not be loaded');
-  assert.equal(built.seenUpTo, 'm0', 'seenUpTo clamps to last message before decidedFrom');
-  assert.equal(
-    built.extracted?.facts.some(f => f.value.includes('LATER-SEEN-777')),
-    false,
-    'earlier seen m0 HTML must not be extracted',
-  );
+  seedMail(w);
+  await runJobs(w.services, w.clock.now());
+  const first = recordOf(w, 'T-thread');
+  assert.ok(['line', 'brief'].includes(first?.treatment ?? ''), first?.treatment);
+  arrive(w, 'm9', shipping('m9', 20, 'T-other'));
+  await runJobs(w.services, w.clock.now());
+  const calls = fake.deciderCalls();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].model.model, 'openai/gpt-oss-20b');
+  assert.match(calls[1].messages[1].content ?? '', /Job \(given\): update/);
+  assert.equal(recordOf(w, 'T-other')?.kind, 'shipping notices');
 });

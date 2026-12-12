@@ -3,7 +3,7 @@ import { setupSessionOpen } from '../../methods/setup';
 import { StoreError } from '../../store/port';
 import { splitId } from '../../views/compile';
 import { catchUpSummaries, sweepFollowups } from './backfill';
-import { catchUpDecides, queueDecide, runDecides } from './decide-queue';
+import { catchUpDecides, queueDecide, runDecides, type DecideOutcome } from './decide-queue';
 import { hexId } from '../../sync/connect-sessions';
 import type { ModelRef } from '@aplos/contract';
 import { aiSettings, backgroundGate } from './gate';
@@ -363,19 +363,188 @@ export const holdsPlaceholder = (outcome: JobOutcome): boolean =>
 
 const resetDone = new WeakSet<object>();
 
+function decideConversationId(row: JobRow): string | undefined {
+  try {
+    const p = JSON.parse(row.payload) as { accountId?: unknown; remoteThreadId?: unknown };
+    if (typeof p.accountId !== 'string' || typeof p.remoteThreadId !== 'string') return undefined;
+    return `${p.accountId}:${p.remoteThreadId}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Re-run rules only for tracked deferred conversations of each decide row. */
+function retouchDeferredRows(services: EngineServices, rows: readonly JobRow[]) {
+  const ids = new Set<string>();
+  for (const row of rows) {
+    const id = decideConversationId(row);
+    if (id) ids.add(id);
+  }
+  if (ids.size) services.blocks?.retouchDeferred([...ids]);
+}
+
+function logWakeError(services: EngineServices, error: unknown): void {
+  try {
+    services.log.event('ai.backfill_failed', {
+      code: error instanceof StoreError ? error.code : 'ai.ingest',
+    });
+  } catch {
+    /* a logless host keeps the pass moving */
+  }
+}
+
+function failedDecideOutcomes(rows: readonly JobRow[], now: number): DecideOutcome[] {
+  const lastError = JSON.stringify({ reasonCode: 'ai.failed' });
+  return rows.map(row =>
+    row.attempts + 1 >= MAX_ATTEMPTS
+      ? { state: 'dead', lastError }
+      : {
+          state: 'failed',
+          lastError,
+          nextAt: now + BACKOFF_MS[Math.min(row.attempts, BACKOFF_MS.length - 1)],
+        },
+  );
+}
+
+/**
+ * A decide row that settled without a model record leaves any deferred rule action undecided too. The rule runner
+ * re-reads whether a runnable pass is still pending and either keeps waiting or runs its fixed-field fallback.
+ */
+function retouchUndecidedRules(
+  services: EngineServices,
+  rows: readonly JobRow[],
+  outcomes: readonly DecideOutcome[],
+  threw: boolean,
+) {
+  if (threw) return retouchDeferredRows(services, rows);
+  const globalPause = outcomes.some(
+    o => o.state === 'release' && (o.code === 'dailyLimit' || o.code === 'gatePaused'),
+  );
+  if (globalPause) return void services.blocks?.retouchDeferred();
+  retouchDeferredRows(
+    services,
+    rows.filter((_row, i) => {
+      const outcome = outcomes[i];
+      return !((outcome?.state === 'done' && outcome.wrote) || outcome?.state === 'failed');
+    }),
+  );
+}
+
 /** Claims and runs the due `decide` rows in one batch; how many ran. */
 async function decideRows(
   services: EngineServices,
   rows: readonly JobRow[],
   now: number,
   ran: Set<FeatureName>,
+  limited: Map<FeatureName, number>,
 ) {
   const decides = rows.filter(r => r.kind === 'decide' && claim(services, r, now));
   if (!decides.length) return 0;
   ran.add('sorting');
-  const outcomes = await runDecides(services, decides);
-  decides.forEach((row, i) => settle(services, row, outcomes[i]));
+  let outcomes: DecideOutcome[];
+  let threw = false;
+  try {
+    outcomes = await runDecides(services, decides);
+  } catch (error) {
+    threw = true;
+    logWakeError(services, error);
+    outcomes = failedDecideOutcomes(decides, services.clock.now());
+  }
+  decides.forEach((row, i) => {
+    const outcome = outcomes[i] ?? {
+      state: 'dead' as const,
+      lastError: JSON.stringify({ reasonCode: 'ai.failed' }),
+    };
+    try {
+      settle(services, row, outcome);
+    } catch {
+      /* continue settling remaining claimed rows so none are stranded in running */
+    }
+    if (outcome.state === 'release' && outcome.code === 'rateLimited')
+      limited.set('sorting', Math.max(limited.get('sorting') ?? 0, outcome.nextAt ?? now));
+  });
+  retouchUndecidedRules(services, decides, outcomes, threw);
   return decides.length;
+}
+
+function handleIngestWake(
+  services: EngineServices,
+  keyId: string,
+  ruleTouches: Set<string>,
+): boolean {
+  try {
+    // `splitId`, not a delimiter cut: account ids may carry a ':' of their own.
+    const ref = services.store.read(q => splitId(q, keyId));
+    if (!ref) return false;
+    const convId = `${ref.accountId}:${ref.remoteId}`;
+    let decideQueued = false;
+    try {
+      decideQueued = queueDecide(services, ref.accountId, ref.remoteId);
+    } catch (error) {
+      logWakeError(services, error);
+    }
+    if (!decideQueued) ruleTouches.add(convId);
+    try {
+      queueSummary(services, ref.accountId, ref.remoteId);
+    } catch (error) {
+      logWakeError(services, error);
+    }
+    return false;
+  } catch (error) {
+    logWakeError(services, error);
+    return true;
+  }
+}
+
+function handleBackfillWake(services: EngineServices): void {
+  try {
+    catchUpSummaries(services);
+  } catch (error) {
+    logWakeError(services, error);
+  }
+  try {
+    catchUpDecides(services);
+  } catch (error) {
+    logWakeError(services, error);
+  }
+}
+
+/**
+ * Due 'wake' sentinels run in one batched pass: every wake action is idempotent under the job/summary singleton
+ * keys, so there is no claim, and the whole set is deleted in a single commit — a delivery burst must not spend a
+ * claim-plus-settle pair per touched thread. Deleting (not settling) is the whole lifecycle: a sentinel has no retry
+ * state worth keeping, `settle` only writes over `running` rows, and every re-arm path (`aiIngest`'s upsert,
+ * `ensureFollowWake`, `requestAiCatchUp`) inserts fresh anyway — so a fired wake row is dropped, not left to
+ * accumulate. A commit failure leaves the rows queued for the next pass and counts none of them.
+ */
+function processWakes(services: EngineServices, wakes: readonly JobRow[], now: number) {
+  if (!wakes.length) return 0;
+  const drops: { kind: 'job'; action: 'delete'; id: number }[] = [];
+  const ruleTouches = new Set<string>();
+  let retouchAllDeferred = false;
+  for (const row of wakes) {
+    if (row.key.startsWith('ingest:')) {
+      if (handleIngestWake(services, row.key.slice(7), ruleTouches)) retouchAllDeferred = true;
+    } else if (row.key === 'ai:backfill') {
+      handleBackfillWake(services);
+      retouchAllDeferred = true;
+    }
+    drops.push({ kind: 'job', action: 'delete', id: row.id });
+  }
+  let deleted = false;
+  try {
+    services.store.commit({
+      opId: `ai-wakes-${now}-${hexId(services.randomBytes, 'w')}`,
+      origin: 'system',
+      writes: drops,
+    });
+    deleted = true;
+  } catch {
+    retouchAllDeferred = true;
+  }
+  if (retouchAllDeferred) services.blocks?.retouchDeferred();
+  else if (ruleTouches.size) services.blocks?.retouchDeferred([...ruleTouches]);
+  return deleted ? wakes.length : 0;
 }
 
 /** The day a `budget_exhausted` event was last logged, per engine — a spent cap warns once, then sleeps till tomorrow. */
@@ -411,7 +580,9 @@ export async function runJobs(services: EngineServices, now: number): Promise<vo
     // and a held placeholder settles first, since the session can stay open far past the card's patience.
     if (setupSessionOpen()) {
       closePendingSummaries(services, now, true);
-      return pauseDue(services, now, now + SETUP_RECHECK_MS);
+      pauseDue(services, now, now + SETUP_RECHECK_MS);
+      services.blocks?.retouchDeferred();
+      return;
     }
     // A spent daily cap pauses the queue until tomorrow, not fail-by-fail and not a 30-minute spin — and every
     // held placeholder settles first: "Summarizing…" for the rest of the day reads as a hang, not a wait.
@@ -425,6 +596,7 @@ export async function runJobs(services: EngineServices, now: number): Promise<vo
         services.log.event('ai.budget_exhausted', { used: spent, limit: cap ?? spent });
       }
       pauseDue(services, now, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime());
+      services.blocks?.retouchDeferred();
       return;
     }
     // The gate pauses the queue only when every due kind's own feature is closed: a broken Summaries
@@ -436,7 +608,9 @@ export async function runJobs(services: EngineServices, now: number): Promise<vo
       return g.ok || g.reasonCode === 'ai.accountExcluded';
     });
     if (features.length && !open.length) {
+      // A closed gate can hold a queued decide row for hours; any deferred rule uses the fixed fields now instead.
       pauseDue(services, now, now + PAUSE_MS);
+      services.blocks?.retouchDeferred();
       return;
     }
     let handled = 0;
@@ -444,53 +618,13 @@ export async function runJobs(services: EngineServices, now: number): Promise<vo
     const limited = new Map<FeatureName, number>();
     /** Features whose jobs ran this pass — a clean one resets its rate-limit streak to the floor. */
     const ran = new Set<FeatureName>();
-    // Due 'wake' sentinels run in one batched pass: every wake action is idempotent under the job/summary
-    // singleton keys, so there is no claim, and the whole set is deleted in a single commit — a delivery
-    // burst must not spend a claim-plus-settle pair per touched thread. Deleting (not settling) is the whole
-    // lifecycle: a sentinel has no retry state worth keeping, `settle` only writes over `running` rows, and
-    // every re-arm path (`aiIngest`'s upsert, `ensureFollowWake`, `requestAiCatchUp`) inserts fresh anyway —
-    // so a fired wake row is dropped, not left to accumulate.
-    const wakes = rows.filter(r => r.kind === 'wake');
-    if (wakes.length) {
-      const drops: { kind: 'job'; action: 'delete'; id: number }[] = [];
-      for (const row of wakes) {
-        try {
-          if (row.key.startsWith('ingest:')) {
-            // `splitId`, not a delimiter cut: account ids may carry a ':' of their own.
-            const ref = services.store.read(q => splitId(q, row.key.slice(7)));
-            if (ref) {
-              queueDecide(services, ref.accountId, ref.remoteId);
-              queueSummary(services, ref.accountId, ref.remoteId);
-            }
-          } else if (row.key === 'ai:backfill') {
-            catchUpSummaries(services);
-            catchUpDecides(services);
-          }
-        } catch (error) {
-          try {
-            services.log.event('ai.backfill_failed', {
-              code: error instanceof StoreError ? error.code : 'ai.ingest',
-            });
-          } catch {
-            /* a logless host keeps the pass moving */
-          }
-        }
-        drops.push({ kind: 'job', action: 'delete', id: row.id });
-      }
-      try {
-        services.store.commit({
-          opId: `ai-wakes-${now}-${hexId(services.randomBytes, 'w')}`,
-          origin: 'system',
-          writes: drops,
-        });
-        handled += wakes.length;
-      } catch {
-        // The rows stay queued and fire again next pass (every wake action is idempotent); NOT counting them
-        // also means a store that persistently refuses the commit ends the run instead of spinning.
-      }
-    }
+    handled += processWakes(
+      services,
+      rows.filter(r => r.kind === 'wake'),
+      now,
+    );
     // The decider's rows run together, so its requests are batched (RETHINK.md Part 4 item 4).
-    const decided = decideRows(services, rows, now, ran);
+    const decided = decideRows(services, rows, now, ran, limited);
     await Promise.all(
       rows
         .filter(row => row.kind !== 'wake' && row.kind !== 'decide')
@@ -521,6 +655,7 @@ export async function runJobs(services: EngineServices, now: number): Promise<vo
     for (const [feature, until] of limited) {
       streaks.set(feature, (streaks.get(feature) ?? 0) + 1);
       pauseFeature(services, now, feature, until);
+      if (feature === 'sorting') services.blocks?.retouchDeferred();
     }
     if (!handled) return;
     // A round finished; loop while more work is due right now — an ingest sentinel's `summary` job lands here.
