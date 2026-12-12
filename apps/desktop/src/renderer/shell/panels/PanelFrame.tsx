@@ -24,6 +24,7 @@ export interface PanelFrameProps {
   /** Main's relay of Esc / ⌘K caught over the frame; null in the browser preview. */
   readonly subscribeChords?: PanelChordSubscribe | null;
   readonly onWall?: (wall: PanelWall | null) => void;
+  readonly onGreeted?: () => void;
   readonly onDrop?: (reason: DropReason) => void;
 }
 
@@ -47,7 +48,10 @@ function connect(frame: HTMLIFrameElement, props: PanelFrameProps): () => void {
     const wall: PanelWall = createPanelWall({
       ...props,
       post: message => port.postMessage(message),
-      onGreeted: () => panelGreeted(props.manifest.name, wall),
+      onGreeted: () => {
+        panelGreeted(props.manifest.name, wall);
+        props.onGreeted?.();
+      },
     });
     port.onmessage = event => void wall.receive(event.data);
     port.onmessageerror = () => props.onDrop?.('invalid');
@@ -83,7 +87,8 @@ export function PanelFrame(props: PanelFrameProps): JSX.Element | null {
       if (next && shown !== undefined) void next.show(shown);
       latest.current.onWall?.(next);
     };
-    return connect(node, { ...latest.current, manifest, grant, core, onWall });
+    const onGreeted = () => latest.current.onGreeted?.();
+    return connect(node, { ...latest.current, manifest, grant, core, onWall, onGreeted });
   }, [manifest, grant, core, src, srcDoc]);
   useEffect(() => {
     if (conversationId !== undefined) void wall.current?.show(conversationId);

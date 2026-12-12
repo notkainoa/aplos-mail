@@ -31,7 +31,7 @@ import {
 } from '../schemas/ai';
 import { SetupStatus } from '../schemas/session';
 import { SectionName } from '../panels/manifest';
-import { BlockOffer, PanelRecord } from '../panels/protocol';
+import { BlockOffer, PanelRecord, RsvpAnswer } from '../panels/protocol';
 
 const provider = choice([
   'groq',
@@ -224,12 +224,15 @@ export const ai = area('ai', {
   },
   'Record/home': {
     summary:
-      "Home's records, in the `home` file's section order and newest first within a section, one page at a time. Pass `next` back as `after`; a `Record` state change means re-read.",
+      "Home's records, in the `home` file's section order and newest first within a section, one page at a time. Pass `next` back as `after`; a `Record` state change means re-read. Optional `scope: 'all'` includes filed, Done and Later visible conversations; optional `section` and `accountId` narrow the page; `counts` reports the sidebar's Needs you and unread Everything else counts on the first page.",
     kind: 'query',
     scope: 'read',
     input: z.object({
       after: z.optional(line(500)),
       limit: z.optional(z.int().check(z.minimum(1), z.maximum(1_000))),
+      scope: z.optional(choice(['home', 'all'])),
+      section: z.optional(SectionName),
+      accountId: z.optional(Id),
     }),
     output: z.object({
       /** Every section, in the order Home shows them. */
@@ -237,6 +240,13 @@ export const ai = area('ai', {
       records: z.array(PanelRecord),
       /** Absent on the last page. */
       next: z.optional(line(500)),
+      /** Sidebar counts computed in SQL for `accountId` (or all active accounts) on the first page. */
+      counts: z.optional(
+        z.object({
+          needsYou: Count,
+          everythingElse: Count,
+        }),
+      ),
     }),
   },
   'Record/correct': {
@@ -276,6 +286,20 @@ export const ai = area('ai', {
     scope: 'triage',
     input: z.object({ opId: OpId, undo: RecordUndo }),
     output: z.object({ receipt: Receipt }),
+  },
+  'Record/rsvp': {
+    summary:
+      'Answer the calendar invitation linked to a conversation (Yes, Maybe or No); resolves the event by its local ICS UID and holds the reply through the calendar undo window like Event/rsvp.',
+    kind: 'command',
+    scope: 'send',
+    audit: true,
+    input: z.object({
+      opId: OpId,
+      conversationId: Id,
+      answer: RsvpAnswer,
+      notify: z.optional(bool()),
+    }),
+    output: Receipt,
   },
 });
 

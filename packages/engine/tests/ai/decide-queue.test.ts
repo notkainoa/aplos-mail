@@ -678,3 +678,59 @@ test('seen messages body.html is never loaded, retained or extracted, and raw ht
   const prompt = fake.deciderCalls()[0].messages[1]?.content ?? '';
   assert.doesNotMatch(prompt, /SEEN-OLD-999|Old Seen Co/);
 });
+
+test('seenUpTo pointing to a later sent message still skips earlier seen HTML bodies', async () => {
+  const fake = fakeTransport();
+  const w = await world(fake.transport);
+  await consentNow(w);
+  const seenHtml = `<table><tr><th>Tracking Number</th><td>LATER-SEEN-777</td></tr></table>`;
+  w.services.store.commit({
+    opId: 'seed-seen-before-sent',
+    origin: 'sync',
+    writes: [
+      { ...accountWrite, aiAllowed: true },
+      ...folderWrites,
+      { ...shipping('m0', 1), snippet: 'Old seen dispatch.' },
+      { kind: 'body', accountId: ACCOUNT, remoteId: 'm0', body: { html: seenHtml } },
+      { ...shipping('m1', 5), snippet: 'Inbound follow-up.' },
+      {
+        ...shipping('m2', 9),
+        from: { address: 'me@home.example', name: 'Me' },
+        flags: { seen: true, flagged: false, draft: false, fromMe: true },
+        snippet: 'Thanks, got it.',
+      },
+    ],
+  });
+  w.services.store.commit({
+    opId: 'mark-seen-m2',
+    origin: 'local',
+    writes: [
+      {
+        kind: 'record',
+        accountId: ACCOUNT,
+        remoteThreadId: 'T-thread',
+        decidedFrom: 'm1',
+        seenUpTo: 'm2',
+        job: 'update',
+        section: 'updates',
+        treatment: 'full',
+        why: 'Seen past sent reply.',
+        sure: false,
+        decidedBy: 'facts',
+      },
+    ],
+  });
+
+  const slow = slowDeps(w.services);
+  const built = slow?.source.item(ACCOUNT, 'T-thread');
+  assert.ok(built);
+  assert.equal(built.newest.remoteId, 'm1');
+  assert.equal(built.earlier?.[0]?.remoteId, 'm0');
+  assert.equal(built.earlier?.[0]?.text, '', 'earlier seen m0 body must not be loaded');
+  assert.equal(built.seenUpTo, 'm0', 'seenUpTo clamps to last message before decidedFrom');
+  assert.equal(
+    built.extracted?.facts.some(f => f.value.includes('LATER-SEEN-777')),
+    false,
+    'earlier seen m0 HTML must not be extracted',
+  );
+});

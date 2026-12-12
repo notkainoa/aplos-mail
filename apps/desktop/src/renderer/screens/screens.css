@@ -1,6 +1,7 @@
 @import url('./reader/reader.css');
 @import url('./compose/compose.css');
 @import url('./home/oneByOne.css');
+@import url('./home/homePanelHost.css');
 @import url('./calendar/calendar.css');
 @import url('./search/search.css');
 @import url('./settings/settings.css');

@@ -8,6 +8,7 @@ import type {
   Proposal,
   ThreadRow,
 } from '@aplos/contract';
+import type { PanelRecord } from '@aplos/contract/panels/protocol';
 import type { Fixture } from '../engine';
 import { aiProviders, curatedModels } from '../data/defaults';
 import { atLocal, addDays, localDay } from '../time';
@@ -18,6 +19,102 @@ import { clean, fail, getRows, must, plainHtml, type Part } from './util';
 import { askBlocks, askCitations, askProposals, askTimeline, type Block } from './ai-ask';
 
 const NO_RECORD = 'That conversation has no record yet.';
+const FIXTURE_RECORD_ORDER = ['needsYou', 'updates', 'newPeople', 'waitingOn'] as const;
+
+function fixtureRecordSection(t: ThreadRow): {
+  section: string;
+  job: PanelRecord['job'];
+  treatment: PanelRecord['treatment'];
+  why: string;
+} {
+  if (t.rank.lane === 'do') {
+    return {
+      section: 'needsYou',
+      job: 'ask',
+      treatment: 'full',
+      why: 'Plain facts: it asks you for something.',
+    };
+  }
+  if (t.rank.lane === 'update') {
+    return {
+      section: 'updates',
+      job: 'update',
+      treatment: 'brief',
+      why: 'Plain facts: it tells you something that affects you.',
+    };
+  }
+  if (t.unsubscribe) {
+    return {
+      section: 'newsletters',
+      job: 'read',
+      treatment: 'line',
+      why: 'Plain facts: it is something you chose to read.',
+    };
+  }
+  if (/receipt|invoice/i.test(t.subject)) {
+    return {
+      section: 'records',
+      job: 'record',
+      treatment: 'brief',
+      why: 'Plain facts: it is a record to keep.',
+    };
+  }
+  return {
+    section: 'everythingElse',
+    job: 'other',
+    treatment: 'line',
+    why: 'Plain facts: it wants something you never asked for.',
+  };
+}
+
+function fixtureRecord(t: ThreadRow, now: number): PanelRecord {
+  const placed = fixtureRecordSection(t);
+  const back =
+    t.workflow.status === 'later' &&
+    t.workflow.laterUntil !== undefined &&
+    t.workflow.laterUntil <= now &&
+    !t.workflow.hiddenFromHome
+      ? t.workflow.laterUntil
+      : undefined;
+  return clean({
+    conversationId: t.id,
+    accountId: t.accountId,
+    decidedFrom: `${t.id}.m1`,
+    job: placed.job,
+    section: placed.section,
+    treatment: placed.treatment,
+    short: t.summary.text,
+    why: placed.why,
+    sure: true,
+    decidedBy: 'facts',
+    decidedAt: t.lastDate,
+    back,
+    headers: {
+      from: clean({
+        name: t.fromName || undefined,
+        address: t.participants[0]?.address || undefined,
+      }),
+      subject: t.subject,
+      date: t.lastDate,
+      unread: t.unread,
+      messageCount: t.messageCount,
+    },
+  });
+}
+
+function isFixtureVisible(t: ThreadRow): boolean {
+  return !t.labels.some(l => /:(TRASH|SPAM)$/.test(l));
+}
+
+function isFixtureHome(t: ThreadRow, now: number): boolean {
+  if (!isFixtureVisible(t) || t.workflow.hiddenFromHome) return false;
+  if (t.workflow.status === 'new') return t.lastInboundDate !== undefined;
+  return (
+    t.workflow.status === 'later' &&
+    t.workflow.laterUntil !== undefined &&
+    t.workflow.laterUntil <= now
+  );
+}
 
 type Feature = 'ask' | 'summaries' | 'sorting' | 'drafts' | 'plans' | 'voice';
 const DEFAULT_SORTING: ModelRef = { provider: 'groq', model: 'openai/gpt-oss-20b' };
@@ -365,15 +462,50 @@ export function ai(fx: Fixture) {
         tools: (curatedModels[m.provider] ?? []).find(x => x.id === m.model)?.tools ?? true,
       };
     },
-    // The fixture's demo mail has no records (the engine's record lives in its store): Home is empty.
-    'Record/get': () => fail('notFound', NO_RECORD),
-    'Record/home': () => ({
-      order: ['needsYou', 'updates', 'newPeople', 'waitingOn'],
-      records: [],
-    }),
+    'Record/get': ({ conversationId }) => {
+      const thread = fx.store.get('Thread', conversationId);
+      if (!thread || !isFixtureVisible(thread)) return fail('notFound', NO_RECORD);
+      return { record: fixtureRecord(thread, fx.now) };
+    },
+    'Record/home': ({ after, limit = 200, scope = 'home', section, accountId }) => {
+      const threads = fx.store
+        .all('Thread')
+        .filter(t => (accountId === undefined || t.accountId === accountId) && isFixtureVisible(t));
+      const needsYou = threads.filter(
+        t => isFixtureHome(t, fx.now) && fixtureRecordSection(t).section === 'needsYou',
+      ).length;
+      const everythingElse = threads.filter(
+        t => t.unread && fixtureRecordSection(t).section === 'everythingElse',
+      ).length;
+      const eligible = threads.filter(t => (scope === 'all' ? true : isFixtureHome(t, fx.now)));
+      const mapped = eligible.map(t => fixtureRecord(t, fx.now));
+      const extras = [...new Set(mapped.map(r => r.section))]
+        .filter(s => !(FIXTURE_RECORD_ORDER as readonly string[]).includes(s))
+        .sort();
+      const order = section ? [section] : [...FIXTURE_RECORD_ORDER, ...extras];
+      const ordered = order.flatMap(sec =>
+        mapped
+          .filter(r => r.section === sec)
+          .sort(
+            (a, b) =>
+              b.headers.date - a.headers.date || b.conversationId.localeCompare(a.conversationId),
+          ),
+      );
+      const start = after === undefined ? 0 : Number(after);
+      if (!Number.isInteger(start) || start < 0) fail('invalid', 'That page of Home is not valid.');
+      const page = ordered.slice(start, start + limit);
+      const next = start + limit < ordered.length ? String(start + limit) : undefined;
+      return clean({
+        order,
+        records: page,
+        next,
+        counts: after === undefined ? { needsYou, everythingElse } : undefined,
+      });
+    },
     'Record/correct': () => fail('notFound', NO_RECORD),
     'Record/undo': () => fail('notFound', NO_RECORD),
     'Record/learn': () => fail('notFound', NO_RECORD),
+    'Record/rsvp': () => fail('notFound', NO_RECORD),
 
     'Ask/run': ({ question, conversationId, scope, context }, cx) => {
       need('ask');

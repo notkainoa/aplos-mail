@@ -1,11 +1,20 @@
 import type { Input, Output, Receipt } from '@aplos/contract';
 import { ContractError } from '@aplos/contract/contract-error';
-import type { PanelRecord } from '@aplos/contract/panels/protocol';
+import type { PanelInvite, PanelRecord } from '@aplos/contract/panels/protocol';
 import { loadedBlocks } from '../../blocks/live/compiled';
 import { compileBlocks } from '../../blocks/resolve';
-import type { MethodContext } from '../../methods/types';
+import { runCall } from '../../calendar/holds-call';
+import type { HeldCall } from '../../calendar/holds-types';
+import {
+  resolveThreadInvite,
+  resolveThreadInvites,
+  toCalendarRsvp,
+  type LinkedInvite,
+} from '../../calendar/invite';
+import { auditWrites } from '../../host/audit';
+import { nonce, type MethodContext } from '../../methods/types';
 import { StoreError, type StorePort, type StoreReader } from '../../store/port';
-import { splitId } from '../../views/compile';
+import { splitId, visible } from '../../views/compile';
 import { newestHistory, type DecidedBy, type RecordWrite, type Treatment } from '../record';
 import { correct, type BlockOffer } from './correct';
 
@@ -82,6 +91,20 @@ FROM thread_record r JOIN threads t ON t.id = r.thread_id
 LEFT JOIN thread_workflow w ON w.thread_id = r.thread_id
 LEFT JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from`;
 
+/** Authoritative Home membership (views/sections.ts): active account, not hidden, visible, and new or due from Later. */
+const HOME_JOIN = `JOIN thread_workflow w ON w.thread_id = r.thread_id
+JOIN accounts a ON a.id = t.account_id`;
+
+const HOME_MEMBER = `a.status <> 'removing'
+  AND coalesce(w.hidden_from_home, 0) = 0
+  AND ((w.status = 'new' AND (t.last_inbound_date IS NOT NULL OR r.section = 'waitingOn'))
+    OR (w.status = 'later' AND w.later_until <= ?))
+  AND ${visible('r.thread_id')}`;
+
+/** Every visible conversation with a record, including filed, Done and Later mail (excludes Trash, Spam and removing accounts). */
+const ALL_MEMBER = `a.status <> 'removing'
+  AND ${visible('r.thread_id')}`;
+
 /**
  * Drives from `thread_workflow_due_home` via `CROSS JOIN` so SQLite cannot flip to `thread_record_home` and sort
  * the whole section in a temporary B-tree.
@@ -90,9 +113,25 @@ const DATED_SELECT = `${COLUMNS}, w.last_date AS sort_date
 FROM thread_workflow w INDEXED BY thread_workflow_due_home
 CROSS JOIN thread_record r ON r.thread_id = w.thread_id
 JOIN threads t ON t.id = r.thread_id
+JOIN accounts a ON a.id = t.account_id
 LEFT JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from`;
 
-const DATED_WHERE = 'WHERE r.section = ? AND w.due_date IS NOT NULL';
+/** Drives from `thread_record_home` via `CROSS JOIN` so small `accounts` cannot trigger a temp B-tree after ANALYZE. */
+const HOME_SELECT = `${COLUMNS}, r.last_date AS sort_date
+FROM thread_record r INDEXED BY thread_record_home
+CROSS JOIN threads t ON t.id = r.thread_id
+${HOME_JOIN}
+LEFT JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from`;
+
+/** Drives from `thread_record_home` via `CROSS JOIN` for `scope: 'all'` views (Newsletters, Receipts and records, Everything else). */
+const ALL_SELECT = `${COLUMNS}, r.last_date AS sort_date
+FROM thread_record r INDEXED BY thread_record_home
+CROSS JOIN threads t ON t.id = r.thread_id
+LEFT JOIN thread_workflow w ON w.thread_id = r.thread_id
+JOIN accounts a ON a.id = t.account_id
+LEFT JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from`;
+
+const DATED_WHERE = `WHERE r.section = ? AND w.due_date IS NOT NULL AND ${HOME_MEMBER}`;
 const DATED_ORDER = 'ORDER BY w.due_date, w.last_date DESC, w.thread_id DESC LIMIT ?';
 const HOME_ORDER = 'ORDER BY r.last_date DESC, r.thread_id DESC LIMIT ?';
 
@@ -100,10 +139,12 @@ const HOME_ORDER = 'ORDER BY r.last_date DESC, r.thread_id DESC LIMIT ?';
 export const HOME_QUERIES = {
   datedFirst: `${DATED_SELECT} ${DATED_WHERE} ${DATED_ORDER}`,
   datedNext: `${DATED_SELECT} ${DATED_WHERE} AND w.due_date >= ? AND (w.due_date > ? OR (w.due_date = ? AND (w.last_date, w.thread_id) < (?, ?))) ${DATED_ORDER}`,
-  undatedFirst: `${SELECT} WHERE r.section = ? AND w.due_date IS NULL ${HOME_ORDER}`,
-  undatedNext: `${SELECT} WHERE r.section = ? AND w.due_date IS NULL AND (r.last_date, r.thread_id) < (?, ?) ${HOME_ORDER}`,
-  sectionFirst: `${SELECT} WHERE r.section = ? ${HOME_ORDER}`,
-  sectionNext: `${SELECT} WHERE r.section = ? AND (r.last_date, r.thread_id) < (?, ?) ${HOME_ORDER}`,
+  undatedFirst: `${HOME_SELECT} WHERE r.section = ? AND w.due_date IS NULL AND ${HOME_MEMBER} ${HOME_ORDER}`,
+  undatedNext: `${HOME_SELECT} WHERE r.section = ? AND w.due_date IS NULL AND ${HOME_MEMBER} AND (r.last_date, r.thread_id) < (?, ?) ${HOME_ORDER}`,
+  sectionFirst: `${HOME_SELECT} WHERE r.section = ? AND ${HOME_MEMBER} ${HOME_ORDER}`,
+  sectionNext: `${HOME_SELECT} WHERE r.section = ? AND ${HOME_MEMBER} AND (r.last_date, r.thread_id) < (?, ?) ${HOME_ORDER}`,
+  allFirst: `${ALL_SELECT} WHERE r.section = ? AND ${ALL_MEMBER} ${HOME_ORDER}`,
+  allNext: `${ALL_SELECT} WHERE r.section = ? AND ${ALL_MEMBER} AND (r.last_date, r.thread_id) < (?, ?) ${HOME_ORDER}`,
 } as const;
 
 const parsed = <T>(json: string | null): T | undefined =>
@@ -139,7 +180,7 @@ function backOf(r: Row, now: number): number | undefined {
   return back ? r.later_until! : undefined;
 }
 
-export function panelRecord(r: Row, now: number): HomeRecord {
+export function panelRecord(r: Row, now: number, invite?: PanelInvite): HomeRecord {
   return defined({
     conversationId: `${r.account_id}:${r.remote_id}`,
     accountId: r.account_id,
@@ -158,6 +199,7 @@ export function panelRecord(r: Row, now: number): HomeRecord {
     decidedBy: r.decided_by,
     model: clip(r.model, 200),
     decidedAt: r.decided_at,
+    invite,
     headers: {
       from: fromOf(r),
       subject: (r.subject ?? '').slice(0, 2_000),
@@ -193,27 +235,59 @@ function readOne(q: StoreReader, conversationId: string) {
   return q.get<Row>(`${SELECT} WHERE t.account_id = ? AND t.remote_id = ?`, accountId, remoteId);
 }
 
-export function recordGet(args: Input<'Record/get'>, ctx: MethodContext): Output<'Record/get'> {
+export async function recordGet(
+  args: Input<'Record/get'>,
+  ctx: MethodContext,
+): Promise<Output<'Record/get'>> {
   const row = ctx.services.store.read(q => readOne(q, args.conversationId));
   if (!row) throw new ContractError({ type: 'notFound', message: NOT_FOUND });
-  return { record: panelRecord(row, ctx.services.clock.now()) };
+  const linked = await resolveThreadInvite(ctx.services, row.account_id, row.thread_id);
+  return { record: panelRecord(row, ctx.services.clock.now(), linked?.panel) };
 }
 
+type RecordScope = 'home' | 'all';
+
 /** Home's sections: the `home` order, then any other section a record sits in, by name (as `compileBlocks` orders them). */
-export function homeOrder(q: StoreReader, listed: readonly string[]): string[] {
+export function homeOrder(
+  q: StoreReader,
+  listed: readonly string[],
+  now = Date.now(),
+  scope: RecordScope = 'home',
+  accountId?: string,
+): string[] {
   const order = [...new Set(listed)];
   const known = new Set(order);
-  for (const section of usedSections(q)) if (!known.has(section)) order.push(section);
+  for (const section of usedSections(q, now, scope, accountId)) {
+    if (!known.has(section)) order.push(section);
+  }
   return order;
 }
 
 /** Every section a record sits in, by name: one index step per section (`thread_record_home`), not a scan of records. */
-function usedSections(q: StoreReader): string[] {
+function usedSections(
+  q: StoreReader,
+  now: number,
+  scope: RecordScope,
+  accountId?: string,
+): string[] {
+  const acct = accountId === undefined ? '' : ' AND r.account_id = ?';
+  const acctParams = accountId === undefined ? [] : [accountId];
   const next = (after: string) =>
-    q.get<{ section: string }>(
-      'SELECT section FROM thread_record WHERE section > ? ORDER BY section LIMIT 1',
-      after,
-    )?.section;
+    scope === 'all'
+      ? q.get<{ section: string }>(
+          `SELECT r.section FROM thread_record r JOIN threads t ON t.id = r.thread_id
+          JOIN accounts a ON a.id = t.account_id
+          WHERE r.section > ?${acct} AND ${ALL_MEMBER} ORDER BY r.section LIMIT 1`,
+          after,
+          ...acctParams,
+        )?.section
+      : q.get<{ section: string }>(
+          `SELECT r.section FROM thread_record r JOIN threads t ON t.id = r.thread_id ${HOME_JOIN}
+          WHERE r.section > ?${acct} AND ${HOME_MEMBER} ORDER BY r.section LIMIT 1`,
+          after,
+          ...acctParams,
+          now,
+        )?.section;
   const sections: string[] = [];
   for (let s = next(''); s !== undefined; s = next(s)) sections.push(s);
   return sections;
@@ -249,44 +323,138 @@ function cursorOf(text: string | undefined): Cursor | undefined {
   return { section: section!, date: Number(date), threadId: Number(threadId), due };
 }
 
+function withAccount(sql: string, orderClause: string, accountId?: string): string {
+  if (accountId === undefined) return sql;
+  return sql.replace(orderClause, `AND r.account_id = ? ${orderClause}`);
+}
+
 /**
  * One section's records newest first, after the cursor when it points into this section, read in `thread_record_home`
  * order (`r.last_date` is the thread's `last_date`, kept equal by the record's `threads` hook).
  */
-function sectionPage(q: StoreReader, section: string, after: Cursor | undefined, limit: number) {
-  if (section === DUE_SECTION) return duePage(q, after, limit);
-  if (!after) return q.all<Row>(HOME_QUERIES.sectionFirst, section, limit);
-  return q.all<Row>(HOME_QUERIES.sectionNext, section, after.date, after.threadId, limit);
+function sectionPage(
+  q: StoreReader,
+  section: string,
+  after: Cursor | undefined,
+  limit: number,
+  now: number,
+  scope: RecordScope,
+  accountId?: string,
+) {
+  const acctParams = accountId === undefined ? [] : [accountId];
+  if (scope === 'all') {
+    if (!after) {
+      return q.all<Row>(
+        withAccount(HOME_QUERIES.allFirst, HOME_ORDER, accountId),
+        section,
+        ...acctParams,
+        limit,
+      );
+    }
+    return q.all<Row>(
+      withAccount(HOME_QUERIES.allNext, HOME_ORDER, accountId),
+      section,
+      after.date,
+      after.threadId,
+      ...acctParams,
+      limit,
+    );
+  }
+  if (section === DUE_SECTION) return duePage(q, after, limit, now, accountId);
+  if (!after) {
+    return q.all<Row>(
+      withAccount(HOME_QUERIES.sectionFirst, HOME_ORDER, accountId),
+      section,
+      now,
+      ...acctParams,
+      limit,
+    );
+  }
+  return q.all<Row>(
+    withAccount(HOME_QUERIES.sectionNext, HOME_ORDER, accountId),
+    section,
+    now,
+    after.date,
+    after.threadId,
+    ...acctParams,
+    limit,
+  );
 }
 
 /** Needs you's dated conversations in `thread_workflow_due_home` order, after the cursor when it is dated. */
-function datedPage(q: StoreReader, after: Cursor | undefined, limit: number) {
-  if (!after) return q.all<Row>(HOME_QUERIES.datedFirst, DUE_SECTION, limit);
+function datedPage(
+  q: StoreReader,
+  after: Cursor | undefined,
+  limit: number,
+  now: number,
+  accountId?: string,
+) {
+  const acctParams = accountId === undefined ? [] : [accountId];
+  if (!after) {
+    return q.all<Row>(
+      withAccount(HOME_QUERIES.datedFirst, DATED_ORDER, accountId),
+      DUE_SECTION,
+      now,
+      ...acctParams,
+      limit,
+    );
+  }
   return q.all<Row>(
-    HOME_QUERIES.datedNext,
+    withAccount(HOME_QUERIES.datedNext, DATED_ORDER, accountId),
     DUE_SECTION,
+    now,
     after.due,
     after.due,
     after.due,
     after.date,
     after.threadId,
+    ...acctParams,
     limit,
   );
 }
 
 /** Needs you's undated conversations in `thread_record_home` order: Home's newest-first order, after the cursor. */
-function undatedPage(q: StoreReader, after: Cursor | undefined, limit: number) {
-  if (!after) return q.all<Row>(HOME_QUERIES.undatedFirst, DUE_SECTION, limit);
-  return q.all<Row>(HOME_QUERIES.undatedNext, DUE_SECTION, after.date, after.threadId, limit);
+function undatedPage(
+  q: StoreReader,
+  after: Cursor | undefined,
+  limit: number,
+  now: number,
+  accountId?: string,
+) {
+  const acctParams = accountId === undefined ? [] : [accountId];
+  if (!after) {
+    return q.all<Row>(
+      withAccount(HOME_QUERIES.undatedFirst, HOME_ORDER, accountId),
+      DUE_SECTION,
+      now,
+      ...acctParams,
+      limit,
+    );
+  }
+  return q.all<Row>(
+    withAccount(HOME_QUERIES.undatedNext, HOME_ORDER, accountId),
+    DUE_SECTION,
+    now,
+    after.date,
+    after.threadId,
+    ...acctParams,
+    limit,
+  );
 }
 
 /** Needs you: every dated conversation before the undated rest, so one page is the dated index then Home order. */
-function duePage(q: StoreReader, after: Cursor | undefined, limit: number) {
+function duePage(
+  q: StoreReader,
+  after: Cursor | undefined,
+  limit: number,
+  now: number,
+  accountId?: string,
+) {
   const rows: Row[] = [];
-  if (!after || after.due !== UNDATED) rows.push(...datedPage(q, after, limit));
+  if (!after || after.due !== UNDATED) rows.push(...datedPage(q, after, limit, now, accountId));
   if (rows.length < limit) {
     const undatedAfter = after?.due === UNDATED ? after : undefined;
-    rows.push(...undatedPage(q, undatedAfter, limit - rows.length));
+    rows.push(...undatedPage(q, undatedAfter, limit - rows.length, now, accountId));
   }
   return rows;
 }
@@ -296,14 +464,47 @@ function feedPage(
   order: readonly string[],
   after: Cursor | undefined,
   limit: number,
+  now: number,
+  scope: RecordScope,
+  accountId?: string,
 ) {
   const start = after ? Math.max(order.indexOf(after.section), 0) : 0;
   const rows: Row[] = [];
   for (let i = start; i < order.length && rows.length <= limit; i++) {
     const within = after && order[i] === after.section ? after : undefined;
-    rows.push(...sectionPage(q, order[i]!, within, limit + 1 - rows.length));
+    rows.push(...sectionPage(q, order[i]!, within, limit + 1 - rows.length, now, scope, accountId));
   }
   return rows;
+}
+
+/** Indexed SQL counts for the sidebar badges: active Needs you on Home, and unread Everything else across visible mail. */
+function recordCountsSql(
+  q: StoreReader,
+  now: number,
+  accountId?: string,
+): { needsYou: number; everythingElse: number } {
+  const acct = accountId === undefined ? '' : ' AND r.account_id = ?';
+  const acctParams = accountId === undefined ? [] : [accountId];
+  const needsYou =
+    q.get<{ n: number }>(
+      `SELECT count(*) AS n
+      FROM thread_record r INDEXED BY thread_record_home
+      CROSS JOIN threads t ON t.id = r.thread_id
+      ${HOME_JOIN}
+      WHERE r.section = 'needsYou' AND r.treatment <> 'hidden'${acct} AND ${HOME_MEMBER}`,
+      ...acctParams,
+      now,
+    )?.n ?? 0;
+  const everythingElse =
+    q.get<{ n: number }>(
+      `SELECT count(*) AS n
+      FROM thread_record r INDEXED BY thread_record_home
+      CROSS JOIN threads t ON t.id = r.thread_id
+      JOIN accounts a ON a.id = t.account_id
+      WHERE r.section = 'everythingElse' AND t.unread_count > 0${acct} AND ${ALL_MEMBER}`,
+      ...acctParams,
+    )?.n ?? 0;
+  return { needsYou, everythingElse };
 }
 
 /** The sections as the resolver tries them: the loaded `home` file's order, then the other section files by name. */
@@ -318,23 +519,38 @@ export async function recordHome(
   ctx: MethodContext,
 ): Promise<Output<'Record/home'>> {
   const limit = args.limit ?? PAGE;
-  const listed = await loadedOrder(ctx);
-  return ctx.services.store.read(q => {
-    const order = homeOrder(q, listed);
-    const rows = feedPage(q, order, cursorOf(args.after), limit);
+  const scope: RecordScope = args.scope ?? 'home';
+  const accountId = args.accountId;
+  const listed = args.section ? [args.section] : await loadedOrder(ctx);
+  const now = ctx.services.clock?.now() ?? Date.now();
+  const { order, page, next, counts } = ctx.services.store.read(q => {
+    const order = args.section ? [args.section] : homeOrder(q, listed, now, scope, accountId);
+    const rows = feedPage(q, order, cursorOf(args.after), limit, now, scope, accountId);
     const page = rows.slice(0, limit);
     const last = page.at(-1);
-    const now = ctx.services.clock.now();
-    const out: Output<'Record/home'> = { order, records: page.map(r => panelRecord(r, now)) };
-    if (rows.length > limit && last)
-      out.next = cursorText({
-        section: last.section,
-        date: last.sort_date,
-        threadId: last.thread_id,
-        due: last.due_date ?? UNDATED,
-      });
-    return out;
+    const counts = args.after === undefined ? recordCountsSql(q, now, accountId) : undefined;
+    const next =
+      rows.length > limit && last
+        ? cursorText({
+            section: last.section,
+            date: last.sort_date,
+            threadId: last.thread_id,
+            due: scope === 'home' ? (last.due_date ?? UNDATED) : UNDATED,
+          })
+        : undefined;
+    return { order, page, next, counts };
   });
+  const invites = await resolveThreadInvites(
+    ctx.services,
+    page.map(r => ({ threadId: r.thread_id, accountId: r.account_id })),
+  );
+  const out: Output<'Record/home'> = {
+    order,
+    records: page.map(r => panelRecord(r, now, invites.get(r.thread_id))),
+  };
+  if (counts !== undefined) out.counts = counts;
+  if (next !== undefined) out.next = next;
+  return out;
 }
 
 export function receiptOf(store: StorePort, opId: string, seq: number, undoable: boolean): Receipt {
@@ -412,4 +628,104 @@ export function recordUndo(args: Input<'Record/undo'>, ctx: MethodContext): Outp
       message: 'This conversation changed after that correction, so it was not undone.',
     });
   }
+}
+
+function auditRecordCall(ctx: MethodContext, method: string, targetId: string): void {
+  const writes = auditWrites(ctx.caller, method, targetId);
+  if (writes.length) ctx.services.store.commit({ opId: nonce(ctx), origin: 'local', writes });
+}
+
+function assertAnswerable(linked: LinkedInvite): void {
+  if (linked.readOnly) {
+    throw new ContractError({
+      type: 'unsupported',
+      message: 'This calendar is read-only, so events on it cannot be changed.',
+      reasonCode: 'calendar.readOnly',
+    });
+  }
+  if (linked.cancelled) {
+    throw new ContractError({
+      type: 'conflict',
+      message: 'This event was cancelled, so it cannot be answered.',
+      reasonCode: 'calendar.cancelled',
+    });
+  }
+  if (!linked.panel.canAnswer) {
+    throw new ContractError({
+      type: 'unsupported',
+      message: 'You cannot reply to this invitation.',
+      reasonCode: 'calendar.cannotRsvp',
+    });
+  }
+}
+
+function liveThreadRow(q: StoreReader, accountId: string, remoteId: string): number {
+  const row = q.get<{ id: number }>(
+    `SELECT t.id
+     FROM threads t
+     JOIN accounts a ON a.id = t.account_id AND a.status <> 'removing'
+     WHERE t.account_id = ? AND t.remote_id = ?`,
+    accountId,
+    remoteId,
+  );
+  if (!row)
+    throw new ContractError({ type: 'notFound', message: 'That conversation is not in Aplos.' });
+  return row.id;
+}
+
+export async function recordRsvp(
+  args: Input<'Record/rsvp'>,
+  ctx: MethodContext,
+): Promise<Output<'Record/rsvp'>> {
+  const { accountId, threadId } = ctx.services.store.read(q => {
+    const parts = target(q, args.conversationId);
+    return {
+      accountId: parts.accountId,
+      threadId: liveThreadRow(q, parts.accountId, parts.remoteId),
+    };
+  });
+  const linked = await resolveThreadInvite(ctx.services, accountId, threadId);
+  if (!linked) {
+    throw new ContractError({
+      type: 'notFound',
+      message: 'This conversation has no linked calendar invitation.',
+    });
+  }
+  assertAnswerable(linked);
+  const notify = args.notify ?? true;
+  const scope = linked.recurrenceId ? 'occurrence' : 'series';
+  const call: HeldCall = {
+    op: 'rsvp',
+    account: linked.accountId,
+    ref: {
+      calendarRemoteId: linked.calendarRemoteId,
+      remoteId: linked.remoteId,
+      ...(linked.recurrenceId ? { recurrenceId: linked.recurrenceId } : {}),
+      ...(linked.etag ? { etag: linked.etag } : {}),
+      scope,
+    },
+    response: toCalendarRsvp(args.answer),
+    opts: { notify },
+  };
+  const holds = ctx.services.calendarHolds;
+  if (holds && notify) {
+    const held = await holds.hold({
+      opId: args.opId,
+      method: 'Record/rsvp',
+      targets: [args.conversationId, linked.eventId],
+      call,
+    });
+    auditRecordCall(ctx, 'Record/rsvp', args.opId);
+    return held;
+  }
+  const result = await runCall(ctx.services.calendar, call);
+  if (result.kind === 'conflict') {
+    throw new ContractError({
+      type: 'conflict',
+      message: 'This event changed elsewhere. The newer version is shown; make your change again.',
+      reasonCode: 'calendar.conflict',
+    });
+  }
+  auditRecordCall(ctx, 'Record/rsvp', args.opId);
+  return receiptOf(ctx.services.store, args.opId, ctx.services.store.seq(), false);
 }

@@ -61,7 +61,7 @@ export function homeKeymap(keys: PanelKeys): Map<string, HomeCommand> {
 }
 
 export type KeyRoute =
-  | { readonly to: 'panel'; readonly command: HomeCommand }
+  | { readonly to: 'panel'; readonly command: HomeCommand; readonly chord: string }
   | { readonly to: 'core'; readonly chord: string }
   | { readonly to: 'none' };
 
@@ -72,7 +72,7 @@ export function routeKey(keymap: ReadonlyMap<string, HomeCommand>, event: KeyInp
   const id = chordId(chord);
   if (RESERVED.has(id.toLowerCase())) return { to: 'none' };
   const command = keymap.get(id);
-  if (command) return { to: 'panel', command };
+  if (command) return { to: 'panel', command, chord: id };
   return { to: 'core', chord: id };
 }
 

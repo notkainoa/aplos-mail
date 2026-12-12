@@ -17,6 +17,7 @@ const WEEKDAY_SRC = '(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]{0,6},?\\s{1,4})?';
 const DATE_SRC = `(?:\\d{4}-\\d{2}-\\d{2}|${WEEKDAY_SRC}${MONTH_SRC}\\s{1,4}\\d{1,2}(?:,?\\s{1,4}\\d{4})?|\\d{1,2}\\s{1,4}${MONTH_SRC}(?:\\s{1,4}\\d{4})?|\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?)`;
 
 const SEP_COLON = '(?:\\s{0,4}:\\s{0,4}|\\s{1,4})';
+const SEP_COLON_HASH = '(?:\\s{0,4}[:#]\\s{0,4}|\\s{1,4})';
 const SEP_IS_COLON_HASH = '(?:\\s{0,4}[:#]\\s{0,4}|\\s{1,4}is\\s{1,4}|\\s{1,4})';
 const SEP_IS_COLON = '(?:\\s{0,4}:\\s{0,4}|\\s{1,4}is\\s{1,4}|\\s{1,4})';
 const SEP_IS_COLON_DASH = '(?:\\s{0,4}[:-]\\s{0,4}|\\s{1,4}is\\s{1,4}|\\s{1,4})';
@@ -42,7 +43,7 @@ const ARRIVAL_DATE = new RegExp(
 const TRAVEL_CUE =
   /\b(?:flight|airline|boarding|departure|departing|departs|airport|itinerary|booking|reservation|check[- ]?in|hotel|train|gate|terminal|pnr|record locator)\b/i;
 const FLIGHT_LABELED = new RegExp(
-  `\\bflight(?:\\s{1,4}(?:number|no\\.?|#))?${SEP_COLON}([A-Z]{2}\\s?\\d{1,4})\\b`,
+  `\\bflight(?:\\s{1,4}(?:number|no\\.?))?${SEP_COLON_HASH}([A-Z]{2}\\s?\\d{1,4})\\b`,
   'i',
 );
 const BOOKING_LABELED = new RegExp(

@@ -14,8 +14,12 @@ import type { ShellRoute } from './index';
 
 /** The screens the shell can show: a mail view, the calendar, Settings, a label view, or a code panel (`panel` is its name). */
 export type Screen =
+  | 'search'
   | 'home'
   | 'later'
+  | 'newsletters'
+  | 'records'
+  | 'everythingElse'
   | 'all'
   | 'drafts'
   | 'sent'

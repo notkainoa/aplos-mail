@@ -23,6 +23,7 @@ import {
   visibleChanges,
   type PanelAnswer,
   type PanelCore,
+  type PanelKeyContext,
 } from './wall';
 
 type MessageText = z.infer<typeof PanelMessageText>;
@@ -53,7 +54,7 @@ export interface ApiCoreDeps {
   /** Why a refused change failed, in the core's words ("Couldn’t mark it done."). */
   refusal(action: Triage): string;
   open(conversationId: string): void;
-  key(chord: string): void;
+  key(chord: string, context?: PanelKeyContext): void;
   keys(): PanelKeys;
   theme(): PanelTheme;
   density(): Density;
@@ -166,9 +167,9 @@ export function createApiCore(deps: ApiCoreDeps): ApiCore {
         if (found) deps.open(id);
       });
     },
-    key: chord => {
+    key: (chord, context) => {
       if (hasPendingAsk()) return;
-      deps.key(chord);
+      deps.key(chord, context);
     },
     keys: () => deps.keys(),
     theme: () => deps.theme(),

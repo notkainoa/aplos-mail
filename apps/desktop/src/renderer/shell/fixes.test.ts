@@ -319,12 +319,12 @@ test('the dock opens only on an openTick change after mount, never on the stored
   const { dockRequest } = await import('./Shell');
   const { askStore } = await import('../screens/ask/askStore');
   // The engine went away and came back: a remounted frame sees the same tick and must not open.
-  assert.equal(dockRequest(3, 3), undefined);
-  assert.equal(dockRequest(0, 0), undefined);
-  askStore.open('today');
+  assert.equal(dockRequest(3, 3), false);
+  assert.equal(dockRequest(0, 0), false);
+  askStore.open('ask');
   const now = askStore.get().openTick;
-  assert.equal(dockRequest(now, now), undefined);
-  assert.equal(dockRequest(now - 1, now), 'today');
+  assert.equal(dockRequest(now, now), false);
+  assert.equal(dockRequest(now - 1, now), true);
 });
 
 test('focusDockButton matches the label element or aria-label, never the button text with a keycap', async () => {
@@ -338,14 +338,13 @@ test('focusDockButton matches the label element or aria-label, never the button 
   });
   const doc = {
     querySelectorAll: () => [
+      button(null, 'Search', 'search'),
       button('Ask', null, 'ask'), // labelVisible Ask plus an inline "A" keycap in its textContent
-      button(null, 'Today', 'today'),
     ],
   };
   Object.assign(globalThis, { document: doc });
-  focusDockButton('ask');
-  focusDockButton('today');
-  assert.deepEqual(focused, ['ask', 'today']);
+  focusDockButton();
+  assert.deepEqual(focused, ['ask']);
 });
 
 test('the shell ask.dictate fallback opens the dock and flags pending dictation for the host', async () => {
@@ -369,23 +368,18 @@ test('the shell ask.dictate fallback opens the dock and flags pending dictation 
 
 // ---- round 4: dock memory, focus-return guard, dock landmark -------------------------------------
 
-test('the dock restores the remembered tab only when settings say it was open', async () => {
+test('the dock reopens the sidebar agent only when settings say it was open', async () => {
   const { dockSeed } = await import('./Shell');
-  assert.equal(dockSeed({ open: false, tab: 'ask' }), 'closed', 'first run stays closed');
-  assert.equal(dockSeed({ open: false, tab: 'today' }), 'closed');
-  assert.equal(dockSeed({ open: true, tab: 'ask' }), 'ask');
-  assert.equal(dockSeed({ open: true, tab: 'today' }), 'today', 'the remembered tab reopens');
+  assert.equal(dockSeed({ open: false }), 'closed', 'first run stays closed');
+  assert.equal(dockSeed({ open: true }), 'ask');
+  const savedToday = { open: true, tab: 'today' as const };
+  assert.equal(dockSeed(savedToday), 'ask', 'a remembered Today tab reopens the agent');
 });
 
-test('the remembered {open, tab} patch keeps the last shown tab when closing', async () => {
+test('the remembered {open, tab} patch always names the agent', async () => {
   const { dockPersistPatch } = await import('./Shell');
-  assert.deepEqual(dockPersistPatch('ask', 'ask'), { open: true, tab: 'ask' });
-  assert.deepEqual(dockPersistPatch('today', 'ask'), { open: true, tab: 'today' });
-  assert.deepEqual(
-    dockPersistPatch('closed', 'today'),
-    { open: false, tab: 'today' },
-    'closing Today reopens Today next launch',
-  );
+  assert.deepEqual(dockPersistPatch('ask'), { open: true, tab: 'ask' });
+  assert.deepEqual(dockPersistPatch('closed'), { open: false, tab: 'ask' });
 });
 
 test('closing the dock hands focus back only when the dock had it or nowhere did', async () => {
@@ -403,10 +397,15 @@ test('closing the dock hands focus back only when the dock had it or nowhere did
   assert.equal(dockFocusOrphaned(), true, 'nothing focused');
 });
 
-test('the dock pane landmark names its tab', async () => {
-  const { dockLabel } = await import('./Shell');
-  assert.equal(dockLabel('ask'), 'Ask');
-  assert.equal(dockLabel('today'), 'Today');
+test('the shell has no Today: nav.today has no shell handler', async () => {
+  const { shellCommands } = await import('./Shell');
+  const commands = shellCommands({
+    openTab: () => undefined,
+    toggleDock: () => undefined,
+    togglePalette: () => undefined,
+    toggleSidebar: () => undefined,
+  });
+  assert.equal(commands['nav.today'], undefined);
 });
 
 // ---- round 5: collapse focus handoff, modal-only overlay gate ---------------------------------

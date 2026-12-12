@@ -66,8 +66,8 @@ export interface PaneHeaderProps {
     /** Pressed. */
     onPress: () => void;
   };
-  /** The calendar button (tooltip "Today", ⇧A) after Ask; opens the dock's Today tab. */
-  today: {
+  /** The calendar button (tooltip "Today", ⇧A) after Ask; opens the dock's Today tab. Absent when Today is omitted. */
+  today?: {
     /** `aria-pressed` while the Today tab is showing. */
     pressed: boolean;
     /** Pressed. */

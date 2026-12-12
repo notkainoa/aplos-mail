@@ -157,7 +157,7 @@ function emailsOf(
   threadId: number,
   seenUpTo: string | null,
   decidedFrom: string,
-): DeciderEmail[] | undefined {
+): { emails: DeciderEmail[]; effectiveSeenUpTo: string | null } | undefined {
   const rows = q.all<{ remote_id: string; snippet: string | null }>(
     `SELECT remote_id, snippet FROM messages WHERE thread_id = ? AND (flags & ${FLAG.draft}) = 0
     ORDER BY internal_date, id`,
@@ -166,8 +166,11 @@ function emailsOf(
   const at = rows.findIndex(m => m.remote_id === decidedFrom);
   if (at < 0) return undefined;
   const upTo = rows.slice(0, at + 1);
-  const seenIdx = seenUpTo ? upTo.findIndex(m => m.remote_id === seenUpTo) : -1;
-  return upTo.map((m, idx) => {
+  const seenIdx = seenUpTo ? rows.findIndex(m => m.remote_id === seenUpTo) : -1;
+  // When seenUpTo points to a later message (e.g. a sent reply after decidedFrom), clamp it to the last earlier message
+  // so downstream unseen-only filtering never treats already-seen earlier messages as unseen.
+  const effectiveSeenUpTo = seenIdx > at ? (at > 0 ? upTo[at - 1]!.remote_id : null) : seenUpTo;
+  const emails = upTo.map((m, idx) => {
     // Messages at or before seenUpTo (other than decidedFrom) are never read for HTML or extracted.
     if (idx <= seenIdx && idx < at) {
       return { remoteId: m.remote_id, text: '' };
@@ -179,6 +182,7 @@ function emailsOf(
       ? { remoteId: m.remote_id, text, html: boundedHtml }
       : { remoteId: m.remote_id, text };
   });
+  return { emails, effectiveSeenUpTo };
 }
 
 /** Pre-extracts structured facts while bounded HTML is in scope, then drops raw HTML immediately. */
@@ -203,8 +207,9 @@ function itemOf(
   if (stored?.decided_by !== 'facts' || stored.decided_from !== p.decidedFrom) return undefined;
   const decision = decisionInput(readerRun(q), stored.thread_id, p.accountId, true);
   if (decision?.messageRemoteId !== p.decidedFrom) return undefined;
-  const emails = emailsOf(q, p.accountId, stored.thread_id, stored.seen_upto, p.decidedFrom);
-  if (!emails) return undefined;
+  const loaded = emailsOf(q, p.accountId, stored.thread_id, stored.seen_upto, p.decidedFrom);
+  if (!loaded) return undefined;
+  const { emails, effectiveSeenUpTo } = loaded;
   const at = emails.length - 1;
   const facts = conversationFacts(q, stored.thread_id, p.decidedFrom);
   const known = {
@@ -218,7 +223,7 @@ function itemOf(
     newest: emails[at],
     input: decision.input,
     earlier: emails.slice(0, at),
-    seenUpTo: stored.seen_upto,
+    seenUpTo: effectiveSeenUpTo,
     current: { decidedBy: 'facts' },
   });
 }
@@ -321,8 +326,9 @@ function slowItem(q: StoreReader, accountId: string, remoteThreadId: string) {
   if (!stored) return undefined;
   const decision = decisionInput(readerRun(q), stored.thread_id, accountId, true);
   if (decision?.messageRemoteId !== stored.decided_from) return undefined;
-  const emails = emailsOf(q, accountId, stored.thread_id, stored.seen_upto, stored.decided_from);
-  if (!emails) return undefined;
+  const loaded = emailsOf(q, accountId, stored.thread_id, stored.seen_upto, stored.decided_from);
+  if (!loaded) return undefined;
+  const { emails, effectiveSeenUpTo } = loaded;
   const at = emails.length - 1;
   return finalizeItem({
     accountId,
@@ -330,7 +336,7 @@ function slowItem(q: StoreReader, accountId: string, remoteThreadId: string) {
     newest: emails[at],
     input: decision.input,
     earlier: emails.slice(0, at),
-    seenUpTo: stored.seen_upto,
+    seenUpTo: effectiveSeenUpTo,
   });
 }
 
