@@ -445,7 +445,7 @@ describe('body retention', () => {
       assert.equal(next.byCap, 0);
     }));
 
-  it('evicts opened messages strictly least-recently-read first and promotes a re-opened message', () =>
+  it('evicts opened messages strictly least-recently-read first', () =>
     withWorld(async w => {
       const seen = { seen: true, flagged: false, draft: false, fromMe: false };
       const body = variedBody(1000);
@@ -610,11 +610,12 @@ describe('body retention', () => {
       assert.equal(afterRefetch.byCap, 0);
       assert.ok(stored(w).includes('fts-old'));
 
-      // Prefetching an absent body does not stamp last_read_at.
+      // Prefetching an absent body stores it without stamping last_read_at.
       w.remote.clear();
       w.remote.set('r3', PLAIN);
       await w.windowA.call('MessageBody/prefetch', { ids: [`${ACCOUNT}:r3`] });
       await tick();
+      assert.ok(stored(w).includes('r3'), 'prefetch stored the body');
       const prefetchedStamp = w.store.read(
         q =>
           q.get<{ last_read_at: number | null }>(

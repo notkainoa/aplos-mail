@@ -303,10 +303,10 @@ function sort(scan: Scan, r: ScanRow, cutoff: number) {
 
 function capTargetBytes(maxBodyBytes: number, lowWatermarkRatio?: number): number {
   const ratio =
-    lowWatermarkRatio !== undefined && Number.isFinite(lowWatermarkRatio)
-      ? Math.min(1, Math.max(0, lowWatermarkRatio))
+    lowWatermarkRatio !== undefined && Number.isFinite(lowWatermarkRatio) && lowWatermarkRatio > 0
+      ? Math.min(1, lowWatermarkRatio)
       : CAP_LOW_WATERMARK_RATIO;
-  return Math.min(maxBodyBytes, Math.max(0, Math.floor(maxBodyBytes * ratio)));
+  return Math.min(maxBodyBytes, Math.max(1, Math.floor(maxBodyBytes * ratio)));
 }
 
 /**
@@ -318,11 +318,13 @@ function overCap(scan: Scan, maxBodyBytes: number, lowWatermarkRatio?: number): 
   const byCap: number[] = [];
   if (total <= maxBodyBytes) return byCap;
   const target = capTargetBytes(maxBodyBytes, lowWatermarkRatio);
+  // If exempt bodies alone exceed the low watermark, evict only back to maxBodyBytes instead of wiping every candidate.
+  const stopAt = scan.kept > target ? maxBodyBytes : target;
   const order = [...scan.candidates].sort(
     (a, b) => Number(a.marked) - Number(b.marked) || a.key - b.key || a.id - b.id,
   );
   for (const c of order) {
-    if (total <= target) break;
+    if (total <= stopAt) break;
     byCap.push(c.id);
     total -= c.size;
   }
