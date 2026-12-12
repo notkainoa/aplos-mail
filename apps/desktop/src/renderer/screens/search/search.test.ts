@@ -402,10 +402,10 @@ test('a row write toasts with its own Undo and drops the toast when refused', as
 });
 
 test('openResult hands the reader the visible result ids for J and K', () => {
-  openResult({ label: 'Search' }, 't2', ['t1', 't2', 't3']);
+  openResult('search', 't2', ['t1', 't2', 't3']);
   const ctx = getOpenThreadContext();
   assert.deepEqual(ctx.listIds, ['t1', 't2', 't3']);
-  assert.equal(typeof ctx.from === 'object' && ctx.from?.label, 'Search');
+  assert.equal(ctx.from, 'search');
 });
 
 test('the local window follows the query as you type', () => {

@@ -101,6 +101,10 @@ const HOME_MEMBER = `a.status <> 'removing'
     OR (w.status = 'later' AND w.later_until <= ?))
   AND ${visible('r.thread_id')}`;
 
+/** Every visible conversation with a record, including filed, Done and Later mail (excludes Trash, Spam and removing accounts). */
+const ALL_MEMBER = `a.status <> 'removing'
+  AND ${visible('r.thread_id')}`;
+
 /**
  * Drives from `thread_workflow_due_home` via `CROSS JOIN` so SQLite cannot flip to `thread_record_home` and sort
  * the whole section in a temporary B-tree.
@@ -119,6 +123,14 @@ CROSS JOIN threads t ON t.id = r.thread_id
 ${HOME_JOIN}
 LEFT JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from`;
 
+/** Drives from `thread_record_home` via `CROSS JOIN` for `scope: 'all'` views (Newsletters, Receipts and records, Everything else). */
+const ALL_SELECT = `${COLUMNS}, r.last_date AS sort_date
+FROM thread_record r INDEXED BY thread_record_home
+CROSS JOIN threads t ON t.id = r.thread_id
+LEFT JOIN thread_workflow w ON w.thread_id = r.thread_id
+JOIN accounts a ON a.id = t.account_id
+LEFT JOIN messages m ON m.account_id = t.account_id AND m.remote_id = r.decided_from`;
+
 const DATED_WHERE = `WHERE r.section = ? AND w.due_date IS NOT NULL AND ${HOME_MEMBER}`;
 const DATED_ORDER = 'ORDER BY w.due_date, w.last_date DESC, w.thread_id DESC LIMIT ?';
 const HOME_ORDER = 'ORDER BY r.last_date DESC, r.thread_id DESC LIMIT ?';
@@ -131,6 +143,8 @@ export const HOME_QUERIES = {
   undatedNext: `${HOME_SELECT} WHERE r.section = ? AND w.due_date IS NULL AND ${HOME_MEMBER} AND (r.last_date, r.thread_id) < (?, ?) ${HOME_ORDER}`,
   sectionFirst: `${HOME_SELECT} WHERE r.section = ? AND ${HOME_MEMBER} ${HOME_ORDER}`,
   sectionNext: `${HOME_SELECT} WHERE r.section = ? AND ${HOME_MEMBER} AND (r.last_date, r.thread_id) < (?, ?) ${HOME_ORDER}`,
+  allFirst: `${ALL_SELECT} WHERE r.section = ? AND ${ALL_MEMBER} ${HOME_ORDER}`,
+  allNext: `${ALL_SELECT} WHERE r.section = ? AND ${ALL_MEMBER} AND (r.last_date, r.thread_id) < (?, ?) ${HOME_ORDER}`,
 } as const;
 
 const parsed = <T>(json: string | null): T | undefined =>
@@ -231,23 +245,49 @@ export async function recordGet(
   return { record: panelRecord(row, ctx.services.clock.now(), linked?.panel) };
 }
 
-/** Home's sections: the `home` order, then any other section a Home record sits in, by name (as `compileBlocks` orders them). */
-export function homeOrder(q: StoreReader, listed: readonly string[], now = Date.now()): string[] {
+type RecordScope = 'home' | 'all';
+
+/** Home's sections: the `home` order, then any other section a record sits in, by name (as `compileBlocks` orders them). */
+export function homeOrder(
+  q: StoreReader,
+  listed: readonly string[],
+  now = Date.now(),
+  scope: RecordScope = 'home',
+  accountId?: string,
+): string[] {
   const order = [...new Set(listed)];
   const known = new Set(order);
-  for (const section of usedSections(q, now)) if (!known.has(section)) order.push(section);
+  for (const section of usedSections(q, now, scope, accountId)) {
+    if (!known.has(section)) order.push(section);
+  }
   return order;
 }
 
-/** Every section a Home record sits in, by name: one index step per section (`thread_record_home`), not a scan of records. */
-function usedSections(q: StoreReader, now: number): string[] {
+/** Every section a record sits in, by name: one index step per section (`thread_record_home`), not a scan of records. */
+function usedSections(
+  q: StoreReader,
+  now: number,
+  scope: RecordScope,
+  accountId?: string,
+): string[] {
+  const acct = accountId === undefined ? '' : ' AND r.account_id = ?';
+  const acctParams = accountId === undefined ? [] : [accountId];
   const next = (after: string) =>
-    q.get<{ section: string }>(
-      `SELECT r.section FROM thread_record r JOIN threads t ON t.id = r.thread_id ${HOME_JOIN}
-      WHERE r.section > ? AND ${HOME_MEMBER} ORDER BY r.section LIMIT 1`,
-      after,
-      now,
-    )?.section;
+    scope === 'all'
+      ? q.get<{ section: string }>(
+          `SELECT r.section FROM thread_record r JOIN threads t ON t.id = r.thread_id
+          JOIN accounts a ON a.id = t.account_id
+          WHERE r.section > ?${acct} AND ${ALL_MEMBER} ORDER BY r.section LIMIT 1`,
+          after,
+          ...acctParams,
+        )?.section
+      : q.get<{ section: string }>(
+          `SELECT r.section FROM thread_record r JOIN threads t ON t.id = r.thread_id ${HOME_JOIN}
+          WHERE r.section > ?${acct} AND ${HOME_MEMBER} ORDER BY r.section LIMIT 1`,
+          after,
+          ...acctParams,
+          now,
+        )?.section;
   const sections: string[] = [];
   for (let s = next(''); s !== undefined; s = next(s)) sections.push(s);
   return sections;
@@ -283,6 +323,11 @@ function cursorOf(text: string | undefined): Cursor | undefined {
   return { section: section!, date: Number(date), threadId: Number(threadId), due };
 }
 
+function withAccount(sql: string, orderClause: string, accountId?: string): string {
+  if (accountId === undefined) return sql;
+  return sql.replace(orderClause, `AND r.account_id = ? ${orderClause}`);
+}
+
 /**
  * One section's records newest first, after the cursor when it points into this section, read in `thread_record_home`
  * order (`r.last_date` is the thread's `last_date`, kept equal by the record's `threads` hook).
@@ -293,17 +338,69 @@ function sectionPage(
   after: Cursor | undefined,
   limit: number,
   now: number,
+  scope: RecordScope,
+  accountId?: string,
 ) {
-  if (section === DUE_SECTION) return duePage(q, after, limit, now);
-  if (!after) return q.all<Row>(HOME_QUERIES.sectionFirst, section, now, limit);
-  return q.all<Row>(HOME_QUERIES.sectionNext, section, now, after.date, after.threadId, limit);
+  const acctParams = accountId === undefined ? [] : [accountId];
+  if (scope === 'all') {
+    if (!after) {
+      return q.all<Row>(
+        withAccount(HOME_QUERIES.allFirst, HOME_ORDER, accountId),
+        section,
+        ...acctParams,
+        limit,
+      );
+    }
+    return q.all<Row>(
+      withAccount(HOME_QUERIES.allNext, HOME_ORDER, accountId),
+      section,
+      after.date,
+      after.threadId,
+      ...acctParams,
+      limit,
+    );
+  }
+  if (section === DUE_SECTION) return duePage(q, after, limit, now, accountId);
+  if (!after) {
+    return q.all<Row>(
+      withAccount(HOME_QUERIES.sectionFirst, HOME_ORDER, accountId),
+      section,
+      now,
+      ...acctParams,
+      limit,
+    );
+  }
+  return q.all<Row>(
+    withAccount(HOME_QUERIES.sectionNext, HOME_ORDER, accountId),
+    section,
+    now,
+    after.date,
+    after.threadId,
+    ...acctParams,
+    limit,
+  );
 }
 
 /** Needs you's dated conversations in `thread_workflow_due_home` order, after the cursor when it is dated. */
-function datedPage(q: StoreReader, after: Cursor | undefined, limit: number, now: number) {
-  if (!after) return q.all<Row>(HOME_QUERIES.datedFirst, DUE_SECTION, now, limit);
+function datedPage(
+  q: StoreReader,
+  after: Cursor | undefined,
+  limit: number,
+  now: number,
+  accountId?: string,
+) {
+  const acctParams = accountId === undefined ? [] : [accountId];
+  if (!after) {
+    return q.all<Row>(
+      withAccount(HOME_QUERIES.datedFirst, DATED_ORDER, accountId),
+      DUE_SECTION,
+      now,
+      ...acctParams,
+      limit,
+    );
+  }
   return q.all<Row>(
-    HOME_QUERIES.datedNext,
+    withAccount(HOME_QUERIES.datedNext, DATED_ORDER, accountId),
     DUE_SECTION,
     now,
     after.due,
@@ -311,23 +408,53 @@ function datedPage(q: StoreReader, after: Cursor | undefined, limit: number, now
     after.due,
     after.date,
     after.threadId,
+    ...acctParams,
     limit,
   );
 }
 
 /** Needs you's undated conversations in `thread_record_home` order: Home's newest-first order, after the cursor. */
-function undatedPage(q: StoreReader, after: Cursor | undefined, limit: number, now: number) {
-  if (!after) return q.all<Row>(HOME_QUERIES.undatedFirst, DUE_SECTION, now, limit);
-  return q.all<Row>(HOME_QUERIES.undatedNext, DUE_SECTION, now, after.date, after.threadId, limit);
+function undatedPage(
+  q: StoreReader,
+  after: Cursor | undefined,
+  limit: number,
+  now: number,
+  accountId?: string,
+) {
+  const acctParams = accountId === undefined ? [] : [accountId];
+  if (!after) {
+    return q.all<Row>(
+      withAccount(HOME_QUERIES.undatedFirst, HOME_ORDER, accountId),
+      DUE_SECTION,
+      now,
+      ...acctParams,
+      limit,
+    );
+  }
+  return q.all<Row>(
+    withAccount(HOME_QUERIES.undatedNext, HOME_ORDER, accountId),
+    DUE_SECTION,
+    now,
+    after.date,
+    after.threadId,
+    ...acctParams,
+    limit,
+  );
 }
 
 /** Needs you: every dated conversation before the undated rest, so one page is the dated index then Home order. */
-function duePage(q: StoreReader, after: Cursor | undefined, limit: number, now: number) {
+function duePage(
+  q: StoreReader,
+  after: Cursor | undefined,
+  limit: number,
+  now: number,
+  accountId?: string,
+) {
   const rows: Row[] = [];
-  if (!after || after.due !== UNDATED) rows.push(...datedPage(q, after, limit, now));
+  if (!after || after.due !== UNDATED) rows.push(...datedPage(q, after, limit, now, accountId));
   if (rows.length < limit) {
     const undatedAfter = after?.due === UNDATED ? after : undefined;
-    rows.push(...undatedPage(q, undatedAfter, limit - rows.length, now));
+    rows.push(...undatedPage(q, undatedAfter, limit - rows.length, now, accountId));
   }
   return rows;
 }
@@ -338,14 +465,46 @@ function feedPage(
   after: Cursor | undefined,
   limit: number,
   now: number,
+  scope: RecordScope,
+  accountId?: string,
 ) {
   const start = after ? Math.max(order.indexOf(after.section), 0) : 0;
   const rows: Row[] = [];
   for (let i = start; i < order.length && rows.length <= limit; i++) {
     const within = after && order[i] === after.section ? after : undefined;
-    rows.push(...sectionPage(q, order[i]!, within, limit + 1 - rows.length, now));
+    rows.push(...sectionPage(q, order[i]!, within, limit + 1 - rows.length, now, scope, accountId));
   }
   return rows;
+}
+
+/** Indexed SQL counts for the sidebar badges: active Needs you on Home, and unread Everything else across visible mail. */
+function recordCountsSql(
+  q: StoreReader,
+  now: number,
+  accountId?: string,
+): { needsYou: number; everythingElse: number } {
+  const acct = accountId === undefined ? '' : ' AND r.account_id = ?';
+  const acctParams = accountId === undefined ? [] : [accountId];
+  const needsYou =
+    q.get<{ n: number }>(
+      `SELECT count(*) AS n
+      FROM thread_record r INDEXED BY thread_record_home
+      CROSS JOIN threads t ON t.id = r.thread_id
+      ${HOME_JOIN}
+      WHERE r.section = 'needsYou' AND r.treatment <> 'hidden'${acct} AND ${HOME_MEMBER}`,
+      ...acctParams,
+      now,
+    )?.n ?? 0;
+  const everythingElse =
+    q.get<{ n: number }>(
+      `SELECT count(*) AS n
+      FROM thread_record r INDEXED BY thread_record_home
+      CROSS JOIN threads t ON t.id = r.thread_id
+      JOIN accounts a ON a.id = t.account_id
+      WHERE r.section = 'everythingElse' AND t.unread_count > 0${acct} AND ${ALL_MEMBER}`,
+      ...acctParams,
+    )?.n ?? 0;
+  return { needsYou, everythingElse };
 }
 
 /** The sections as the resolver tries them: the loaded `home` file's order, then the other section files by name. */
@@ -360,23 +519,26 @@ export async function recordHome(
   ctx: MethodContext,
 ): Promise<Output<'Record/home'>> {
   const limit = args.limit ?? PAGE;
-  const listed = await loadedOrder(ctx);
+  const scope: RecordScope = args.scope ?? 'home';
+  const accountId = args.accountId;
+  const listed = args.section ? [args.section] : await loadedOrder(ctx);
   const now = ctx.services.clock?.now() ?? Date.now();
-  const { order, page, next } = ctx.services.store.read(q => {
-    const order = homeOrder(q, listed, now);
-    const rows = feedPage(q, order, cursorOf(args.after), limit, now);
+  const { order, page, next, counts } = ctx.services.store.read(q => {
+    const order = args.section ? [args.section] : homeOrder(q, listed, now, scope, accountId);
+    const rows = feedPage(q, order, cursorOf(args.after), limit, now, scope, accountId);
     const page = rows.slice(0, limit);
     const last = page.at(-1);
+    const counts = args.after === undefined ? recordCountsSql(q, now, accountId) : undefined;
     const next =
       rows.length > limit && last
         ? cursorText({
             section: last.section,
             date: last.sort_date,
             threadId: last.thread_id,
-            due: last.due_date ?? UNDATED,
+            due: scope === 'home' ? (last.due_date ?? UNDATED) : UNDATED,
           })
         : undefined;
-    return { order, page, next };
+    return { order, page, next, counts };
   });
   const invites = await resolveThreadInvites(
     ctx.services,
@@ -386,6 +548,7 @@ export async function recordHome(
     order,
     records: page.map(r => panelRecord(r, now, invites.get(r.thread_id))),
   };
+  if (counts !== undefined) out.counts = counts;
   if (next !== undefined) out.next = next;
   return out;
 }

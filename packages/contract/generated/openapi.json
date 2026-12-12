@@ -2880,7 +2880,7 @@
     "/call/Record/home": {
       "post": {
         "operationId": "Record_home",
-        "summary": "Home's records, in the `home` file's section order and newest first within a section, one page at a time. Pass `next` back as `after`; a `Record` state change means re-read.",
+        "summary": "Home's records, in the `home` file's section order and newest first within a section, one page at a time. Pass `next` back as `after`; a `Record` state change means re-read. Optional `scope: 'all'` includes filed, Done and Later visible conversations; optional `section` and `accountId` narrow the page; `counts` reports the sidebar's Needs you and unread Everything else counts on the first page.",
         "tags": ["ai"],
         "x-aplos-kind": "query",
         "x-aplos-scope": "read",
@@ -13216,6 +13216,25 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000
+          },
+          "scope": {
+            "type": "string",
+            "enum": ["home", "all"]
+          },
+          "section": {
+            "type": "string",
+            "maxLength": 64,
+            "allOf": [
+              {
+                "pattern": "^[^\\r\\n]*$"
+              },
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+              }
+            ]
+          },
+          "accountId": {
+            "$ref": "#/components/schemas/Id"
           }
         }
       },
@@ -13495,6 +13514,18 @@
             "type": "string",
             "maxLength": 500,
             "pattern": "^[^\\r\\n]*$"
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "needsYou": {
+                "$ref": "#/components/schemas/Count"
+              },
+              "everythingElse": {
+                "$ref": "#/components/schemas/Count"
+              }
+            },
+            "required": ["needsYou", "everythingElse"]
           }
         },
         "required": ["order", "records"]

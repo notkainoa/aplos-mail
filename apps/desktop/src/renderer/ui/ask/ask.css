@@ -64,6 +64,9 @@
   height: var(--pane-head);
   padding: 0 var(--space-2) 0 var(--space-5);
 }
+.ui-ask-dock__head[data-single-tab='true'] {
+  justify-content: flex-end;
+}
 .ui-ask-dock__tabs {
   display: inline-flex;
   padding: var(--space-half);

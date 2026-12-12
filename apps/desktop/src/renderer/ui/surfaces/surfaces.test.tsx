@@ -198,6 +198,25 @@ describe('Pane', () => {
     const four: PaneTools = [...TOOLS, TOOLS[0]];
     assert.equal(four.length, 4);
   });
+
+  it('omits the Today button when header.today is undefined', () => {
+    const html = render(
+      <Pane
+        kind="main"
+        label="Home"
+        header={{
+          ask: { pressed: false, scope: 'mail', onPress: noop },
+        }}
+      >
+        x
+      </Pane>,
+    );
+    assert.match(html, />Ask</);
+    assert.doesNotMatch(html, /aria-label="Today"/);
+    assert.doesNotMatch(html, />Today</);
+    assertIconButtonsLabelled(html);
+    assertClean(html);
+  });
 });
 
 /* ───────────── PageHead, NavHead, AccountSwitcher, Text ───────────── */

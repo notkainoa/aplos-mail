@@ -37,8 +37,8 @@ export interface AskEmptyData {
 export interface AskDockProps {
   /** Active tab. */
   tab: 'ask' | 'today';
-  /** Tab changed. */
-  onTabChange: (tab: 'ask' | 'today') => void;
+  /** Tab changed; omit when the dock shows only Ask (no Today tab). */
+  onTabChange?: (tab: 'ask' | 'today') => void;
   /** Close (⌘J, the close button, or the end of the Esc ladder). */
   onClose: () => void;
   /** User-chosen width, clamped by the component to 300–440 (320 default under 1180 px); state, not styling (DESIGN §4.4). */
@@ -53,8 +53,8 @@ export interface AskDockProps {
   conversation?: ReactNode;
   /** The empty view when there is no conversation. */
   empty?: AskEmptyData;
-  /** The Today tab body (CalendarGrid in 'agenda' view plus "Open Calendar"). */
-  today: ReactNode;
+  /** The Today tab body (CalendarGrid in 'agenda' view plus "Open Calendar"); omit when Today is hidden. */
+  today?: ReactNode;
   /** Field text. */
   value: string;
   /** Field text changed. */

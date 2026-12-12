@@ -436,7 +436,7 @@ export const homeScenes: Record<string, () => ReactElement> = {
   }),
   'search-no-results': sceneOf({
     scenario: 'demo',
-    screen: { label: 'Search' },
+    screen: 'search',
     steps: [SEARCH_NO_MATCH],
   }),
   'home-low-sheet-empty': sceneOf({
