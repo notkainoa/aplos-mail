@@ -10,6 +10,8 @@ import { TextField } from '../../ui/controls';
 import { Confirm, Dialog, Text } from '../../ui/surfaces';
 import {
   adminGrantConfirm,
+  backgroundAllLocal,
+  backgroundConsentTarget,
   bundleSections,
   consentView,
   CONSENT_SENT,
@@ -29,7 +31,7 @@ import { AddToolDialog } from './toolDialogs';
 
 export function Overlays({ data, view, actions, host, failure }: SectionProps): ReactNode {
   const c = view.confirm;
-  const consent = consentView(data.consent, data.settings);
+  const consent = consentView(data.consent, data.settings, data.providers);
   /* While a confirm is stacked over the Add a tool dialog (the admin ask), the lower dialog goes inert
    * and out of the accessibility tree — two aria-modal dialogs would both answer a virtual cursor.
    * inert drops the focus the dialog held, so when the confirm closes the dialog takes it back if
@@ -163,15 +165,15 @@ function ConsentDialog({
   const target =
     consent.state === 'review'
       ? { provider: consent.provider, model: consent.model }
-      : data.settings.ai.features.summaries;
-  const local = data.providers?.find(p => p.id === target.provider)?.local === true;
+      : backgroundConsentTarget(data.consent, data.settings, data.providers);
+  const allLocal = backgroundAllLocal(data.settings, data.providers);
   return (
     <Dialog open size="md" title="Background summaries" onClose={() => actions.closeConsentCard()}>
       <ConsentCard
         provider={providerName(target.provider)}
         model={target.model}
         sent={CONSENT_SENT}
-        showLocalNote={!local}
+        showLocalNote={!allLocal}
         onAllow={() => void actions.allowBackground()}
         onNotNow={() => actions.closeConsentCard()}
       />

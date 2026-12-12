@@ -103,14 +103,41 @@ test('the handler answers GET only and installs once per session', async () => {
   const ses = { protocol: { handle: (scheme: string) => void handled.push(scheme) } };
   const asSession = ses as unknown as Parameters<typeof installPanelProtocol>[0];
   assert.equal(
-    installPanelProtocol(asSession, () => []),
+    installPanelProtocol(asSession, async () => null),
     true,
   );
   assert.equal(
-    installPanelProtocol(asSession, () => []),
+    installPanelProtocol(asSession, async () => null),
     false,
   );
   assert.deepEqual(handled, ['aplos-panel']);
+});
+
+test('a panel folder symlink escaping its root or pointing to root itself is refused', async () => {
+  const base = mkdtempSync(join(tmpdir(), 'aplos-panel-symlink-'));
+  const user = join(base, 'user');
+  const outside = join(base, 'outside');
+  mkdirSync(user, { recursive: true });
+  mkdirSync(outside, { recursive: true });
+  writeFileSync(join(outside, 'index.html'), '<p>escaped</p>');
+  writeFileSync(join(user, 'index.html'), '<p>root-file</p>');
+  // Symlink panel folder pointing outside root.
+  symlinkSync(outside, join(user, 'escape'));
+  // Symlink panel folder pointing to root itself.
+  symlinkSync(user, join(user, 'self-root'));
+  // Real folder whose entry index.html symlinks outside.
+  mkdirSync(join(user, 'entry-escape'), { recursive: true });
+  symlinkSync(join(outside, 'index.html'), join(user, 'entry-escape', 'index.html'));
+
+  for (const url of [
+    'aplos-panel://escape/index.html',
+    'aplos-panel://self-root/index.html',
+    'aplos-panel://entry-escape/index.html',
+  ]) {
+    const served = await servePanelFile(url, [user]);
+    assert.equal(served.status, 404, url);
+    assert.equal(served.body, null, url);
+  }
 });
 
 test('a panel frame may navigate only to exactly its entry page', () => {

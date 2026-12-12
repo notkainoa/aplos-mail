@@ -36,6 +36,8 @@ interface Kept {
 export interface PanelStore {
   /** Yours first; ours only where you have no panel of that name. */
   list(): Promise<PanelRecord[]>;
+  /** The one root `aplos-panel://<name>/` may be served from, or null when disallowed. */
+  allowedRoot(name: string): Promise<string | null>;
   /** May `aplos-panel://<name>/` be served: one of ours, or one of yours you granted. */
   allowed(name: string): Promise<boolean>;
   /** Keeps the access sheet's answer. Refused when it is more than the manifest asks. */
@@ -146,14 +148,22 @@ export function openPanelStore(options: PanelStoreOptions): PanelStore {
       if (!mine.has(name)) records.push(recordOf(manifest, 'default'));
     return records.sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
   }
+  async function allowedRoot(name: string): Promise<string | null> {
+    if (!PanelName.safeParse(name).success) return null;
+    const record = (await list()).find(r => r.manifest.name === name);
+    if (!record) return null;
+    if (record.source === 'user') return record.grant !== null ? user : null;
+    return defaults ?? null;
+  }
   return {
     list,
+    allowedRoot,
     async allowed(name) {
-      const record = (await list()).find(r => r.manifest.name === name);
-      return !!record && (record.source === 'default' || record.grant !== null);
+      return (await allowedRoot(name)) !== null;
     },
     grant: (name, grant) =>
       serial(async () => {
+        if (!PanelName.safeParse(name).success) throw new Error('Invalid panel name.');
         const manifest = (await readManifests(user)).get(name);
         const parsed = PanelGrant.safeParse(grant);
         if (!manifest || !parsed.success || !within(parsed.data, askOf(manifest)))
@@ -165,6 +175,7 @@ export function openPanelStore(options: PanelStoreOptions): PanelStore {
       }),
     revoke: name =>
       serial(async () => {
+        if (!PanelName.safeParse(name).success) throw new Error('Invalid panel name.');
         const kept = await readGrants(user);
         const before = kept.get(name);
         if (!before) return;
@@ -174,6 +185,7 @@ export function openPanelStore(options: PanelStoreOptions): PanelStore {
       }),
     restore: (name, grant) =>
       serial(async () => {
+        if (!PanelName.safeParse(name).success) throw new Error('Invalid panel name.');
         const before = revoked.get(name);
         const undone = PanelGrant.safeParse(grant);
         const same = !!before && undone.success && sameGrant(undone.data, before.grant);

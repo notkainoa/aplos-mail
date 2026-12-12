@@ -8,8 +8,9 @@ import assert from 'node:assert/strict';
 import { parseChord } from '../../commands/keys';
 import type { PanelGrant, PanelRecord } from '@aplos/contract/panels/protocol';
 import type { RecordPort } from '../../shell/panels/api-core';
+import { apiRecordPort, type RecordCalls } from '../../shell/panels/api-records';
 import type { InstalledPanel } from '../../shell/panels/installs';
-import { createPanelWall } from '../../shell/panels/wall';
+import { createPanelWall, REFUSALS } from '../../shell/panels/wall';
 import {
   correctionLine,
   createReaderCore,
@@ -137,6 +138,86 @@ test('Space and Return on a focused button press the button, not the mail sugges
   assert.equal(leftToControl('Space', page as unknown as EventTarget), false);
   assert.equal(leftToControl('e', button as unknown as EventTarget), false);
   assert.equal(leftToControl('Space', null), false);
+});
+
+test('createReaderCore wires the panel grant independently into both createApiCore and apiRecordPort', async () => {
+  const updatesRecord = { ...BRIEF_RECORD, conversationId: 't-updates', section: 'updates' };
+  const secretRecord = { ...BRIEF_RECORD, conversationId: 't-secret', section: 'finance' };
+  const grant: PanelGrant = { mail: ['updates'], depth: 'record', irreversible: [] };
+  const current = {
+    current: {
+      threadId: 't-updates',
+      actions: fakeActions([]),
+      root: { current: null },
+      registry: { bindingsFor: () => [] },
+      source: 'user' as const,
+    },
+  };
+
+  // 1) Isolate createApiCore's own grant wiring by supplying an unscoped, permissive RecordPort.
+  let permissiveReadSections = 0;
+  let permissiveCorrects = 0;
+  const permissivePort: RecordPort = {
+    record: async id => (id === 't-secret' ? secretRecord : updatesRecord),
+    readSection: async () => {
+      permissiveReadSections += 1;
+      return { records: [secretRecord], next: 'raw-cursor' };
+    },
+    text: async () => [],
+    correct: async () => {
+      permissiveCorrects += 1;
+      return { ok: true };
+    },
+  };
+  const coreOverPermissive = createReaderCore(current, { grant, records: permissivePort });
+  assert.equal(await coreOverPermissive.record('t-secret'), undefined);
+  assert.deepEqual(await coreOverPermissive.readSection('finance', undefined, 20), { records: [] });
+  assert.equal(permissiveReadSections, 0);
+  assert.deepEqual(
+    await coreOverPermissive.apply('op-1', {
+      op: 'correct',
+      conversationId: 't-updates',
+      section: 'finance',
+    }),
+    { ok: false, reason: REFUSALS.section },
+  );
+  assert.equal(permissiveCorrects, 0);
+
+  // 2) Isolate apiRecordPort's grant wiring directly and through createReaderCore's default port builder.
+  let homeCalls = 0;
+  let correctCalls = 0;
+  const calls: RecordCalls = {
+    get: async ({ conversationId }) => ({
+      record: conversationId === 't-secret' ? secretRecord : updatesRecord,
+    }),
+    home: async () => {
+      homeCalls += 1;
+      return {
+        order: ['updates', 'finance'],
+        records: [updatesRecord, secretRecord],
+        next: 'finance|1700000000|1',
+      };
+    },
+    correct: async () => {
+      correctCalls += 1;
+      return { receipt: { opId: 'op-1' }, undo: null, offers: [] } as never;
+    },
+  };
+  const scopedPort = apiRecordPort({ calls, grant });
+  assert.equal(await scopedPort.record('t-secret'), undefined);
+  assert.deepEqual(await scopedPort.readSection('finance', undefined, 20), { records: [] });
+  assert.equal(homeCalls, 0);
+  assert.deepEqual(
+    await scopedPort.correct({ op: 'correct', conversationId: 't-updates', section: 'finance' }),
+    { ok: false, reason: REFUSALS.section },
+  );
+  assert.equal(correctCalls, 0);
+
+  const coreOverCalls = createReaderCore(current, { grant, calls });
+  assert.equal(await coreOverCalls.record('t-secret'), undefined);
+  assert.deepEqual(await coreOverCalls.record('t-updates'), updatesRecord);
+  assert.deepEqual(await coreOverCalls.readSection('finance', undefined, 20), { records: [] });
+  assert.equal(homeCalls, 0);
 });
 
 function seeFullCalls(record: PanelRecord | undefined | Error, learnFails = false) {

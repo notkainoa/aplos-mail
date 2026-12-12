@@ -10,8 +10,8 @@ export function PanelConfirm() {
       key={open.id}
       presentation="dialog"
       {...panelAskCopy(open.ask)}
-      onConfirm={() => answerOwner(true)}
-      onCancel={() => answerOwner(false)}
+      onConfirm={() => answerOwner(true, open.id)}
+      onCancel={() => answerOwner(false, open.id)}
     />
   );
 }
