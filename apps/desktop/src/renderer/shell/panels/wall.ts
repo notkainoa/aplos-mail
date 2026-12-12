@@ -95,7 +95,7 @@ export interface PanelWall {
    * one before hello waits for init.
    */
   show(conversationId: string): Promise<void>;
-  /** A palette or key command of the panel's own, by its manifest id. */
+  /** A palette or key command of the panel's own (by manifest id) or a core key-bound command. */
   command(id: string): void;
   theme(theme: PanelTheme): void;
   close(): void;

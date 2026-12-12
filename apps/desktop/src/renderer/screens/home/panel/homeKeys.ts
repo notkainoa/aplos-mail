@@ -76,7 +76,7 @@ export function routeKey(keymap: ReadonlyMap<string, HomeCommand>, event: KeyInp
   return { to: 'core', chord: id };
 }
 
-/** The chords that run `command` in Home, with Home-specific chords first, preserving binding order. */
+/** The chords that run `command` in Home, in keymap insertion order (list-context chords precede Home-only ones). */
 export function commandChords(
   keymap: ReadonlyMap<string, HomeCommand>,
   command: HomeCommand,
@@ -94,7 +94,10 @@ export function chordsForCommand(keys: PanelKeys, command: string): string[] {
     for (const binding of keys.bindings) {
       if (binding.context !== context) continue;
       const id = idOf(binding.chord);
-      if (id !== null) effective.set(id, { command: binding.command, context });
+      if (id !== null) {
+        effective.delete(id);
+        effective.set(id, { command: binding.command, context });
+      }
     }
   }
   const byContext = (target: string) =>

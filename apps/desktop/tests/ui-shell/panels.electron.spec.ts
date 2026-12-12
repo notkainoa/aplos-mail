@@ -65,7 +65,7 @@ test('an installed panel asks first, opens from the sidebar and ⌘K, and closes
 
     await page
       .getByRole('navigation', { name: 'Places' })
-      .getByRole('button', { name: 'Home' })
+      .getByRole('button', { name: /^(Home|Inbox)$/ })
       .click();
     await expect(panelFrame(page)).toHaveCount(0);
     await page.keyboard.press('Meta+k');

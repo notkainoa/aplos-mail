@@ -187,7 +187,7 @@ function letterActions(
   const node = el('div', 'hp-letter__actions');
   if (suggestion.isDone) node.dataset.primary = 'done';
   const cleanups: (() => void)[] = [];
-  const primaryKeys = state.hints.suggested.length > 0 ? [state.hints.suggested[0]] : ['Space'];
+  const primaryKeys = state.hints.suggested.length > 0 ? [state.hints.suggested[0]] : [];
   const suggest = kit.button({
     label: suggestion.label,
     variant: 'primary',

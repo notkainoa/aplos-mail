@@ -149,7 +149,13 @@ function firstFocusable(region: RegionElement): RegionElement | null {
 export function regionFocusTarget(region: RegionElement): RegionElement | null {
   const name = region.getAttribute(REGION_ATTRIBUTE);
   const last = name === null ? undefined : remembered.get(name);
-  if (last && last.isConnected !== false && region.contains(last)) return last;
+  if (
+    last &&
+    last.isConnected !== false &&
+    region.contains(last) &&
+    last.closest('[inert], [aria-hidden="true"]') === null
+  )
+    return last;
   switch (name) {
     case 'sidebar':
       return (

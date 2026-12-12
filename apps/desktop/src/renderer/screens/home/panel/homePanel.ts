@@ -160,8 +160,7 @@ export function createHomePanel(
   function applyKeys(keys: PanelKeys): void {
     lastKeys = keys;
     keymap = homeKeymap(keys);
-    const bound = chordsForCommand(keys, 'mail.suggested');
-    suggestedChords = bound.length > 0 ? bound : ['Space'];
+    suggestedChords = chordsForCommand(keys, 'mail.suggested');
     laterChords = chordsForCommand(keys, 'mail.later');
     doneChords = chordsForCommand(keys, 'mail.done');
   }
@@ -541,15 +540,9 @@ export function createHomePanel(
     if (route.to !== 'none') lastKeyAt = now();
     if (route.to === 'panel') return runCommand(route.command, route.chord);
     if (route.to === 'core' && suggestedChords.includes(route.chord)) {
-      if (retryByKey()) return true;
-      const focused = store.focusedRow(data);
-      if (focused && suggestedActionFor(focused.record).isDone) {
-        leave([focused.record.conversationId], conversationId => ({ op: 'done', conversationId }));
-        why = null;
-        render(true);
-        return true;
-      }
+      return runSuggested({ retry: true, chord: route.chord });
     }
+    if (route.to === 'core' && route.chord === 'Space' && retryByKey()) return true;
     if (route.to === 'core') postKey(route.chord);
     return route.to === 'core';
   }
