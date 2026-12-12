@@ -30,7 +30,7 @@ export interface SettingRowProps {
 }
 
 /** AI features with a provider and model each (DESIGN §7.10 AI). */
-export type AiFeature = 'ask' | 'summaries' | 'drafts' | 'plans' | 'voice';
+export type AiFeature = 'ask' | 'summaries' | 'sorting' | 'drafts' | 'plans' | 'voice';
 
 /** Providers; display names are fixed copy: Groq, OpenAI, Claude, Gemini, OpenRouter, OpenCode Go, Ollama, LM Studio, Custom server (AGENTS.md). Matches @aplos/contract's aiProviderIds (freeze finding FR-1). */
 export type ProviderId =

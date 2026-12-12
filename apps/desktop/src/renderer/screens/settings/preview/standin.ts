@@ -96,6 +96,9 @@ export function standInPorts(
     async listenerSet(enabled) {
       set({ listener: { enabled } });
     },
+    async systemLogin(enabled) {
+      return { enabled };
+    },
     async clientsGrant(input) {
       const client = {
         id: `client-${Date.now()}`,

@@ -19,6 +19,13 @@ export function shownPanel(screen: Screen): string | null {
   return typeof screen === 'string' ? null : (screen.panel ?? null);
 }
 
+const CONVERSATION_PANELS: ReadonlySet<string> = new Set(['reader']);
+
+/** A panel the core shows inside an open conversation (the reader): it opens only from one, never on its own. */
+export function opensWithConversation(panel: Named): boolean {
+  return CONVERSATION_PANELS.has(panel.manifest.name);
+}
+
 /** The panel by name, when it may load. */
 export function loadablePanel(
   panels: readonly InstalledPanel[],
@@ -30,17 +37,23 @@ export function loadablePanel(
 const waiting = new Map<string, string>();
 const walls = new Map<string, PanelWall>();
 
-/** Shows the panel; `command` (its manifest id) is sent once the panel says hello. */
+/** Whether `panel` currently has a live, greeted wall mounted in the pane. */
+export function panelShowing(panel: Named): boolean {
+  return walls.has(panel.manifest.name);
+}
+
+/** Shows the panel; `command` (its manifest id) is sent once the panel says hello. Conversation panels never open bare. */
 export function openPanel(panel: Named, command?: string): void {
+  if (opensWithConversation(panel)) return;
   if (command) waiting.set(panel.manifest.name, command);
   navigate(panelScreen(panel));
 }
 
-/** The palette ran `<panel>.<id>`: straight to the panel when it is showing, else open it and send it then. */
+/** The palette ran `<panel>.<id>`: straight to the panel when it is showing, else open it and send it then; a conversation panel is never opened bare. */
 export function runPanelCommand(panel: Named, id: string): void {
   const wall = walls.get(panel.manifest.name);
   if (wall) wall.command(id);
-  else openPanel(panel, id);
+  else if (!opensWithConversation(panel)) openPanel(panel, id);
 }
 
 /** The panel said hello on `wall`: a command that waited for it goes now. */

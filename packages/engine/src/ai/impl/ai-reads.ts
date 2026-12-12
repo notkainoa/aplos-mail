@@ -1,5 +1,5 @@
 import type { AiProvider, Input, ModelRef, Output, Settings } from '@aplos/contract';
-import { parseStored, withDefaults } from '../../runtime/settings';
+import { defaultSettings, parseStored, withDefaults } from '../../runtime/settings';
 import type { MethodContext } from '../../methods/types';
 import {
   isLoopback,
@@ -134,23 +134,27 @@ export async function models(
   return { list: MODELS[args.provider] ?? [], live: false };
 }
 
+const DEFAULT_SORTING: ModelRef = defaultSettings().ai.features.sorting!;
+
 export function status(_args: Input<'Ai/status'>, ctx: MethodContext): Output<'Ai/status'> {
   const ai = settings(ctx).ai;
-  const features = (['ask', 'summaries', 'drafts', 'plans', 'voice'] as const).map(feature => {
-    const model: ModelRef = ai.features[feature];
-    const row = providerRow(model.provider);
-    const address = providerAddress(model.provider, ai.providers[model.provider]);
-    // A local server needs no key, just a configured address; anything hosted needs a key.
-    const ready = row
-      ? keySource(ctx, model.provider, row.envVar) !== 'none' || (row.keyOptional && !!address)
-      : false;
-    return {
-      feature,
-      ready,
-      model,
-      ...(ready ? {} : { reasonCode: row ? 'ai.missingKey' : 'ai.noProvider' }),
-    };
-  });
+  const features = (['ask', 'summaries', 'sorting', 'drafts', 'plans', 'voice'] as const).map(
+    feature => {
+      const model: ModelRef = ai.features[feature] ?? DEFAULT_SORTING;
+      const row = providerRow(model.provider);
+      const address = providerAddress(model.provider, ai.providers[model.provider]);
+      // A local server needs no key, just a configured address; anything hosted needs a key.
+      const ready = row
+        ? keySource(ctx, model.provider, row.envVar) !== 'none' || (row.keyOptional && !!address)
+        : false;
+      return {
+        feature,
+        ready,
+        model,
+        ...(ready ? {} : { reasonCode: row ? 'ai.missingKey' : 'ai.noProvider' }),
+      };
+    },
+  );
   return { features };
 }
 

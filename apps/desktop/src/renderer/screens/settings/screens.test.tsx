@@ -517,6 +517,44 @@ describe('states, copy and design rules', () => {
     );
     assert.match(render('ai-consent-review'), />Review</);
     assert.doesNotMatch(render('ai-default'), /paused until you agree/);
+
+    // ConsentDialog surfaces Sorting's cloud provider and local note even when Summaries is local Ollama.
+    const ollama = { provider: 'ollama', model: 'llama3.2:3b' };
+    const openai = { provider: 'openai', model: 'gpt-5-mini' };
+    const baseData = dataOf();
+    const dialogMarkup = renderToStaticMarkup(
+      staticScreen({
+        title: 'AI consent with cloud Sorting',
+        section: 'ai',
+        view: { ...INITIAL_VIEW, consentCard: true },
+        data: {
+          ...baseData,
+          consent: {
+            ...baseData.consent!,
+            granted: true,
+            needsReconsent: true,
+            provider: 'ollama',
+            model: 'llama3.2:3b',
+          },
+          settings: {
+            ...baseData.settings,
+            ai: {
+              ...baseData.settings.ai,
+              features: {
+                ...baseData.settings.ai.features,
+                summaries: ollama,
+                plans: ollama,
+                drafts: ollama,
+                sorting: openai,
+              },
+            },
+          },
+        },
+      }),
+    );
+    assert.match(dialogMarkup, />OpenAI</);
+    assert.match(dialogMarkup, />gpt-5-mini</);
+    assert.match(dialogMarkup, /Ollama and LM Studio keep all of this on your Mac\./);
     assert.match(render('ai-cap-reached'), /Paused for today\. Resumes tomorrow\./);
     assert.doesNotMatch(render('ai-default'), /Paused for today/);
     assert.match(render('ai-no-provider'), /No AI provider is set up/);

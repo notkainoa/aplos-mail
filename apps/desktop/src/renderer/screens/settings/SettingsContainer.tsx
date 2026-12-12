@@ -26,6 +26,7 @@ import {
   actThenList,
   mergeAccounts,
   mergePatch,
+  preloadFeatureProviders,
   verboseFrom,
   withoutKeyPath,
   type AccountWrite,
@@ -69,6 +70,7 @@ export function dataPorts(): SettingsApiPort {
       })),
     consentRevoke: async () => void (await api.consent.revoke({ scope: 'background' })),
     listenerSet: async enabled => void (await api.listener.set({ enabled })),
+    systemLogin: enabled => api.system.login({ enabled }),
     clientsRevoke: async id => void (await api.clients.revoke({ id })),
     clientsGrant: async input =>
       (await api.clients.grant({ ...input, scopes: [...input.scopes] })).client,
@@ -306,8 +308,8 @@ export function useSettingsState(
     if (section === 'ai') {
       quiet(ports.aiProviders().then(providers => keep({ providers })));
       quiet(ports.aiUsage().then(usage => keep({ usage })));
-      const providers = new Set(Object.values(featuresRef.current).map(f => f.provider));
-      for (const provider of providers) quiet(actions.loadModels(provider));
+      for (const provider of preloadFeatureProviders(featuresRef.current))
+        quiet(actions.loadModels(provider));
     }
     if (section === 'general') {
       quiet(ports.listenerGet().then(listener => keep({ listener })));

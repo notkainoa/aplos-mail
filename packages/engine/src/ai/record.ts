@@ -493,7 +493,24 @@ function recordThreads(threads: readonly ChangedThread[], tx: CommitExtensionTx)
   for (const t of threads) {
     fill(tx, t.accountId, t.remoteThreadId);
     followDate(tx, t.accountId, t.remoteThreadId);
+    shown(tx, t.accountId, t.remoteThreadId);
   }
+}
+
+/**
+ * Home and panels show a record's headers (read, star, labels, subject, date, count) from the thread, so a header-only
+ * change names the conversation in `Record/changed` even when the decision held.
+ */
+function shown(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
+  const row = tx.get<{ thread_id: number }>(
+    `SELECT r.thread_id FROM thread_record r JOIN threads t ON t.id = r.thread_id
+    WHERE t.account_id = ? AND t.remote_id = ?`,
+    accountId,
+    remoteThreadId,
+  );
+  if (!row) return;
+  if (tx.coarse) tx.mark('Record', accountId, '*');
+  else tx.mark('Record', `${accountId}:${remoteThreadId}`, 'u');
 }
 
 /** Home's sort key (`thread_record.last_date`, 0009) follows the thread's newest email, even when the decision holds. */
