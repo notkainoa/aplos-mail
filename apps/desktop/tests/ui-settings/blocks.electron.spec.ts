@@ -143,7 +143,7 @@ test('Settings → Blocks: Reset, Compare, a skipped file and history Undo on th
 
     await page
       .getByRole('navigation', { name: 'Places' })
-      .getByRole('button', { name: /^(Home|Inbox)$/ })
+      .getByRole('button', { name: /^(Home|Inbox)\b/ })
       .click();
     const home = page
       .frameLocator('.panel-host[data-panel="home"] iframe.panel-frame')
