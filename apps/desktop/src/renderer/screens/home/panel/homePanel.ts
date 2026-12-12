@@ -12,9 +12,15 @@ import {
 } from '@aplos/contract/panels/protocol';
 import type { KeyInput } from '../../../commands/types';
 import { motionMs } from '../../../ui/generated/motion';
-import { commandChords, homeKeymap, routeKey, type HomeCommand } from './homeKeys';
+import {
+  chordsForCommand,
+  commandChords,
+  homeKeymap,
+  routeKey,
+  type HomeCommand,
+} from './homeKeys';
 import { HOME_PANEL_MANIFEST } from './homePanelManifest';
-import { laneFrom } from './homeSections';
+import { laneFrom, suggestedActionFor } from './homeSections';
 import * as store from './homeStore';
 import type { HomeStore, TakenRow } from './homeStore';
 
@@ -47,8 +53,12 @@ export interface HomeViewState {
   readonly density: Density;
   /** Bring the cursor's row into view on this render (keys do; scrolling does not). */
   readonly reveal: boolean;
-  /** The chords for the focus letter's Later and Done, shown in their tooltips. */
-  readonly hints: { readonly later: readonly string[]; readonly done: readonly string[] };
+  /** The chords for the focus letter's primary, Later and Done actions. */
+  readonly hints: {
+    readonly suggested: readonly string[];
+    readonly later: readonly string[];
+    readonly done: readonly string[];
+  };
 }
 
 export interface HomeView {
@@ -84,7 +94,7 @@ export interface HomePanel {
   open(conversationId: string): void;
   focus(conversationId: string): void;
   /** A press on one of the focus letter's buttons: the same command its key runs, on that conversation. */
-  act(command: 'mail.done' | 'mail.later', conversationId: string): void;
+  act(command: 'mail.suggested' | 'mail.done' | 'mail.later', conversationId: string): void;
   /** The pointer came over the list (true) or left it; while it is over, new mail waits. */
   hover(over: boolean): void;
   /** The view scrolled or resized; nothing in the store changed. */
@@ -114,6 +124,10 @@ export function createHomePanel(
   let hovering = false;
   let releaseTimer = false;
   let keymap = new Map<string, HomeCommand>();
+  let lastKeys: PanelKeys = { bindings: [] };
+  let suggestedChords: readonly string[] = ['Space'];
+  let laterChords: readonly string[] = [];
+  let doneChords: readonly string[] = [];
   let phase: HomeViewState['phase'] = 'starting';
   let graceOver = false;
   let handled = 0;
@@ -125,8 +139,9 @@ export function createHomePanel(
     if (data.held.size > 0 && store.homeRows(data).length === 0) store.releaseHeld(data);
     const showLoading = phase !== 'ready' && graceOver;
     const hints = {
-      later: commandChords(keymap, 'mail.later'),
-      done: commandChords(keymap, 'mail.done'),
+      suggested: suggestedChords,
+      later: laterChords,
+      done: doneChords,
     };
     view.render({ store: data, phase, showLoading, handled, why, density, reveal, hints });
   }
@@ -142,6 +157,15 @@ export function createHomePanel(
     port.post({ v, type: 'readSection', req, section, limit: PAGE, ...(after ? { after } : {}) });
   }
 
+  function applyKeys(keys: PanelKeys): void {
+    lastKeys = keys;
+    keymap = homeKeymap(keys);
+    const bound = chordsForCommand(keys, 'mail.suggested');
+    suggestedChords = bound.length > 0 ? bound : ['Space'];
+    laterChords = chordsForCommand(keys, 'mail.later');
+    doneChords = chordsForCommand(keys, 'mail.done');
+  }
+
   function onInit(
     keys: PanelKeys,
     theme: PanelTheme,
@@ -151,7 +175,7 @@ export function createHomePanel(
   ): void {
     if (sections) store.setOrder(data, sections);
     if (sectionLabels) store.setSectionLabels(data, sectionLabels);
-    keymap = homeKeymap(keys);
+    applyKeys(keys);
     density = asDensity(nextDensity);
     view.applyTheme(theme);
     phase = 'loading';
@@ -297,12 +321,12 @@ export function createHomePanel(
       case 'changed':
         return onChanged(message.changes);
       case 'keys':
-        keymap = homeKeymap(message.keys);
-        return;
+        applyKeys(message.keys);
+        return render(false);
       case 'theme':
         return view.applyTheme(message.theme);
       case 'command':
-        return void runCommand(message.command as HomeCommand);
+        return void runExternalCommand(message.command);
       default:
         return;
     }
@@ -478,6 +502,35 @@ export function createHomePanel(
     return sections.length > 0;
   }
 
+  /** Runs the focus letter's primary action: Retry when triggered by Space key, Done locally on Updates (single row), else forwards to core. */
+  function runSuggested(options: { readonly retry: boolean; readonly chord?: string }): boolean {
+    if (options.retry && retryByKey()) return true;
+    const row = store.focusedRow(data);
+    if (!row) return false;
+    if (suggestedActionFor(row.record).isDone) {
+      leave([row.record.conversationId], conversationId => ({ op: 'done', conversationId }));
+      why = null;
+      render(true);
+      return true;
+    }
+    postKey(options.chord ?? suggestedChords[0] ?? 'Space');
+    return true;
+  }
+
+  function runExternalCommand(command: string): boolean {
+    lastKeyAt = now();
+    if (command === 'mail.suggested') return runSuggested({ retry: true });
+    if (command === 'mail.reply' || command === 'mail.replyAll' || command === 'mail.forward') {
+      if (!store.focusedRow(data)) return false;
+      const fallback =
+        command === 'mail.reply' ? 'r' : command === 'mail.replyAll' ? 'shift+r' : 'f';
+      const chord = chordsForCommand(lastKeys, command)[0] ?? fallback;
+      postKey(chord);
+      return true;
+    }
+    return runCommand(command as HomeCommand);
+  }
+
   function key(event: KeyInput): boolean {
     if (phase === 'starting') {
       if (routeKey(keymap, event).to === 'none') return false;
@@ -487,7 +540,16 @@ export function createHomePanel(
     const route = routeKey(keymap, event);
     if (route.to !== 'none') lastKeyAt = now();
     if (route.to === 'panel') return runCommand(route.command, route.chord);
-    if (route.to === 'core' && route.chord === 'Space' && retryByKey()) return true;
+    if (route.to === 'core' && suggestedChords.includes(route.chord)) {
+      if (retryByKey()) return true;
+      const focused = store.focusedRow(data);
+      if (focused && suggestedActionFor(focused.record).isDone) {
+        leave([focused.record.conversationId], conversationId => ({ op: 'done', conversationId }));
+        why = null;
+        render(true);
+        return true;
+      }
+    }
     if (route.to === 'core') postKey(route.chord);
     return route.to === 'core';
   }
@@ -528,9 +590,16 @@ export function createHomePanel(
     render(false);
   }
 
-  function act(command: 'mail.done' | 'mail.later', conversationId: string): void {
+  function act(
+    command: 'mail.suggested' | 'mail.done' | 'mail.later',
+    conversationId: string,
+  ): void {
     lastKeyAt = now();
     store.setFocus(data, conversationId);
+    if (command === 'mail.suggested') {
+      runSuggested({ retry: false });
+      return;
+    }
     runCommand(command);
   }
 

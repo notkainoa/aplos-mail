@@ -163,7 +163,11 @@ export function regionFocusTarget(region: RegionElement): RegionElement | null {
       );
     default: {
       const body = firstMatch(region, '.ui-pane__body') ?? region;
-      return firstMatch(body, '[role="listbox"]') ?? firstFocusable(body) ?? firstFocusable(region);
+      const listbox = firstMatch(body, '[role="listbox"]');
+      if (listbox) return listbox;
+      const frame = firstMatch(body, 'iframe.panel-frame');
+      if (frame && frame.closest('[inert], [aria-hidden="true"]') === null) return frame;
+      return firstFocusable(body) ?? firstFocusable(region);
     }
   }
 }
@@ -173,8 +177,14 @@ export function focusRegion(root: RegionRoot, name: string): boolean {
   const region = root.querySelector(`[${REGION_ATTRIBUTE}="${name}"]`);
   if (!region) return false;
   const target = regionFocusTarget(region) ?? region;
-  if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+  const isFrame = (target as { tagName?: string }).tagName === 'IFRAME';
+  if (!isFrame && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
   target.focus({ preventScroll: true });
+  if (isFrame) {
+    (
+      target as unknown as { contentWindow?: { focus?: () => void } | null }
+    ).contentWindow?.focus?.();
+  }
   return true;
 }
 

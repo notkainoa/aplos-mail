@@ -545,7 +545,11 @@ export function createPanelWall(options: WallOptions): PanelWall {
       if (greeted) await showNow(conversationId);
     },
     command(id) {
-      if (greeted && manifest.commands.some(command => command.id === id))
+      if (
+        greeted &&
+        (manifest.commands.some(command => command.id === id) ||
+          core.keys().bindings.some(binding => binding.command === id))
+      )
         send({ v, type: 'command', command: id });
     },
     theme(theme) {

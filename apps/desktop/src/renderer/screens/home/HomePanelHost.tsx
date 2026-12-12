@@ -20,6 +20,7 @@ import {
   useShellRegistry,
 } from '../../shell';
 import { openOverlays } from '../../shell/keys-dispatch';
+import { regionOf } from '../../shell/regions';
 import { grantFor } from '../../shell/panels/grant';
 import type { InstalledPanel } from '../../shell/panels/installs';
 import { PanelFrame } from '../../shell/panels/PanelFrame';
@@ -77,6 +78,7 @@ function useHomeCore(
   latest: { readonly current: Latest },
   root: { current: HTMLElement | null },
   forwarded: { current: PanelKeyContext | null },
+  replaying: { current: boolean },
   labelListeners: { readonly current: Set<(labels: Readonly<Record<string, string>>) => void> },
 ) {
   return useMemo(
@@ -89,11 +91,13 @@ function useHomeCore(
         undo: opId => undoOperation(opId),
         open: id => latest.current.onOpen?.(id, 'open'),
         key: (chord, context) => {
+          replaying.current = true;
           forwarded.current = context ?? null;
           try {
             replayChord(root.current, chord);
           } finally {
             forwarded.current = null;
+            replaying.current = false;
           }
         },
         keys: () => homeKeysOf(latest.current.registry),
@@ -107,7 +111,7 @@ function useHomeCore(
           };
         },
       }),
-    [feed, latest, root, forwarded, labelListeners],
+    [feed, latest, root, forwarded, replaying, labelListeners],
   );
 }
 
@@ -145,8 +149,11 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
   }, [sectionLabels]);
   const root = useRef<HTMLDivElement>(null);
   const forwarded = useRef<PanelKeyContext | null>(null);
+  const replayingFromPanel = useRef(false);
   const wall = useRef<PanelWall | null>(null);
   const [ready, setReady] = useState(false);
+  const readyRef = useRef(false);
+  readyRef.current = ready;
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const confirmationRef = useRef<Confirmation | null>(confirmation);
   confirmationRef.current = confirmation;
@@ -186,7 +193,7 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
     [feed],
   );
 
-  const core = useHomeCore(feed, latest, root, forwarded, labelListeners);
+  const core = useHomeCore(feed, latest, root, forwarded, replayingFromPanel, labelListeners);
   const commands = useMemo(
     () =>
       createHomePanelCommands({
@@ -202,14 +209,24 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
         confirmation: () => confirmationRef.current,
         setConfirmation,
         clearSelection: () => wall.current?.command('clearSelection'),
+        panelCommand: command => wall.current?.command(command),
+        panelReady: () => {
+          if (!readyRef.current || sortingEmptyRef.current || replayingFromPanel.current)
+            return false;
+          const active = typeof document === 'undefined' ? null : document.activeElement;
+          const region = regionOf(active);
+          return region !== 'sidebar' && region !== 'dock';
+        },
       }),
     [feed],
   );
   useRegisterCommands(commands.handlers);
-  useShellKeyLayer({ contexts: confirmation ? ['dialog'] : [] });
+  useShellKeyLayer({ contexts: confirmation ? ['dialog'] : ['home', 'list'] });
 
   const focusFrame = useCallback(() => {
-    root.current?.querySelector('iframe')?.focus();
+    const frame = root.current?.querySelector('iframe');
+    frame?.focus();
+    frame?.contentWindow?.focus();
   }, []);
   const handleConfirmTrash = useCallback(() => {
     commands.confirmTrash();

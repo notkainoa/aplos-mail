@@ -12,18 +12,14 @@ import type { Confirmation } from '../../lists/listActions';
 import { UNDO_ACTION } from '../../undoOperation';
 import { DICTATE, NUDGE, REPLY, REPLY_ALL, type OpenHow } from '../homeActions';
 import { namedToast, senderOf } from '../homeRows';
+import { suggestedActionFor } from '../panel/homeSections';
 import { senderFields, type HomeActResult } from './homeCore';
 
 export type PanelSuggestedKind = 'done' | 'nudge' | 'reply';
 
 /** What Space does on a Home panel row (DESIGN §7.2): nudge on Waiting on, Done on Updates, Reply on Needs you / New people. */
 export function panelSuggestedAction(record: PanelRecord): PanelSuggestedKind {
-  if (record.section === 'waitingOn') return 'nudge';
-  if (record.section === 'updates') return 'done';
-  if (record.section === 'needsYou' || record.section === 'newPeople') return 'reply';
-  return record.job === 'update' || record.job === 'record' || record.job === 'read'
-    ? 'done'
-    : 'reply';
+  return suggestedActionFor(record).kind;
 }
 
 /** Palette label for `mail.suggested` on a panel record. */
@@ -51,6 +47,10 @@ export interface HomePanelCommandDeps {
   setConfirmation(next: Confirmation | null): void;
   /** Clears the panel's selection after bulk Trash is confirmed. */
   clearSelection(): void;
+  /** Sends a command into the mounted Home panel when a shortcut lands in the shell outside the frame. */
+  panelCommand?(command: string): void;
+  /** True while the mounted Home panel is ready to accept commands. */
+  panelReady?(): boolean;
 }
 
 export interface HomePanelCommands {
@@ -118,29 +118,81 @@ function askBulkTrash(deps: HomePanelCommandDeps): void {
   deps.setConfirmation({ kind: 'trashPicked', ids, count: ids.length });
 }
 
+/** Panel-owned command IDs forwarded from shell shortcuts; section jumps map to Home's manifest IDs. */
+const PANEL_FORWARDED_COMMANDS: readonly (readonly [string, string])[] = [
+  ['list.down', 'list.down'],
+  ['list.up', 'list.up'],
+  ['mail.open', 'mail.open'],
+  ['mail.done', 'mail.done'],
+  ['mail.later', 'mail.later'],
+  ['mail.toggleRead', 'mail.toggleRead'],
+  ['mail.why', 'mail.why'],
+  ['mail.laneUp', 'mail.laneUp'],
+  ['mail.laneDown', 'mail.laneDown'],
+  ['list.select', 'list.select'],
+  ['list.selectRange', 'list.selectRange'],
+  ['list.selectAll', 'list.selectAll'],
+  ['list.nextSection', 'nextSection'],
+  ['list.previousSection', 'previousSection'],
+];
+
 export function createHomePanelCommands(deps: HomePanelCommandDeps): HomePanelCommands {
   const hasFocused = () => Boolean(deps.context()?.conversationId);
   const hasSelected = () => Boolean(deps.context()?.selectedIds?.length);
+  const canForwardToPanel = () =>
+    deps.context() === null && Boolean(deps.panelCommand) && (deps.panelReady?.() ?? true);
+  const canRunOrForward = () => hasFocused() || canForwardToPanel();
   const withFocused = (run: (id: ThreadId) => void) => () => {
     const id = deps.context()?.conversationId;
     if (id) run(id);
   };
+  const withFocusedOrPanel = (command: string, run: (id: ThreadId) => void) => () => {
+    const id = deps.context()?.conversationId;
+    if (id) run(id);
+    else if (canForwardToPanel()) deps.panelCommand?.(command);
+  };
+
+  const forwardedHandlers: CommandHandlerTable = Object.fromEntries(
+    PANEL_FORWARDED_COMMANDS.map(([id, target]) => [
+      id,
+      { when: canForwardToPanel, run: () => deps.panelCommand?.(target) },
+    ]),
+  );
 
   const handlers: CommandHandlerTable = {
-    'mail.reply': { when: hasFocused, run: withFocused(id => deps.open(id, REPLY)) },
-    'mail.replyAll': { when: hasFocused, run: withFocused(id => deps.open(id, REPLY_ALL)) },
+    ...forwardedHandlers,
+    'mail.reply': {
+      when: canRunOrForward,
+      run: withFocusedOrPanel('mail.reply', id => deps.open(id, REPLY)),
+    },
+    'mail.replyAll': {
+      when: canRunOrForward,
+      run: withFocusedOrPanel('mail.replyAll', id => deps.open(id, REPLY_ALL)),
+    },
     'mail.dictateReply': { when: hasFocused, run: withFocused(id => deps.open(id, DICTATE)) },
-    'mail.forward': { when: hasFocused, run: withFocused(id => deps.forward(id)) },
+    'mail.forward': {
+      when: canRunOrForward,
+      run: withFocusedOrPanel('mail.forward', id => deps.forward(id)),
+    },
     'mail.suggested': {
-      when: hasFocused,
-      run: () => runSuggested(deps),
+      when: canRunOrForward,
+      run: () => {
+        if (hasFocused()) runSuggested(deps);
+        else if (canForwardToPanel()) deps.panelCommand?.('mail.suggested');
+      },
       labelFor: () => {
         const id = deps.context()?.conversationId;
         const record = id ? deps.known(id) : undefined;
         return record ? panelSuggestedLabel(record) : undefined;
       },
     },
-    'mail.trash': { when: hasSelected, run: () => askBulkTrash(deps) },
+    'mail.trash': {
+      when: () => hasSelected() || canForwardToPanel(),
+      run: () => {
+        if (hasSelected()) askBulkTrash(deps);
+        else if (canForwardToPanel()) deps.panelCommand?.('mail.trash');
+      },
+    },
     'home.oneByOne': { run: () => deps.oneByOne() },
   };
 

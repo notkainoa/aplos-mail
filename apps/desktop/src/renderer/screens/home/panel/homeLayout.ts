@@ -10,6 +10,8 @@ export const MAX_FACTS = 4;
 export interface HomeMetrics {
   readonly row: number;
   readonly header: number;
+  /** Extra top separation before every section header after the first (`--group-gap`, DESIGN §4.4). */
+  readonly sectionGap?: number;
   readonly briefShort: number;
   readonly fact: number;
   readonly briefEnd: number;
@@ -26,6 +28,8 @@ export type HomeItem =
       readonly section: string;
       readonly label: string;
       readonly count: number;
+      /** True on the first visible section header; subsequent sections carry top `--group-gap` separation. */
+      readonly first: boolean;
       /** New mail waiting under hold, shown beside the first label as "2 new". */
       readonly waiting: number;
     }
@@ -56,7 +60,7 @@ export function factCount(row: HomeRow): number {
 }
 
 export function itemHeight(item: HomeItem, metrics: HomeMetrics): number {
-  if (item.kind === 'header') return metrics.header;
+  if (item.kind === 'header') return metrics.header + (item.first ? 0 : (metrics.sectionGap ?? 0));
   if (item.kind === 'readError') return metrics.notice;
   if (item.row.record.treatment !== 'brief') return metrics.row;
   return metrics.row + metrics.briefShort + factCount(item.row) * metrics.fact + metrics.briefEnd;
@@ -95,6 +99,7 @@ function sectionItems(store: HomeStore, rows: readonly HomeRow[]): HomeItem[] {
   const items: HomeItem[] = [];
   let waiting = store.held.size;
   let rowIndex = 0;
+  let firstHeader = true;
   for (const name of store.order) {
     let count = 0;
     while (rowIndex + count < rows.length && rows[rowIndex + count].section === name) count += 1;
@@ -106,8 +111,10 @@ function sectionItems(store: HomeStore, rows: readonly HomeRow[]): HomeItem[] {
       section: name,
       label: sectionLabel(name, store.sectionLabels),
       count,
+      first: firstHeader,
       waiting,
     });
+    firstHeader = false;
     waiting = 0;
     if (reason !== undefined)
       items.push({ kind: 'readError', key: `e:${name}`, section: name, reason });

@@ -1,3 +1,5 @@
+import type { PanelRecord } from '@aplos/contract/panels/protocol';
+
 // Home's sections in home order (RETHINK.md Part 2). The core sends the `home` block's order; these four are the
 // order until it does. Hidden conversations never reach a section here.
 export interface HomeSection {
@@ -5,6 +7,24 @@ export interface HomeSection {
   readonly label: string;
   /** ⌥↑ / ⌥↓ step a conversation between lanes; Waiting on is worked out from who wrote last, so it is not one. */
   readonly lane: boolean;
+}
+
+export interface HomeSuggestion {
+  readonly kind: 'reply' | 'done' | 'nudge';
+  readonly label: string;
+  readonly isDone: boolean;
+}
+
+/** The focus letter's primary Space action (DESIGN.md §7.2): Reply on Needs you / New people, Done on Updates, Nudge on Waiting on. */
+export function suggestedActionFor(record: Pick<PanelRecord, 'section' | 'job'>): HomeSuggestion {
+  if (record.section === 'waitingOn')
+    return { kind: 'nudge', label: 'Reply with a nudge', isDone: false };
+  if (record.section === 'updates') return { kind: 'done', label: 'Done', isDone: true };
+  if (record.section === 'needsYou' || record.section === 'newPeople')
+    return { kind: 'reply', label: 'Reply', isDone: false };
+  if (record.job === 'update' || record.job === 'record' || record.job === 'read')
+    return { kind: 'done', label: 'Done', isDone: true };
+  return { kind: 'reply', label: 'Reply', isDone: false };
 }
 
 export const HOME_SECTIONS: readonly HomeSection[] = [
