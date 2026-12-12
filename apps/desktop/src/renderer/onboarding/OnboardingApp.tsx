@@ -75,6 +75,8 @@ import {
 import { AccountsStep, type AccountRowData } from './steps/Accounts';
 import { AiContainer, type AiPorts } from './steps/Ai';
 import { KeysContainer } from './steps/Keys';
+import { PermissionsContainer } from './steps/Permissions';
+import type { PermissionsPorts } from './steps/permissions.model';
 import { FirstLookContainer } from './firstLook/FirstLook';
 import type { FirstLookPorts } from './firstLook/firstLook.model';
 import type { KindsPorts } from './kinds/useKindsReview';
@@ -112,6 +114,8 @@ export interface OnboardingAppProps {
   readonly reconnectPorts?: Partial<ReconnectPorts>;
   readonly connectPorts?: Partial<ConnectPorts>;
   readonly aiPorts?: Partial<AiPorts>;
+  /** The permissions step's calls to main; a fake in tests. */
+  readonly permissionsPorts?: Partial<PermissionsPorts>;
   /** The first look's reads of Home; a fake panel host in tests and previews until the real one lands. */
   readonly firstLookPorts?: FirstLookPorts;
   /** The kinds review's reads and block writer during the first sync (`kinds/records.ts` in the app). */
@@ -146,9 +150,9 @@ function defaultFirstSync(kinds: KindsPorts | undefined) {
   );
 }
 
-/** The steps that bind their own keys and focus: AI, the first look and the keys. */
-type OwnStepId = 'ai' | 'firstLook' | 'keys';
-const OWN_STEPS: readonly StepId[] = ['ai', 'firstLook', 'keys'];
+/** The steps that bind their own keys and focus: AI, permissions, the first look and the keys. */
+type OwnStepId = 'ai' | 'permissions' | 'firstLook' | 'keys';
+const OWN_STEPS: readonly StepId[] = ['ai', 'permissions', 'firstLook', 'keys'];
 
 function isOwnStep(step: StepId): step is OwnStepId {
   return OWN_STEPS.includes(step);
@@ -161,11 +165,26 @@ interface OwnStepProps {
   readonly registry: Registry;
   readonly onDone: () => void;
   readonly aiPorts?: Partial<AiPorts>;
+  readonly permissionsPorts?: Partial<PermissionsPorts>;
   readonly firstLookPorts?: FirstLookPorts;
 }
 
-function OwnStep({ step, registry, aiPorts, firstLookPorts, ...shared }: OwnStepProps) {
+function OwnStep({
+  step,
+  registry,
+  aiPorts,
+  permissionsPorts,
+  firstLookPorts,
+  ...shared
+}: OwnStepProps) {
   if (step === 'ai') return <AiContainer {...shared} {...(aiPorts ? { ports: aiPorts } : {})} />;
+  if (step === 'permissions')
+    return (
+      <PermissionsContainer
+        {...shared}
+        {...(permissionsPorts ? { ports: permissionsPorts } : {})}
+      />
+    );
   if (step === 'firstLook')
     return (
       <FirstLookContainer {...shared} {...(firstLookPorts ? { ports: firstLookPorts } : {})} />
@@ -427,7 +446,7 @@ export function OnboardingApp(props: OnboardingAppProps) {
     [dispatchAcc],
   );
 
-  // The root draws Welcome, Accounts and first sync itself, so it names their keys; AI, the first look and the keys bind their own.
+  // The root draws Welcome, Accounts and first sync itself, so it names their keys; AI, permissions, the first look and the keys bind their own.
   useLayoutEffect(() => {
     if (view.step === 'welcome') {
       bindKeys({
@@ -495,6 +514,7 @@ export function OnboardingApp(props: OnboardingAppProps) {
           registry={registry}
           onDone={nextFrom(view.step)}
           {...(props.aiPorts ? { aiPorts: props.aiPorts } : {})}
+          {...(props.permissionsPorts ? { permissionsPorts: props.permissionsPorts } : {})}
           {...(props.firstLookPorts ? { firstLookPorts: props.firstLookPorts } : {})}
         />
       ) : (

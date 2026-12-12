@@ -76,6 +76,7 @@ function atFirstSync(): FlowState {
     { type: 'next' },
     { type: 'next' },
     { type: 'next' },
+    { type: 'next' },
   ]);
   assert.equal(state.step, 'firstSync');
   return state;
