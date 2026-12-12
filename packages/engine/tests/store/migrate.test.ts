@@ -383,7 +383,7 @@ test('v9 to v10 indexes dated workflow rows in due order without a sort step', (
     db.close();
 
     const db2 = file.open();
-    assert.deepEqual(migrate(db2, MIGRATIONS).applied, [10]);
+    assert.deepEqual(migrate(db2, MIGRATIONS.slice(0, 10)).applied, [10]);
     const index = db2
       .prepare("SELECT sql FROM sqlite_master WHERE name = 'thread_workflow_due_home'")
       .get<{ sql: string }>()!;
@@ -408,6 +408,79 @@ test('v9 to v10 indexes dated workflow rows in due order without a sort step', (
       plan.join('; '),
     );
     assert.ok(!plan.some(d => d.includes('TEMP B-TREE')), plan.join('; '));
+    db2.close();
+  } finally {
+    file.cleanup();
+  }
+});
+
+test('v10 to v11 adds events.ical_uid, backfills Google iCalUID, and indexes (calendar_id, ical_uid)', () => {
+  const file = tempDb();
+  try {
+    const db = file.open();
+    migrate(db, MIGRATIONS.slice(0, 10));
+    db.prepare(
+      `INSERT INTO accounts(id, provider, address, capabilities, status, created_at, updated_at)
+       VALUES('acct-1', 'google', 'owner@mail.example', '{}', 'ok', 0, 0)`,
+    ).run();
+    db.prepare(
+      `INSERT INTO calendars(id, account_id, remote_id, name, is_primary, hidden, read_only, selected)
+       VALUES(1, 'acct-1', 'primary', 'Primary', 1, 0, 0, 1)`,
+    ).run();
+    db.prepare(
+      `INSERT INTO events(calendar_id, remote_id, recurrence_id, status, all_day, data)
+       VALUES(1, 'ev-google', '', 'confirmed', 0, '{"summary":"Sync","iCalUID":"sync-1@cal.example"}')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO events(calendar_id, remote_id, recurrence_id, status, all_day, data)
+       VALUES(1, 'ev-nouid', '', 'confirmed', 0, '{"summary":"Plain"}')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO events(calendar_id, remote_id, recurrence_id, status, all_day, data)
+       VALUES(1, 'ev-raw', '', 'confirmed', 0, 'not-json')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO events(calendar_id, remote_id, recurrence_id, status, all_day, data)
+       VALUES(1, 'ev-badjson', '', 'confirmed', 0, '{"iCalUID":')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO events(calendar_id, remote_id, recurrence_id, status, all_day, data)
+       VALUES(1, 'ev-numuid', '', 'confirmed', 0, '{"iCalUID":123}')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO events(calendar_id, remote_id, recurrence_id, status, all_day, data)
+       VALUES(1, 'ev-emptyuid', '', 'confirmed', 0, '{"iCalUID":""}')`,
+    ).run();
+    db.close();
+
+    const db2 = file.open();
+    assert.deepEqual(migrate(db2, MIGRATIONS.slice(0, 11)).applied, [11]);
+    const rows = (
+      db2.prepare('SELECT remote_id, ical_uid FROM events ORDER BY remote_id').all() as {
+        remote_id: string;
+        ical_uid: string | null;
+      }[]
+    ).map(r => ({ ...r }));
+    assert.deepEqual(rows, [
+      { remote_id: 'ev-badjson', ical_uid: null },
+      { remote_id: 'ev-emptyuid', ical_uid: null },
+      { remote_id: 'ev-google', ical_uid: 'sync-1@cal.example' },
+      { remote_id: 'ev-nouid', ical_uid: null },
+      { remote_id: 'ev-numuid', ical_uid: null },
+      { remote_id: 'ev-raw', ical_uid: null },
+    ]);
+    const plan = db2
+      .prepare(
+        `EXPLAIN QUERY PLAN
+         SELECT e.id FROM events e JOIN calendars c ON c.id = e.calendar_id
+         WHERE c.account_id = 'acct-1' AND e.ical_uid = 'sync-1@cal.example'`,
+      )
+      .all()
+      .map(r => String(r.detail));
+    assert.ok(
+      plan.some(d => d.includes('events_ical_uid')),
+      plan.join('; '),
+    );
     db2.close();
   } finally {
     file.cleanup();

@@ -9,6 +9,7 @@ import { migration0007 } from './0007_plans';
 import { migration0008 } from './0008_record';
 import { migration0009 } from './0009_record_home';
 import { migration0010 } from './0010_due_index';
+import { migration0011 } from './0011_calendar_uid';
 
 /** Every migration in order. Append only. */
 export const MIGRATIONS: readonly Migration[] = [
@@ -22,4 +23,5 @@ export const MIGRATIONS: readonly Migration[] = [
   migration0008,
   migration0009,
   migration0010,
+  migration0011,
 ];

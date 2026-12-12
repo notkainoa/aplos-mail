@@ -374,6 +374,7 @@ export function ai(fx: Fixture) {
     'Record/correct': () => fail('notFound', NO_RECORD),
     'Record/undo': () => fail('notFound', NO_RECORD),
     'Record/learn': () => fail('notFound', NO_RECORD),
+    'Record/rsvp': () => fail('notFound', NO_RECORD),
 
     'Ask/run': ({ question, conversationId, scope, context }, cx) => {
       need('ask');

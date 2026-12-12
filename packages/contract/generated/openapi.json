@@ -3041,6 +3041,48 @@
         }
       }
     },
+    "/call/Record/rsvp": {
+      "post": {
+        "operationId": "Record_rsvp",
+        "summary": "Answer the calendar invitation linked to a conversation (Yes, Maybe or No); resolves the event by its local ICS UID and holds the reply through the calendar undo window like Event/rsvp.",
+        "tags": ["ai"],
+        "x-aplos-kind": "command",
+        "x-aplos-scope": "send",
+        "x-aplos-audit": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Record_rsvp_input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A failed call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/call/Ask/run": {
       "post": {
         "operationId": "Ask_run",
@@ -13515,6 +13557,25 @@
           }
         },
         "required": ["receipt", "offers"]
+      },
+      "Record_rsvp_input": {
+        "type": "object",
+        "properties": {
+          "opId": {
+            "$ref": "#/components/schemas/OpId"
+          },
+          "conversationId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "answer": {
+            "type": "string",
+            "enum": ["yes", "maybe", "no"]
+          },
+          "notify": {
+            "type": "boolean"
+          }
+        },
+        "required": ["opId", "conversationId", "answer"]
       },
       "Record_undo_input": {
         "type": "object",
