@@ -84,7 +84,12 @@ export function createFakeCore(records: PanelRecord[]): FakeCore {
     },
     async apply(id, action): Promise<PanelAnswer> {
       core.applied.push({ id, action });
-      const target = 'conversationId' in action ? action.conversationId : action.draftId;
+      const target =
+        'conversationId' in action
+          ? action.conversationId
+          : 'draftId' in action
+            ? action.draftId
+            : action.offer.name;
       const reason = core.refuse.get(target);
       core.refuse.delete(target);
       return reason ? { ok: false, reason } : { ok: true };
