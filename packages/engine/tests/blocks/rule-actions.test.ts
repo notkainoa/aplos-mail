@@ -5,6 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { EngineMethodName, Input, Output } from '@aplos/contract';
 import { nodeBlockFiles } from '../../../../apps/desktop/src/host/blocks/files';
+import { AiCallError, type AiChatRequest, type AiTransport } from '../../src/ai/host';
+import { DECIDER_SYSTEM } from '../../src/ai/decider';
+import { queueDecide } from '../../src/ai/impl/decide-queue';
+import { runJobs } from '../../src/ai/impl/runner';
 import { createLogger } from '../../src/diag/log';
 import { createEngine, laneExtensions } from '../../src/index';
 import { FLAG, openStore, type MessageWrite, type StorePort } from '../../src/store';
@@ -17,10 +21,15 @@ import { blocks, loaded } from './resolve/fixtures';
 
 /*
  * B8: a rule's actions run through `Thread/act` and the notification outbox when a record is placed, at ingest and on
- * a redo, with the real block loader on a temp folder. Made-up mail on .example domains; no AI.
+ * a redo, with the real block loader on a temp folder. Made-up mail on .example domains; AI uses a scripted transport.
  */
 
-async function boot(store: StorePort, folder: string, clock: ReturnType<typeof manualClock>) {
+async function boot(
+  store: StorePort,
+  folder: string,
+  clock: ReturnType<typeof manualClock>,
+  transport?: AiTransport,
+) {
   const log = createLogger({ sink: { write: () => undefined }, salt: 's', clock });
   const engine = await createEngine({
     store,
@@ -34,6 +43,7 @@ async function boot(store: StorePort, folder: string, clock: ReturnType<typeof m
     },
     ports: { deadlines: silentDeadlines(), blockFiles: { user: nodeBlockFiles(folder) } },
   });
+  if (transport) engine.services.ai.useTransport(transport);
   await engine.services.blocks!.open();
   const window = engine.connect();
   const call = <M extends EngineMethodName>(method: M, args: Input<M>) =>
@@ -48,7 +58,7 @@ async function writeRule(folder: string, name: string, rule: RuleBlock) {
   await writeFile(join(folder, 'rules', `${name}.json`), JSON.stringify(rule));
 }
 
-async function rig(t: TestContext, rules: Record<string, RuleBlock>) {
+async function rig(t: TestContext, rules: Record<string, RuleBlock>, transport?: AiTransport) {
   const folder = await mkdtemp(join(tmpdir(), 'aplos-b8-rules-'));
   for (const [name, rule] of Object.entries(rules)) await writeRule(folder, name, rule);
   const file = tempDb();
@@ -56,7 +66,7 @@ async function rig(t: TestContext, rules: Record<string, RuleBlock>) {
   const open = () =>
     openStore(file.open(), { now: () => clock.now(), extensions: laneExtensions() });
   const state = { store: open(), app: undefined as App | undefined };
-  state.app = await boot(state.store, folder, clock);
+  state.app = await boot(state.store, folder, clock, transport);
   // Close the engine and its folder watch before removing the folder (#681).
   t.after(async () => {
     await state.app?.engine.close();
@@ -69,9 +79,9 @@ async function rig(t: TestContext, rules: Record<string, RuleBlock>) {
     await app().engine.close();
     state.store.close();
     state.store = open();
-    state.app = await boot(state.store, folder, clock);
+    state.app = await boot(state.store, folder, clock, transport);
   }
-  return { folder, app, restart };
+  return { folder, app, restart, clock };
 }
 
 type Rig = Awaited<ReturnType<typeof rig>>;
@@ -84,7 +94,7 @@ const sync = async (r: Rig, writes: readonly object[]) => {
 
 const settled = async (r: Rig): Promise<RuleReport> => {
   const reports = await r.app().services.blocks!.rulesSettled();
-  return reports.at(-1) ?? { done: [], refused: [], clashes: [] };
+  return reports.at(-1) ?? { done: [], refused: [], deferred: [], clashes: [] };
 };
 
 const id = (thread: string) => `${ACCOUNT}:${thread}`;
@@ -103,7 +113,61 @@ const friend = (remoteId: string, thread: string, minutes: number): MessageWrite
     snippet: 'Are you free for lunch on Friday?',
   });
 
+const school = (remoteId: string, thread: string, minutes: number): MessageWrite =>
+  msg(remoteId, thread, minutes, {
+    from: { address: 'trips@school.example', name: 'School Trips' },
+    subject: 'Permission slip for the museum trip',
+    snippet: 'The school trip leaves at 9 on Friday.',
+  });
+
 const setup = [accountWrite, ...folderWrites];
+const aiSetup = [{ ...accountWrite, aiAllowed: true }, ...folderWrites];
+
+const DECIDER_ANSWER = {
+  id: '1',
+  job: 'update',
+  confidence: 0.95,
+  sure: true,
+  kind: 'school notices',
+  why: 'The school says the trip is on Friday.',
+  short: 'The school trip leaves at 9 on Friday.',
+  facts: [],
+  topics: [],
+};
+
+const isDecider = (req: AiChatRequest) => req.messages[0]?.content === DECIDER_SYSTEM;
+
+function fakeDecider(answer: Record<string, unknown>, error?: AiCallError) {
+  const calls: AiChatRequest[] = [];
+  const transport: AiTransport = {
+    async chat(req) {
+      calls.push(req);
+      if (isDecider(req) && error) throw error;
+      const content = isDecider(req)
+        ? JSON.stringify({ results: [answer] })
+        : '{"summary":"The school trip is on Friday.","action":null}';
+      return { content, toolCalls: [], usage: { prompt: 40, completion: 20 } };
+    },
+    transcribe: () => Promise.resolve({ text: 'words' }),
+    models: provider => Promise.resolve({ list: [`${provider}-live`], live: true }),
+    check: () => Promise.resolve(),
+    setKey: () => Promise.resolve('keychain' as const),
+    removeKey: () => Promise.resolve('none' as const),
+    keySource: () => 'env' as const,
+  };
+  return { transport, deciderCalls: () => calls.filter(isDecider) };
+}
+
+async function consentNow(app: App) {
+  await app.call('Settings/set', { opId: 'bg', patch: { ai: { background: true } } });
+  const got = await app.call('Consent/get', {});
+  await app.call('Consent/grant', {
+    scope: 'background',
+    version: got.currentVersion ?? got.version,
+    provider: 'groq',
+    model: 'openai/gpt-oss-120b',
+  });
+}
 
 /** Where a thread is: its folders, read state, status, bookmark and Later date. */
 function where(r: Rig, thread: string) {
@@ -287,6 +351,220 @@ test('B8: with AI off a topic rule does not run, and a rule of plain facts does'
   assert.equal(now.bookmarked, false);
   assert.equal(now.status, 'later');
   assert.equal(now.laterUntil, r.app().services.clock.now() + 2 * 86_400_000);
+});
+
+const TRIP_RULES: Record<string, RuleBlock> = {
+  'a-archive-school': { match: { sender: 'school.example' }, actions: [{ do: 'archive' }] },
+  'z-pin-trip': { match: { topic: 'school trips' }, actions: [{ do: 'pin' }] },
+};
+
+const deferredOf = (report: RuleReport, thread: string) =>
+  report.deferred.filter(d => d.conversationId === id(thread)).map(d => d.action.do);
+
+test('B8: a fixed-field action that can clash with a topic rule waits for the decide commit', async t => {
+  const fake = fakeDecider({
+    ...DECIDER_ANSWER,
+    topics: [{ topic: 'school trips', sure: true }],
+  });
+  const r = await rig(t, TRIP_RULES, fake.transport);
+  await consentNow(r.app());
+  const first = await sync(r, [...aiSetup, school('m-trip', 'T-trip', 1)]);
+  assert.deepEqual(deferredOf(first, 'T-trip'), ['archive']);
+  assert.deepEqual(first.done, []);
+  assert.deepEqual(where(r, 'T-trip').folders, ['INBOX']);
+  assert.equal(fake.deciderCalls().length, 0, 'the test itself runs the queue later');
+
+  await runJobs(r.app().services, r.app().services.clock.now());
+  const second = await settled(r);
+  assert.equal(fake.deciderCalls().length, 1);
+  assert.deepEqual(second.deferred, []);
+  assert.deepEqual(
+    second.clashes.map(c => [
+      c.conversationId,
+      c.clash.a.action.do,
+      c.clash.a.rules,
+      c.clash.b.action.do,
+      c.clash.b.rules,
+    ]),
+    [[id('T-trip'), 'archive', ['a-archive-school'], 'pin', ['z-pin-trip']]],
+  );
+  assert.deepEqual(where(r, 'T-trip'), {
+    folders: ['INBOX'],
+    unread: 1,
+    status: 'new',
+    bookmarked: false,
+    laterUntil: null,
+  });
+});
+
+test('B8: a deferred fixed-field action runs when the decide commit has no matching topic', async t => {
+  const fake = fakeDecider(DECIDER_ANSWER);
+  const r = await rig(t, TRIP_RULES, fake.transport);
+  await consentNow(r.app());
+  const first = await sync(r, [...aiSetup, school('m-trip', 'T-trip', 1)]);
+  assert.deepEqual(deferredOf(first, 'T-trip'), ['archive']);
+  assert.deepEqual(where(r, 'T-trip').folders, ['INBOX']);
+
+  await runJobs(r.app().services, r.app().services.clock.now());
+  const second = await settled(r);
+  assert.ok(opOf(second, 'T-trip', 'archive'));
+  assert.deepEqual(second.deferred, []);
+  assert.deepEqual(second.clashes, []);
+  assert.deepEqual(where(r, 'T-trip'), {
+    folders: [],
+    unread: 1,
+    status: 'done',
+    bookmarked: false,
+    laterUntil: null,
+  });
+});
+
+test('B8: a fixed-field action runs when no decide job is pending', async t => {
+  const fake = fakeDecider(DECIDER_ANSWER);
+  const r = await rig(t, TRIP_RULES, fake.transport);
+  await consentNow(r.app());
+  const first = await sync(r, [...aiSetup, school('m-trip', 'T-trip', 1)]);
+  assert.deepEqual(deferredOf(first, 'T-trip'), ['archive']);
+
+  const wakes = r
+    .app()
+    .services.store.read(q => q.all<{ id: number }>("SELECT id FROM jobs WHERE kind = 'wake'"));
+  assert.ok(wakes.length > 0);
+  r.app().services.store.commit({
+    opId: 'drop-wakes',
+    origin: 'system',
+    writes: wakes.map(w => ({ kind: 'job' as const, action: 'delete' as const, id: w.id })),
+  });
+  const compiled = compileBlocks(
+    blocks({
+      rules: [
+        loaded('a-archive-school', TRIP_RULES['a-archive-school']),
+        loaded('z-pin-trip', TRIP_RULES['z-pin-trip']),
+      ],
+    }),
+  );
+  const report = runRules(r.app().services, compiled, [id('T-trip')]);
+  assert.equal(fake.deciderCalls().length, 0);
+  assert.ok(opOf(report, 'T-trip', 'archive'));
+  assert.deepEqual(report.deferred, []);
+  assert.equal(where(r, 'T-trip').status, 'done');
+});
+
+test('B8: a deferred fixed-field action falls back when the decider writes nothing', async t => {
+  const fake = fakeDecider({ id: '1' });
+  const r = await rig(t, TRIP_RULES, fake.transport);
+  await consentNow(r.app());
+  const first = await sync(r, [...aiSetup, school('m-trip', 'T-trip', 1)]);
+  assert.deepEqual(deferredOf(first, 'T-trip'), ['archive']);
+
+  await runJobs(r.app().services, r.app().services.clock.now());
+  const second = await settled(r);
+  assert.ok(opOf(second, 'T-trip', 'archive'));
+  assert.deepEqual(second.deferred, []);
+  assert.equal(where(r, 'T-trip').status, 'done');
+});
+
+test('B8: a deferred fixed-field action falls back when AI is off before the decide job', async t => {
+  const fake = fakeDecider(DECIDER_ANSWER);
+  const r = await rig(t, TRIP_RULES, fake.transport);
+  await consentNow(r.app());
+  const first = await sync(r, [...aiSetup, school('m-trip', 'T-trip', 1)]);
+  assert.deepEqual(deferredOf(first, 'T-trip'), ['archive']);
+
+  await r.app().call('Settings/set', { opId: 'ai-off', patch: { ai: { background: false } } });
+  await runJobs(r.app().services, r.app().services.clock.now());
+  const second = await settled(r);
+  assert.equal(fake.deciderCalls().length, 0);
+  assert.ok(opOf(second, 'T-trip', 'archive'));
+  assert.deepEqual(second.deferred, []);
+  assert.equal(where(r, 'T-trip').status, 'done');
+});
+
+test('B8: a deferred fixed-field action falls back when AI is off with the decide job queued', async t => {
+  const fake = fakeDecider(DECIDER_ANSWER);
+  const r = await rig(t, TRIP_RULES, fake.transport);
+  await consentNow(r.app());
+  const first = await sync(r, [...aiSetup, school('m-trip', 'T-trip', 1)]);
+  assert.deepEqual(deferredOf(first, 'T-trip'), ['archive']);
+  assert.equal(queueDecide(r.app().services, ACCOUNT, 'T-trip'), true);
+
+  await r.app().call('Settings/set', { opId: 'ai-off', patch: { ai: { background: false } } });
+  await runJobs(r.app().services, r.app().services.clock.now());
+  const second = await settled(r);
+  assert.equal(fake.deciderCalls().length, 0);
+  assert.ok(opOf(second, 'T-trip', 'archive'));
+  assert.deepEqual(second.deferred, []);
+  assert.equal(where(r, 'T-trip').status, 'done');
+});
+
+test('B8: a deferred fixed-field action falls back after the decide retries die', async t => {
+  const fake = fakeDecider(DECIDER_ANSWER, new AiCallError('unreachable', 'provider down'));
+  const r = await rig(t, TRIP_RULES, fake.transport);
+  await consentNow(r.app());
+  const first = await sync(r, [...aiSetup, school('m-trip', 'T-trip', 1)]);
+  assert.deepEqual(deferredOf(first, 'T-trip'), ['archive']);
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (attempt) r.clock.advance(4 * 60 * 60_000);
+    await runJobs(r.app().services, r.clock.now());
+  }
+  const second = await settled(r);
+  assert.equal(fake.deciderCalls().length, 5);
+  assert.equal(
+    r
+      .app()
+      .services.store.read(q =>
+        q.get<{ state: string }>("SELECT state FROM jobs WHERE kind = 'decide'"),
+      )?.state,
+    'dead',
+  );
+  assert.ok(opOf(second, 'T-trip', 'archive'));
+  assert.deepEqual(second.deferred, []);
+  assert.equal(where(r, 'T-trip').status, 'done');
+});
+
+test('B8: a fixed-field action that cannot clash with the topic rule is not deferred', async t => {
+  const fake = fakeDecider(DECIDER_ANSWER);
+  const r = await rig(
+    t,
+    {
+      'a-read-school': { match: { sender: 'school.example' }, actions: [{ do: 'markRead' }] },
+      'z-pin-trip': { match: { topic: 'school trips' }, actions: [{ do: 'pin' }] },
+    },
+    fake.transport,
+  );
+  await consentNow(r.app());
+  const first = await sync(r, [...aiSetup, school('m-trip', 'T-trip', 1)]);
+  assert.deepEqual(deferredOf(first, 'T-trip'), []);
+  assert.deepEqual(
+    first.done.map(d => d.action.do),
+    ['markRead'],
+  );
+  assert.equal(where(r, 'T-trip').unread, 0);
+  assert.equal(where(r, 'T-trip').bookmarked, false);
+});
+
+test('B8: a topic rule whose fixed fields cannot match does not defer the action', async t => {
+  const fake = fakeDecider(DECIDER_ANSWER);
+  const r = await rig(
+    t,
+    {
+      'a-archive-school': { match: { sender: 'school.example' }, actions: [{ do: 'archive' }] },
+      'z-pin-trip': {
+        match: { topic: 'school trips', sender: 'other.example' },
+        actions: [{ do: 'pin' }],
+      },
+    },
+    fake.transport,
+  );
+  await consentNow(r.app());
+  const first = await sync(r, [...aiSetup, school('m-trip', 'T-trip', 1)]);
+  assert.deepEqual(deferredOf(first, 'T-trip'), []);
+  assert.deepEqual(
+    first.done.map(d => d.action.do),
+    ['archive'],
+  );
+  assert.equal(where(r, 'T-trip').status, 'done');
 });
 
 test('B8: a redo never repeats an action, even one you undid', async t => {

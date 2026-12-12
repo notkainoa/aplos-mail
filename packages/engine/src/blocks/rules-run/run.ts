@@ -7,14 +7,21 @@
  */
 import type { Receipt, ThreadAction } from '@aplos/contract';
 import { ContractError } from '@aplos/contract/contract-error';
-import { backgroundGate } from '../../ai/impl/gate';
+import { backgroundGate, keyed } from '../../ai/impl/gate';
 import { readRecordsOf, type StoredRecord } from '../../ai/impl/redo-read';
 import type { Caller } from '../../methods/types';
 import { MAX_AGE_MS } from '../../outbox/notifications';
 import type { EngineServices } from '../../runtime/services';
 import { FLAG } from '../../store/commit';
 import type { StoreReader } from '../../store/port';
-import { actionKey, rulesFor, type CompiledBlocks, type RuleClash, type RuleRun } from '../resolve';
+import {
+  actionKey,
+  rulesFor,
+  topicClashPossible,
+  type CompiledBlocks,
+  type RuleClash,
+  type RuleRun,
+} from '../resolve';
 import { fold } from '../resolve/match';
 import type { RuleAction } from '../types';
 
@@ -55,9 +62,17 @@ export interface RuleRefused {
   reason: string;
 }
 
+export interface RuleDeferred {
+  conversationId: string;
+  rules: readonly string[];
+  action: RuleAction;
+}
+
 export interface RuleReport {
   done: RuleDone[];
   refused: RuleRefused[];
+  /** Fixed-field actions waiting for a pending topic check; a later rule run either does or clashes them. */
+  deferred: RuleDeferred[];
   /** Each skipped pair with its rules' names, as `rulesFor` names it. */
   clashes: { conversationId: string; clash: RuleClash }[];
 }
@@ -183,13 +198,38 @@ function perform(
   }
 }
 
+/** A decide job for this facts record, or an ingest/backfill wake that can still enqueue one. */
+const DECIDE_PENDING_SQL = `SELECT 1 AS one FROM jobs
+  WHERE state IN ('queued', 'running', 'failed') AND (
+    (kind = 'decide' AND key = ?)
+    OR (kind = 'wake' AND (key = ? OR key = 'ai:backfill'))
+  ) LIMIT 1`;
+
+/** Whether the decider is consented, keyed and allowed to read this account now. */
+function deciderCanStart(services: EngineServices, accountId: string) {
+  const gate = backgroundGate(services, 'summaries', accountId);
+  return gate.ok && keyed(services, gate.model);
+}
+
+/**
+ * Whether a plain-facts record still has a topic check coming. AI off, a keyless provider, a decided record and a
+ * missing/dead job all answer no, so a conflicting fixed-field action must run rather than wait forever.
+ */
+function decidePassPending(services: EngineServices, rec: StoredRecord) {
+  const { accountId, remoteThreadId, decidedFrom, decidedBy } = rec.write;
+  if (decidedBy !== 'facts' || !deciderCanStart(services, accountId)) return false;
+  const decideKey = `decide:${accountId}:${remoteThreadId}:${decidedFrom}`;
+  const wakeKey = `ingest:${accountId}:${remoteThreadId}`;
+  return Boolean(services.store.read(q => q.get(DECIDE_PENDING_SQL, decideKey, wakeKey)));
+}
+
 /** Runs the rules that match each conversation's record now; topic rules only where AI is on for its account. */
 export function runRules(
   services: EngineServices,
   compiled: CompiledBlocks,
   conversationIds: readonly string[],
 ): RuleReport {
-  const report: RuleReport = { done: [], refused: [], clashes: [] };
+  const report: RuleReport = { done: [], refused: [], deferred: [], clashes: [] };
   if (!compiled.rules.length) return report;
   const records = services.store.read(q => readRecordsOf(q, conversationIds));
   const ai = new Map<string, boolean>();
@@ -203,7 +243,19 @@ export function runRules(
     const outcome = rulesFor(compiled, rec.conversation, options);
     const conversationId = `${rec.write.accountId}:${rec.write.remoteThreadId}`;
     for (const clash of outcome.clashes) report.clashes.push({ conversationId, clash });
-    for (const run of outcome.run) perform(services, rec, run, now, report);
+    const candidates = new Set(
+      outcome.run.filter(run =>
+        topicClashPossible(compiled, rec.conversation, options, run.action),
+      ),
+    );
+    const waitForTopics = candidates.size > 0 && decidePassPending(services, rec);
+    for (const run of outcome.run) {
+      if (waitForTopics && candidates.has(run)) {
+        report.deferred.push({ conversationId, rules: run.rules, action: run.action });
+        continue;
+      }
+      perform(services, rec, run, now, report);
+    }
   }
   return report;
 }

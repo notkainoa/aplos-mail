@@ -363,6 +363,64 @@ export const holdsPlaceholder = (outcome: JobOutcome): boolean =>
 
 const resetDone = new WeakSet<object>();
 
+function decideConversationId(row: JobRow): string | undefined {
+  try {
+    const p = JSON.parse(row.payload) as { accountId?: unknown; remoteThreadId?: unknown };
+    if (typeof p.accountId !== 'string' || typeof p.remoteThreadId !== 'string') return undefined;
+    return `${p.accountId}:${p.remoteThreadId}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Re-run the rules of each decide row's conversation, once apiece. */
+function retouchRules(services: EngineServices, rows: readonly JobRow[]) {
+  const ids = new Set<string>();
+  for (const row of rows) {
+    const id = decideConversationId(row);
+    if (id) ids.add(id);
+  }
+  if (ids.size) services.blocks?.recordsTouched([...ids]);
+}
+
+/**
+ * The closed-gate pause can hold a decide row for hours. Its conversation, and any wake not yet converted into one,
+ * fall back to fixed fields now; the rows themselves stay queued in case the gate reopens.
+ */
+function retouchPausedRules(services: EngineServices, rows: readonly JobRow[]) {
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (row.kind === 'decide') {
+      const id = decideConversationId(row);
+      if (id) ids.add(id);
+    } else if (row.kind === 'wake' && row.key.startsWith('ingest:')) {
+      const ref = services.store.read(q => splitId(q, row.key.slice(7)));
+      if (ref) ids.add(`${ref.accountId}:${ref.remoteId}`);
+    } else if (row.kind === 'wake' && row.key === 'ai:backfill') {
+      for (const id of catchUpDecides(services)) ids.add(id);
+    }
+  }
+  if (ids.size) services.blocks?.recordsTouched([...ids]);
+}
+
+/**
+ * A decide row that settled without a model record leaves any deferred rule action undecided too. The rule runner
+ * re-reads whether a retry is still pending and either keeps waiting or runs its fixed-field fallback.
+ */
+function retouchUndecidedRules(
+  services: EngineServices,
+  rows: readonly JobRow[],
+  outcomes: readonly { state: string; wrote?: boolean }[],
+) {
+  retouchRules(
+    services,
+    rows.filter((row, i) => {
+      const outcome = outcomes[i];
+      return !((outcome?.state === 'done' && outcome.wrote) || outcome?.state === 'failed');
+    }),
+  );
+}
+
 /** Claims and runs the due `decide` rows in one batch; how many ran. */
 async function decideRows(
   services: EngineServices,
@@ -375,7 +433,58 @@ async function decideRows(
   ran.add('summaries');
   const outcomes = await runDecides(services, decides);
   decides.forEach((row, i) => settle(services, row, outcomes[i]));
+  retouchUndecidedRules(services, decides, outcomes);
   return decides.length;
+}
+
+/**
+ * Due 'wake' sentinels run in one batched pass: every wake action is idempotent under the job/summary singleton
+ * keys, so there is no claim, and the whole set is deleted in a single commit — a delivery burst must not spend a
+ * claim-plus-settle pair per touched thread. Deleting (not settling) is the whole lifecycle: a sentinel has no retry
+ * state worth keeping, `settle` only writes over `running` rows, and every re-arm path (`aiIngest`'s upsert,
+ * `ensureFollowWake`, `requestAiCatchUp`) inserts fresh anyway — so a fired wake row is dropped, not left to
+ * accumulate. A commit failure leaves the rows queued for the next pass and counts none of them.
+ */
+function processWakes(services: EngineServices, wakes: readonly JobRow[], now: number) {
+  if (!wakes.length) return 0;
+  const drops: { kind: 'job'; action: 'delete'; id: number }[] = [];
+  const ruleTouches = new Set<string>();
+  for (const row of wakes) {
+    try {
+      if (row.key.startsWith('ingest:')) {
+        // `splitId`, not a delimiter cut: account ids may carry a ':' of their own.
+        const ref = services.store.read(q => splitId(q, row.key.slice(7)));
+        if (ref) {
+          const decideQueued = queueDecide(services, ref.accountId, ref.remoteId);
+          if (!decideQueued) ruleTouches.add(`${ref.accountId}:${ref.remoteId}`);
+          queueSummary(services, ref.accountId, ref.remoteId);
+        }
+      } else if (row.key === 'ai:backfill') {
+        catchUpSummaries(services);
+        for (const id of catchUpDecides(services)) ruleTouches.add(id);
+      }
+    } catch (error) {
+      try {
+        services.log.event('ai.backfill_failed', {
+          code: error instanceof StoreError ? error.code : 'ai.ingest',
+        });
+      } catch {
+        /* a logless host keeps the pass moving */
+      }
+    }
+    drops.push({ kind: 'job', action: 'delete', id: row.id });
+  }
+  try {
+    services.store.commit({
+      opId: `ai-wakes-${now}-${hexId(services.randomBytes, 'w')}`,
+      origin: 'system',
+      writes: drops,
+    });
+    if (ruleTouches.size) services.blocks?.recordsTouched([...ruleTouches]);
+    return wakes.length;
+  } catch {
+    return 0;
+  }
 }
 
 /** The day a `budget_exhausted` event was last logged, per engine — a spent cap warns once, then sleeps till tomorrow. */
@@ -436,6 +545,9 @@ export async function runJobs(services: EngineServices, now: number): Promise<vo
       return g.ok || g.reasonCode === 'ai.accountExcluded';
     });
     if (features.length && !open.length) {
+      // A closed gate can hold a queued decide row for hours; anything its rules held for a topic uses the fixed
+      // fields now instead. If the gate reopens, the row still decides later mail normally.
+      retouchPausedRules(services, rows);
       pauseDue(services, now, now + PAUSE_MS);
       return;
     }
@@ -444,51 +556,11 @@ export async function runJobs(services: EngineServices, now: number): Promise<vo
     const limited = new Map<FeatureName, number>();
     /** Features whose jobs ran this pass — a clean one resets its rate-limit streak to the floor. */
     const ran = new Set<FeatureName>();
-    // Due 'wake' sentinels run in one batched pass: every wake action is idempotent under the job/summary
-    // singleton keys, so there is no claim, and the whole set is deleted in a single commit — a delivery
-    // burst must not spend a claim-plus-settle pair per touched thread. Deleting (not settling) is the whole
-    // lifecycle: a sentinel has no retry state worth keeping, `settle` only writes over `running` rows, and
-    // every re-arm path (`aiIngest`'s upsert, `ensureFollowWake`, `requestAiCatchUp`) inserts fresh anyway —
-    // so a fired wake row is dropped, not left to accumulate.
-    const wakes = rows.filter(r => r.kind === 'wake');
-    if (wakes.length) {
-      const drops: { kind: 'job'; action: 'delete'; id: number }[] = [];
-      for (const row of wakes) {
-        try {
-          if (row.key.startsWith('ingest:')) {
-            // `splitId`, not a delimiter cut: account ids may carry a ':' of their own.
-            const ref = services.store.read(q => splitId(q, row.key.slice(7)));
-            if (ref) {
-              queueDecide(services, ref.accountId, ref.remoteId);
-              queueSummary(services, ref.accountId, ref.remoteId);
-            }
-          } else if (row.key === 'ai:backfill') {
-            catchUpSummaries(services);
-            catchUpDecides(services);
-          }
-        } catch (error) {
-          try {
-            services.log.event('ai.backfill_failed', {
-              code: error instanceof StoreError ? error.code : 'ai.ingest',
-            });
-          } catch {
-            /* a logless host keeps the pass moving */
-          }
-        }
-        drops.push({ kind: 'job', action: 'delete', id: row.id });
-      }
-      try {
-        services.store.commit({
-          opId: `ai-wakes-${now}-${hexId(services.randomBytes, 'w')}`,
-          origin: 'system',
-          writes: drops,
-        });
-        handled += wakes.length;
-      } catch {
-        // The rows stay queued and fire again next pass (every wake action is idempotent); NOT counting them
-        // also means a store that persistently refuses the commit ends the run instead of spinning.
-      }
-    }
+    handled += processWakes(
+      services,
+      rows.filter(r => r.kind === 'wake'),
+      now,
+    );
     // The decider's rows run together, so its requests are batched (RETHINK.md Part 4 item 4).
     const decided = decideRows(services, rows, now, ran);
     await Promise.all(

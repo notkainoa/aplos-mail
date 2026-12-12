@@ -25,6 +25,24 @@ export function actionsClash(a: RuleAction, b: RuleAction) {
   return pair.has('notify') && (pair.has('markRead') || pair.has('archive') || pair.has('snooze'));
 }
 
+/**
+ * Whether an unchecked topic rule can still clash with this action. The fields the decider cannot rewrite must
+ * hold; job and kind are left out because the pending pass may still change them. A topic rule that already
+ * matches is handled by the ordinary clash filter instead.
+ */
+export function topicClashPossible(
+  compiled: CompiledBlocks,
+  c: Conversation,
+  options: ResolveOptions,
+  action: RuleAction,
+) {
+  return compiled.rules.some(rule => {
+    if (rule.match.topic === undefined || matches(rule.match, c, options, 'act')) return false;
+    if (!rule.match.fixedFacts(c, options.now)) return false;
+    return rule.actions.some(other => actionsClash(action, other));
+  });
+}
+
 function collect(compiled: CompiledBlocks, c: Conversation, options: ResolveOptions) {
   const runs = new Map<string, { action: RuleAction; rules: string[] }>();
   for (const rule of compiled.rules) {
