@@ -9,14 +9,52 @@ export interface HomeSection {
   readonly lane: boolean;
 }
 
+export type HomeSuggestionKind = 'reply' | 'done' | 'nudge' | 'link' | 'attachment' | 'calendar';
+
 export interface HomeSuggestion {
-  readonly kind: 'reply' | 'done' | 'nudge';
+  readonly kind: HomeSuggestionKind;
   readonly label: string;
   readonly isDone: boolean;
+  readonly url?: string;
+  readonly fromRecord?: boolean;
 }
 
-/** The focus letter's primary Space action (DESIGN.md §7.2): Reply on Needs you / New people, Done on Updates, Nudge on Waiting on. */
-export function suggestedActionFor(record: Pick<PanelRecord, 'section' | 'job'>): HomeSuggestion {
+const KNOWN_ACTION_KINDS = new Set<string>([
+  'reply',
+  'done',
+  'nudge',
+  'link',
+  'attachment',
+  'calendar',
+]);
+
+function safeHttpsActionUrl(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password)
+      return undefined;
+    return parsed.href;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The focus letter's primary Space action (DESIGN.md §7.2): uses the record's verified per-email action when present, else section default. */
+export function suggestedActionFor(
+  record: Pick<PanelRecord, 'section' | 'job' | 'action'>,
+): HomeSuggestion {
+  const custom = record.action;
+  if (custom && KNOWN_ACTION_KINDS.has(custom.kind) && custom.label.trim()) {
+    const kind = custom.kind as HomeSuggestionKind;
+    const label = custom.label.trim();
+    if (kind === 'link') {
+      const url = safeHttpsActionUrl(custom.url);
+      if (url) return { kind: 'link', label, isDone: false, url, fromRecord: true };
+    } else {
+      return { kind, label, isDone: kind === 'done', fromRecord: true };
+    }
+  }
   if (record.section === 'waitingOn')
     return { kind: 'nudge', label: 'Reply with a nudge', isDone: false };
   if (record.section === 'updates') return { kind: 'done', label: 'Done', isDone: true };

@@ -3,9 +3,12 @@ import {
   cleanFactValue,
   findClosingTag,
   findClosingTagEnd,
+  hasInjectionMarker,
   matchesLowerTag,
   matchFactLabel,
   MAX_HTML_CHARS,
+  MAX_LINK_LABEL_LEN,
+  MAX_LINKS,
   MAX_OPEN_TAG_CHARS,
   MAX_TEXT_CHARS,
   parseTagHead,
@@ -14,7 +17,9 @@ import {
   splitIsoDateTime,
   type ExtractedFact,
   type ExtractedKind,
+  type ExtractedLink,
 } from './structured-guard';
+import { safeRecordActionUrl } from '../record';
 
 /**
  * Bounded, linear-time HTML visible-text and structured-markup extractor.
@@ -664,22 +669,27 @@ interface HtmlScanContext {
   hasTr: boolean;
   hasDtDd: boolean;
   hasItemprop: boolean;
+  hasLinks: boolean;
   table: TableScanState;
   def: DefScanState;
   microFacts: ExtractedFact[];
   microVisible: ExtractedFact[];
   microScanned: number;
+  links: ExtractedLink[];
+  seenUrls: Set<string>;
 }
 
 function createHtmlScanContext(lower: string): HtmlScanContext | undefined {
   const hasTr = lower.includes('<tr');
   const hasDtDd = lower.includes('<dt') && lower.includes('<dd');
   const hasItemprop = lower.includes('itemprop');
-  if (!hasTr && !hasDtDd && !hasItemprop) return undefined;
+  const hasLinks = lower.includes('<a');
+  if (!hasTr && !hasDtDd && !hasItemprop && !hasLinks) return undefined;
   return {
     hasTr,
     hasDtDd,
     hasItemprop,
+    hasLinks,
     table: {
       scanned: 0,
       inRow: false,
@@ -706,6 +716,8 @@ function createHtmlScanContext(lower: string): HtmlScanContext | undefined {
     microFacts: [],
     microVisible: [],
     microScanned: 0,
+    links: [],
+    seenUrls: new Set<string>(),
   };
 }
 
@@ -730,26 +742,78 @@ function stepStructuredTag(
       ctx.microScanned += 1;
     }
   }
+  if (ctx.hasLinks && !closing && ctx.links.length < MAX_LINKS) {
+    if (matchesLowerTag(lower, nameStart, nameEnd, 'a')) {
+      stepLinkTag(ctx, cleanedHtml, lower, nameEnd, gt);
+    }
+  }
 }
 
-/** Extracts visible text and structured HTML table/list/microdata facts in a single linear O(n) pass. */
+const SKIP_LINK_LABEL =
+  /\b(unsubscribe|opt[- ]?out|email preferences|manage preferences|view in browser|view online|web version|privacy policy|terms of (service|use)|cookie policy)\b/i;
+const SKIP_LINK_URL = /\b(unsubscribe|optout|opt-out|list-manage\.com\/unsubscribe)\b/i;
+
+function cleanLinkLabel(raw: string, url: string): string {
+  const text = raw.replace(/\s+/g, ' ').trim();
+  if (text && !hasInjectionMarker(text)) return text.slice(0, MAX_LINK_LABEL_LEN);
+  try {
+    return new URL(url).hostname.replace(/^www\./, '').slice(0, MAX_LINK_LABEL_LEN);
+  } catch {
+    return '';
+  }
+}
+
+/** Quote-aware single-tag `<a>` link extraction called from `scanCleanedHtml` so attribute values never spoof tags. */
+function stepLinkTag(
+  ctx: HtmlScanContext,
+  cleanedHtml: string,
+  lower: string,
+  nameEnd: number,
+  gt: number,
+): void {
+  const attrs = cleanedHtml.slice(nameEnd, gt);
+  let href: string | undefined;
+  for (const attr of scanTagAttrs(attrs)) {
+    if (attr.name === 'href' && attr.value) {
+      href = decodeHtmlEntities(attr.value);
+      break;
+    }
+  }
+  const url = safeRecordActionUrl(href);
+  if (!url || ctx.seenUrls.has(url) || SKIP_LINK_URL.test(url)) return;
+  const close = findClosingTag(lower, 'a', gt + 1, gt + 1 + 1024);
+  const inner = close ? stripTagsToText(cleanedHtml.slice(gt + 1, close.start)) : '';
+  const label = cleanLinkLabel(inner, url);
+  if (!label || SKIP_LINK_LABEL.test(label)) return;
+  ctx.seenUrls.add(url);
+  ctx.links.push({ label, url });
+}
+
+/** Extracts visible text, structured HTML table/list/microdata facts and safe `https://` links in a single linear pass. */
 export function extractHtmlFacts(html: string): {
   facts: ExtractedFact[];
   visibleFacts: ExtractedFact[];
   visibleText: string;
+  links: ExtractedLink[];
 } {
-  if (!html) return { facts: [], visibleFacts: [], visibleText: '' };
+  if (!html) return { facts: [], visibleFacts: [], visibleText: '', links: [] };
   const bounded = html.length > MAX_HTML_CHARS ? html.slice(0, MAX_HTML_CHARS) : html;
   const { cleanedHtml, lower } = stripInvisibleHtml(bounded);
   if (!cleanedHtml.includes('<')) {
-    return { facts: [], visibleFacts: [], visibleText: finalizeVisibleText(cleanedHtml) };
+    return {
+      facts: [],
+      visibleFacts: [],
+      visibleText: finalizeVisibleText(cleanedHtml),
+      links: [],
+    };
   }
   const ctx = createHtmlScanContext(lower);
   const visibleText = scanCleanedHtml(cleanedHtml, lower, ctx);
-  if (!ctx) return { facts: [], visibleFacts: [], visibleText };
+  if (!ctx) return { facts: [], visibleFacts: [], visibleText, links: [] };
   return {
     facts: [...ctx.table.facts, ...ctx.def.facts, ...ctx.microFacts],
     visibleFacts: [...ctx.table.visible, ...ctx.def.visible, ...ctx.microVisible],
     visibleText,
+    links: ctx.links,
   };
 }

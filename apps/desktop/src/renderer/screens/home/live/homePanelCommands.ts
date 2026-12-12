@@ -12,22 +12,23 @@ import type { Confirmation } from '../../lists/listActions';
 import { UNDO_ACTION } from '../../undoOperation';
 import { DICTATE, NUDGE, REPLY, REPLY_ALL, type OpenHow } from '../homeActions';
 import { namedToast, senderOf } from '../homeRows';
-import { suggestedActionFor } from '../panel/homeSections';
+import { suggestedActionFor, type HomeSuggestionKind } from '../panel/homeSections';
 import { senderFields, type HomeActResult } from './homeCore';
 
-export type PanelSuggestedKind = 'done' | 'nudge' | 'reply';
+export type PanelSuggestedKind = HomeSuggestionKind;
 
-/** What Space does on a Home panel row (DESIGN §7.2): nudge on Waiting on, Done on Updates, Reply on Needs you / New people. */
+/** What Space does on a Home panel row (DESIGN §7.2): per-email action when present, else section default. */
 export function panelSuggestedAction(record: PanelRecord): PanelSuggestedKind {
   return suggestedActionFor(record).kind;
 }
 
 /** Palette label for `mail.suggested` on a panel record. */
 export function panelSuggestedLabel(record: PanelRecord): string {
-  const action = panelSuggestedAction(record);
-  if (action === 'done') return 'Mark done';
+  const suggestion = suggestedActionFor(record);
+  if (suggestion.fromRecord) return suggestion.label;
+  if (suggestion.kind === 'done') return 'Mark done';
   const sender = senderOf(senderFields(record));
-  return action === 'nudge' ? `Nudge ${sender}` : `Reply to ${sender}`;
+  return suggestion.kind === 'nudge' ? `Nudge ${sender}` : `Reply to ${sender}`;
 }
 
 export interface HomePanelCommandDeps {
@@ -41,6 +42,8 @@ export interface HomePanelCommandDeps {
   dismiss(id: string): void;
   undo(opId: string): void;
   open(id: ThreadId, how: OpenHow): void;
+  /** Opens a verified `https://` URL for a per-email link action. */
+  openLink?(url: string): void;
   forward(id: ThreadId): void;
   oneByOne(): void;
   confirmation(): Confirmation | null;
@@ -103,12 +106,26 @@ function runSuggested(deps: HomePanelCommandDeps): void {
   const id = deps.context()?.conversationId;
   if (!id) return;
   const record = deps.known(id);
-  const action = record ? panelSuggestedAction(record) : 'reply';
-  if (action === 'done') {
+  const suggestion = record
+    ? suggestedActionFor(record)
+    : { kind: 'reply' as const, label: 'Reply', isDone: false };
+  if (suggestion.kind === 'done') {
     runDone(deps, id, record);
     return;
   }
-  deps.open(id, action === 'nudge' ? NUDGE : REPLY);
+  if (suggestion.kind === 'link' && suggestion.url && deps.openLink) {
+    deps.openLink(suggestion.url);
+    return;
+  }
+  if (
+    suggestion.kind === 'attachment' ||
+    suggestion.kind === 'calendar' ||
+    suggestion.kind === 'link'
+  ) {
+    deps.open(id, 'open');
+    return;
+  }
+  deps.open(id, suggestion.kind === 'nudge' ? NUDGE : REPLY);
 }
 
 function askBulkTrash(deps: HomePanelCommandDeps): void {

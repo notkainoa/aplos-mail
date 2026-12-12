@@ -153,6 +153,9 @@ interface FactsRow {
   account: string;
   sent_to: number | null;
   reply_status: string | null;
+  in_inbox: number;
+  last_live_from_me: number | null;
+  last_inbound_date: number | null;
   labels: string | null;
 }
 
@@ -166,6 +169,14 @@ export function conversationFacts(
 ): ConversationFacts {
   const r = q.get<FactsRow>(
     `SELECT m.from_addr AS sender, m.date, a.address AS account, c.sent_to, w.reply_status,
+      EXISTS (SELECT 1 FROM thread_folders tf JOIN folders f ON f.id = tf.folder_id
+        WHERE tf.thread_id = t.id AND f.role = 'inbox') AS in_inbox,
+      (SELECT (lm.flags & 16) <> 0 FROM messages lm
+        WHERE lm.thread_id = t.id AND (lm.flags & 8) = 0
+          AND NOT EXISTS (SELECT 1 FROM message_folders lmf JOIN folders lf ON lf.id = lmf.folder_id
+            WHERE lmf.message_id = lm.id AND lf.role IN ('trash', 'spam'))
+        ORDER BY lm.internal_date DESC, lm.id DESC LIMIT 1) AS last_live_from_me,
+      t.last_inbound_date,
       (SELECT group_concat(f.name, char(31)) FROM message_folders mf JOIN folders f ON f.id = mf.folder_id
         WHERE mf.message_id = m.id) AS labels
     FROM threads t JOIN accounts a ON a.id = t.account_id
@@ -176,12 +187,18 @@ export function conversationFacts(
     decidedFrom,
     threadId,
   );
+  const autoAwaiting =
+    r !== undefined &&
+    r.reply_status === null &&
+    r.in_inbox === 1 &&
+    r.last_inbound_date !== null &&
+    r.last_live_from_me === 1;
   return {
     sender: r?.sender ?? '',
     account: r?.account ?? '',
     labels: r?.labels ? r.labels.split(LABEL_SEP) : [],
     date: r?.date ?? 0,
     writtenTo: (r?.sent_to ?? 0) > 0,
-    awaitingReply: r?.reply_status === 'awaitingReply',
+    awaitingReply: r?.reply_status === 'awaitingReply' || autoAwaiting,
   };
 }

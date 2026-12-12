@@ -47,6 +47,14 @@ const Cursor = line(500);
 export const PanelRecordFact = z.object({ name: line(100), value: text(1_000) });
 export const PanelTopicMatch = z.object({ topic: line(200), sure: z.boolean() });
 
+/** One verified primary action the decider picked for a conversation (Reply, Done, safe link CTA, attachment, or calendar). */
+export const PanelRecordAction = z.object({
+  kind: openEnum(['reply', 'nudge', 'done', 'link', 'attachment', 'calendar']),
+  label: line(60),
+  url: z.optional(text(2_000)),
+});
+export type PanelRecordAction = z.infer<typeof PanelRecordAction>;
+
 /** An answer to an invitation, in the words Home's buttons use. */
 export const RsvpAnswer = choice(['yes', 'maybe', 'no']);
 export type RsvpAnswer = z.infer<typeof RsvpAnswer>;
@@ -126,6 +134,8 @@ export const PanelRecord = z.object({
   treatment: openEnum(['line', 'brief', 'full', 'hidden']),
   short: z.optional(text(2_000)),
   facts: z.optional(z.array(PanelRecordFact)),
+  /** The verified main action for this email, when the decider picked a specific one. */
+  action: z.optional(PanelRecordAction),
   /** One sentence. */
   why: text(500),
   topics: z.optional(z.array(PanelTopicMatch)),

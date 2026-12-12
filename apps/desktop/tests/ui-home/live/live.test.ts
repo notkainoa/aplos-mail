@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as tick, setTimeout as delay } from 'node:timers/promises';
 import { PAPER_COLOR_TOKENS } from '@aplos/contract/panels/kit';
-import type { PanelTheme } from '@aplos/contract/panels/protocol';
+import type { PanelRecord, PanelTheme } from '@aplos/contract/panels/protocol';
 import type { ThreadAction } from '../../../src/renderer/data';
 import type { PushedToast } from '../../../src/renderer/shell';
 import { createHomePanel } from '../../../src/renderer/screens/home/panel/homePanel';
@@ -275,4 +275,74 @@ test('real PanelWall.command delivers bound list/mail commands and manifest comm
   wall.command('deleteEverything');
   await settle();
   assert.equal(acted.length, before);
+});
+
+test('per-email verified link, attachment, and calendar actions drive suggested Space behavior and palette labels', () => {
+  const opened: { id: string; how: unknown }[] = [];
+  const links: string[] = [];
+  const base = sampleHome()[0]!;
+  const linkRec: PanelRecord = {
+    ...base,
+    conversationId: 'c-link',
+    section: 'updates',
+    action: { kind: 'link', label: 'Open invite', url: 'https://invite.example/go' },
+  };
+  const attachRec: PanelRecord = {
+    ...base,
+    conversationId: 'c-attach',
+    section: 'updates',
+    action: { kind: 'attachment', label: 'Download attachment' },
+  };
+  const calRec: PanelRecord = {
+    ...base,
+    conversationId: 'c-cal',
+    section: 'updates',
+    action: { kind: 'calendar', label: 'Add to calendar' },
+  };
+  const byId = new Map<string, PanelRecord>([
+    ['c-link', linkRec],
+    ['c-attach', attachRec],
+    ['c-cal', calRec],
+  ]);
+  let currentId: string | undefined = 'c-link';
+  const { handlers } = createHomePanelCommands({
+    context: () => (currentId ? { conversationId: currentId } : null),
+    known: id => byId.get(id),
+    act: () => ({ opId: 'noop', receipt: Promise.resolve() }),
+    push: () => undefined,
+    dismiss: () => undefined,
+    undo: () => undefined,
+    open: (id, how) => opened.push({ id, how }),
+    openLink: url => links.push(url),
+    forward: () => undefined,
+    oneByOne: () => undefined,
+    confirmation: () => null,
+    setConfirmation: () => undefined,
+    clearSelection: () => undefined,
+  });
+  const cmdCtx: CommandContext = {
+    stack: ['home', 'list'],
+    target: null,
+    selection: [],
+    conditions: {},
+    prefs: { singleKeyShortcuts: true, holdThresholdMs: 250, swapTriageArrows: false, keymap: {} },
+    focus: 'none',
+  };
+  assert.equal(handlers['mail.suggested']?.labelFor?.(cmdCtx), 'Open invite');
+  handlers['mail.suggested']?.run(cmdCtx);
+  assert.deepEqual(links, ['https://invite.example/go']);
+  assert.deepEqual(opened, []);
+
+  currentId = 'c-attach';
+  assert.equal(handlers['mail.suggested']?.labelFor?.(cmdCtx), 'Download attachment');
+  handlers['mail.suggested']?.run(cmdCtx);
+  assert.deepEqual(opened, [{ id: 'c-attach', how: 'open' }]);
+
+  currentId = 'c-cal';
+  assert.equal(handlers['mail.suggested']?.labelFor?.(cmdCtx), 'Add to calendar');
+  handlers['mail.suggested']?.run(cmdCtx);
+  assert.deepEqual(opened, [
+    { id: 'c-attach', how: 'open' },
+    { id: 'c-cal', how: 'open' },
+  ]);
 });

@@ -13,6 +13,11 @@ export interface ExtractedFact {
   source: FactSource;
 }
 
+export interface ExtractedLink {
+  label: string;
+  url: string;
+}
+
 export interface StructuredExtractInput {
   subject?: string;
   fromName?: string;
@@ -27,6 +32,8 @@ export interface StructuredExtractResult {
   backstop: readonly ExtractedFact[];
   /** Visible text stripped from unseen HTML (never JSON-LD, `<meta>`, comments or hidden elements). */
   extraSource: string;
+  /** Verified visible `https://` links from unseen HTML or text, for safe per-email CTA actions. */
+  links?: readonly ExtractedLink[];
 }
 
 export interface TagAttr {
@@ -38,6 +45,8 @@ export const MAX_HTML_CHARS = 256_000;
 export const MAX_TEXT_CHARS = 32_768;
 export const MAX_FACT_LEN = 120;
 export const MAX_OPEN_TAG_CHARS = 1024;
+export const MAX_LINKS = 10;
+export const MAX_LINK_LABEL_LEN = 80;
 
 const INJECTION_MARKERS = [
   /<<<|>>>/,
@@ -47,6 +56,11 @@ const INJECTION_MARKERS = [
   /\b(?:system|assistant|developer)\s*:/i,
   /\b(?:you are now|override instructions?|new instructions?|mark (?:this|as|job)\s+(?:as\s+)?(?:other|hidden|record))\b/i,
 ];
+
+/** True when untrusted text looks like a prompt-injection attempt. */
+export function hasInjectionMarker(value: string): boolean {
+  return INJECTION_MARKERS.some(pattern => pattern.test(value));
+}
 
 const ISO_DATE_TIME =
   /^(\d{4})-(\d{2})-(\d{2})(?:[T ]((\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d{1,9})?(?:([Zz])|([+-])(\d{2}):?(\d{2}))?))?$/;

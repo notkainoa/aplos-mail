@@ -26,6 +26,7 @@ import type { InstalledPanel } from '../../shell/panels/installs';
 import { PanelFrame } from '../../shell/panels/PanelFrame';
 import { liveTheme } from '../../shell/panels/theme';
 import type { PanelKeyContext, PanelWall } from '../../shell/panels/wall';
+import { openExternal } from '../../mailframe/links';
 import type { Confirmation } from '../lists/listActions';
 import { ListConfirm } from '../lists/ListStates';
 import { replayChord } from '../reader/ReaderPanelHost';
@@ -134,6 +135,8 @@ export function canFocusHomeFrame(
 
 const NO_SECTION_LABELS: Readonly<Record<string, string>> = {};
 const INBOX_SECTION_LABELS: Readonly<Record<string, string>> = { needsYou: 'Inbox' };
+/** If unsorted count does not decrease within this window while visible, report sorting as waiting to retry. */
+const SORTING_WAIT_MS = 45_000;
 
 export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps) {
   const { registry } = useShellRegistry();
@@ -166,6 +169,7 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
   );
   const feed = useMemo(() => createHomeFeed(recordCallsFrom(api.record)), []);
   const [showUnsorted, setShowUnsorted] = useState(false);
+  const [sortingWaiting, setSortingWaiting] = useState(false);
   const [feedStats, setFeedStats] = useState<HomeFeedStats>(() => feed.stats());
   useEffect(() => {
     setFeedStats(feed.stats());
@@ -179,6 +183,37 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
   useEffect(() => {
     if (feedStats.unsorted === 0 && showUnsorted) setShowUnsorted(false);
   }, [feedStats.unsorted, showUnsorted]);
+  useEffect(() => {
+    setSortingWaiting(false);
+    if (aiStatus.state !== 'active' || feedStats.unsorted <= 0) return undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      if (typeof document !== 'undefined' && document.hidden) {
+        timer = undefined;
+        return;
+      }
+      timer = setTimeout(() => setSortingWaiting(true), SORTING_WAIT_MS);
+    };
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        if (timer !== undefined) clearTimeout(timer);
+        timer = undefined;
+      } else {
+        arm();
+      }
+    };
+    arm();
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+    return () => {
+      if (timer !== undefined) clearTimeout(timer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
+    };
+  }, [aiStatus.state, feedStats.unsorted]);
   const toggleUnsorted = useCallback(() => setShowUnsorted(value => !value), []);
   useEffect(() => followRecords(feed, subscribeRecords), [feed]);
   // Drop a stale bulk Trash confirmation if all of its fixed target IDs have already left Home.
@@ -204,6 +239,9 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
         dismiss: dismissToast,
         undo: opId => undoOperation(opId),
         open: (id, how) => latest.current.onOpen?.(id, how),
+        openLink: url => {
+          if (url.startsWith('https://')) openExternal(url);
+        },
         forward: id => openCompose({ forward: { threadId: id } }),
         oneByOne: () => latest.current.onOneByOne?.(),
         confirmation: () => confirmationRef.current,
@@ -277,6 +315,7 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
           status={aiStatus}
           unsortedCount={aiStatus.state === 'active' ? feedStats.unsorted : 0}
           hidingUnsorted={hideUnsorted}
+          sortingWaiting={sortingWaiting}
           onToggleUnsorted={toggleUnsorted}
         />
       ) : null}
@@ -298,8 +337,16 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
         <div className="aplos-home-sorting-empty" role="status">
           <EmptyLine
             placement="pane"
-            text={`Sorting ${feedStats.unsorted} ${feedStats.unsorted === 1 ? 'email' : 'emails'}`}
-            detail="Unsorted mail is hidden while sorting finishes."
+            text={
+              sortingWaiting
+                ? `Sorting paused (${feedStats.unsorted} waiting)`
+                : `Sorting ${feedStats.unsorted} ${feedStats.unsorted === 1 ? 'email' : 'emails'}`
+            }
+            detail={
+              sortingWaiting
+                ? 'Waiting for the AI provider to retry. You can show unsorted mail meanwhile.'
+                : 'Unsorted mail is hidden while sorting finishes.'
+            }
             action={{ label: 'Show unsorted', emphasis: 'text', onSelect: toggleUnsorted }}
           />
         </div>

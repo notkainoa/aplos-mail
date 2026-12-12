@@ -21,6 +21,14 @@ export interface RecordFact {
   value: string;
 }
 
+export type RecordActionKind = 'reply' | 'nudge' | 'done' | 'link' | 'attachment' | 'calendar';
+
+export interface RecordAction {
+  kind: RecordActionKind;
+  label: string;
+  url?: string;
+}
+
 export interface TopicMatch {
   topic: string;
   sure: boolean;
@@ -47,6 +55,8 @@ export interface RecordWrite {
   short?: string | null;
   /** For a brief: each fact the treatment file names, with its value copied exactly. */
   facts?: readonly RecordFact[] | null;
+  /** The verified primary action for this email, when the decider chose one. */
+  action?: RecordAction | null;
   /** One sentence. */
   why: string;
   topics?: readonly TopicMatch[] | null;
@@ -96,6 +106,44 @@ const JOBS = new Set<string>(['ask', 'update', 'read', 'newPerson', 'record', 'o
 const TREATMENTS = new Set<string>(['line', 'brief', 'full', 'hidden']);
 const DECIDERS = new Set<string>(['you', 'facts', 'kind', 'decisions', 'thinking']);
 const MODELS = new Set<string>(['decisions', 'thinking']);
+const ACTION_KINDS = new Set<string>(['reply', 'nudge', 'done', 'link', 'attachment', 'calendar']);
+const ACTION_LABEL_LIMIT = 60;
+const ACTION_URL_LIMIT = 2_000;
+const LABEL_BREAKS = /[\r\n\t\u0085\u2028\u2029]+/g;
+const LABEL_CONTROL = /[\p{Cc}\p{Cf}]/gu;
+
+/** Single-line, control-free action label within the contract's `line(60)` bound. */
+export function cleanRecordActionLabel(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw
+    .replace(LABEL_BREAKS, ' ')
+    .replace(LABEL_CONTROL, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned && cleaned.length <= ACTION_LABEL_LIMIT ? cleaned : undefined;
+}
+
+/** Strictly `https://` URLs with no userinfo, whitespace, or control chars, bounded post-encoding to 2,000 chars. */
+export function safeRecordActionUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > ACTION_URL_LIMIT || /[\s\p{Cc}]/u.test(trimmed))
+    return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      parsed.protocol !== 'https:' ||
+      !parsed.hostname ||
+      parsed.username ||
+      parsed.password ||
+      parsed.href.length > ACTION_URL_LIMIT
+    )
+      return undefined;
+    return parsed.href;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Our default sections (RETHINK.md Part 1 item 3). */
 export const JOB_SECTION: Readonly<Record<Job, string>> = {
@@ -152,6 +200,7 @@ const DECISION_COLS = [
   'treatment',
   'short',
   'facts_json',
+  'action_json',
   'why',
   'topics_json',
   'confidence',
@@ -170,6 +219,20 @@ function invalid(message: string): never {
   throw new StoreError('invalid', message);
 }
 
+function checkAction(action: RecordAction | null | undefined) {
+  if (action === undefined || action === null) return;
+  if (!ACTION_KINDS.has(action.kind)) invalid(`Unknown action kind ${String(action.kind)}`);
+  const rawLabel = typeof action.label === 'string' ? action.label : '';
+  const trimmed = rawLabel.trim();
+  if (!trimmed || trimmed.length > ACTION_LABEL_LIMIT || /[\r\n\p{Cc}\p{Cf}]/u.test(rawLabel))
+    invalid('A record action needs a single-line short label');
+  if (action.kind === 'link') {
+    if (!safeRecordActionUrl(action.url)) invalid('A link action needs a valid https URL');
+  } else if (action.url !== undefined) {
+    invalid('Only a link action may carry a URL');
+  }
+}
+
 function check(w: RecordWrite) {
   if (!w.accountId || !w.remoteThreadId || !w.decidedFrom)
     invalid('A record needs an account, a thread and the email it was decided from');
@@ -182,6 +245,7 @@ function check(w: RecordWrite) {
     invalid('A model decision names its model, and only a model decision does');
   const c = w.confidence;
   if (c !== undefined && c !== null && !(c >= 0 && c <= 1)) invalid('Confidence is 0 to 1');
+  checkAction(w.action);
 }
 
 const json = (value: unknown) =>
@@ -197,6 +261,7 @@ function rowOf(w: RecordWrite, stored: StoredRow | undefined, now: number): Row 
     treatment: w.treatment,
     short: w.short ?? null,
     facts_json: json(w.facts),
+    action_json: json(w.action),
     why: w.why,
     topics_json: json(w.topics),
     confidence: w.confidence ?? null,
@@ -237,11 +302,40 @@ interface Target {
   threadId: number;
 }
 
-/** The thread's rollups and a `Record` change: by conversation id, or one per account in a coarse commit. */
+/** Whether a stored record currently qualifies for Home (matches `HOME_MEMBER` in `record-api.ts`). */
+function recordInHome(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
+  return tx.get<{ thread_id: number; in_home: number }>(
+    `SELECT r.thread_id,
+      (w.status = 'new'
+        AND coalesce(w.hidden_from_home, 0) = 0
+        AND ((r.section = 'waitingOn' AND w.reply_status = 'awaitingReply')
+          OR EXISTS (SELECT 1 FROM thread_folders hf JOIN folders hfl ON hfl.id = hf.folder_id
+            WHERE hf.thread_id = r.thread_id AND hfl.role = 'inbox')
+          OR (t.last_inbound_date IS NOT NULL
+            AND (w.edited_at IS NOT NULL
+              OR NOT EXISTS (SELECT 1 FROM folders af WHERE af.account_id = r.account_id AND af.role = 'inbox'))))
+        AND ${visible('r.thread_id')}) AS in_home
+    FROM thread_record r
+    JOIN threads t ON t.id = r.thread_id
+    LEFT JOIN thread_workflow w ON w.thread_id = r.thread_id
+    WHERE t.account_id = ? AND t.remote_id = ?`,
+    accountId,
+    remoteThreadId,
+  );
+}
+
+/** The thread's rollups and a `Record` change: by conversation id, or one per account in a coarse commit (or when off Home). */
 function touched(tx: CommitExtensionTx, accountId: string, remoteThreadId: string, op: 'u' | 'd') {
   tx.touchThread(accountId, remoteThreadId);
-  if (tx.coarse) tx.mark('Record', accountId, '*');
-  else tx.mark('Record', `${accountId}:${remoteThreadId}`, op);
+  if (tx.coarse) {
+    tx.mark('Record', accountId, '*');
+    return;
+  }
+  tx.mark('Record', `${accountId}:${remoteThreadId}`, op);
+  if (op === 'u') {
+    const row = recordInHome(tx, accountId, remoteThreadId);
+    if (row && row.in_home !== 1) tx.mark('Record', accountId, '*');
+  }
 }
 
 /** Writes `next` as the current record: a different decision moves the stored one to history first. */
@@ -297,6 +391,7 @@ function applyCorrection(w: CorrectionWrite, tx: CommitExtensionTx) {
     treatment: w.treatment,
     short: stored?.short ?? null,
     facts_json: stored?.facts_json ?? null,
+    action_json: stored?.action_json ?? null,
     why: CORRECTION_WHY,
     topics_json: stored?.topics_json ?? null,
     confidence: null,
@@ -371,6 +466,20 @@ export function factsRecord(
   decidedFrom: string,
   input: LaneInput,
 ): RecordWrite | undefined {
+  if (input.message.flags.fromMe) {
+    return {
+      kind: 'record',
+      accountId,
+      remoteThreadId,
+      decidedFrom,
+      job: 'update',
+      section: 'updates',
+      treatment: 'full',
+      why: 'Plain facts: a note you sent to your inbox.',
+      sure: false,
+      decidedBy: 'facts',
+    };
+  }
   const result = safeJob(input);
   if (!result) return undefined;
   const sure = result.confidence === 'sure';
@@ -505,19 +614,7 @@ function recordThreads(threads: readonly ChangedThread[], tx: CommitExtensionTx)
  * mark so `HomeFeed` re-reads `Record/home` instead of trusting `Record/get`.
  */
 function shown(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
-  const row = tx.get<{ thread_id: number; in_home: number }>(
-    `SELECT r.thread_id,
-      (w.status = 'new'
-        AND coalesce(w.hidden_from_home, 0) = 0
-        AND (t.last_inbound_date IS NOT NULL OR r.section = 'waitingOn')
-        AND ${visible('r.thread_id')}) AS in_home
-    FROM thread_record r
-    JOIN threads t ON t.id = r.thread_id
-    LEFT JOIN thread_workflow w ON w.thread_id = r.thread_id
-    WHERE t.account_id = ? AND t.remote_id = ?`,
-    accountId,
-    remoteThreadId,
-  );
+  const row = recordInHome(tx, accountId, remoteThreadId);
   if (!row) return;
   if (tx.coarse) {
     tx.mark('Record', accountId, '*');

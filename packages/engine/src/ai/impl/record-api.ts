@@ -1,6 +1,6 @@
 import type { Input, Output, Receipt } from '@aplos/contract';
 import { ContractError } from '@aplos/contract/contract-error';
-import type { PanelInvite, PanelRecord } from '@aplos/contract/panels/protocol';
+import type { PanelInvite, PanelRecord, PanelRecordAction } from '@aplos/contract/panels/protocol';
 import { loadedBlocks } from '../../blocks/live/compiled';
 import { compileBlocks } from '../../blocks/resolve';
 import { runCall } from '../../calendar/holds-call';
@@ -15,7 +15,14 @@ import { auditWrites } from '../../host/audit';
 import { nonce, type MethodContext } from '../../methods/types';
 import { StoreError, type StorePort, type StoreReader } from '../../store/port';
 import { splitId, visible } from '../../views/compile';
-import { newestHistory, type DecidedBy, type RecordWrite, type Treatment } from '../record';
+import {
+  cleanRecordActionLabel,
+  newestHistory,
+  safeRecordActionUrl,
+  type DecidedBy,
+  type RecordWrite,
+  type Treatment,
+} from '../record';
 import { correct, type BlockOffer } from './correct';
 
 /*
@@ -60,6 +67,7 @@ interface Row {
   treatment: Treatment;
   short: string | null;
   facts_json: string | null;
+  action_json: string | null;
   why: string;
   topics_json: string | null;
   confidence: number | null;
@@ -82,7 +90,7 @@ interface Row {
 }
 
 const COLUMNS = `SELECT r.thread_id, t.account_id, t.remote_id, r.decided_from, r.seen_upto, r.job, r.kind, r.section,
-  r.treatment, r.short, r.facts_json, r.why, r.topics_json, r.confidence, r.sure, r.decided_by, r.model, r.decided_at,
+  r.treatment, r.short, r.facts_json, r.action_json, r.why, r.topics_json, r.confidence, r.sure, r.decided_by, r.model, r.decided_at,
   t.subject, t.last_date, t.unread_count, t.msg_count, m.from_name, m.from_addr,
   w.due_date, w.due_source, w.status, w.later_until, w.hidden_from_home`;
 
@@ -97,7 +105,12 @@ JOIN accounts a ON a.id = t.account_id`;
 
 const HOME_MEMBER = `a.status <> 'removing'
   AND coalesce(w.hidden_from_home, 0) = 0
-  AND ((w.status = 'new' AND (t.last_inbound_date IS NOT NULL OR r.section = 'waitingOn'))
+  AND ((w.status = 'new' AND ((r.section = 'waitingOn' AND w.reply_status = 'awaitingReply')
+      OR EXISTS (SELECT 1 FROM thread_folders hf JOIN folders hfl ON hfl.id = hf.folder_id
+        WHERE hf.thread_id = r.thread_id AND hfl.role = 'inbox')
+      OR (t.last_inbound_date IS NOT NULL
+        AND (w.edited_at IS NOT NULL
+          OR NOT EXISTS (SELECT 1 FROM folders af WHERE af.account_id = r.account_id AND af.role = 'inbox')))))
     OR (w.status = 'later' AND w.later_until <= ?))
   AND ${visible('r.thread_id')}`;
 
@@ -151,6 +164,26 @@ const parsed = <T>(json: string | null): T | undefined =>
   json ? (JSON.parse(json) as T) : undefined;
 const clip = (s: string | null | undefined, max: number) => (s ? s.slice(0, max) : undefined);
 
+const ACTION_KINDS = new Set(['reply', 'nudge', 'done', 'link', 'attachment', 'calendar']);
+
+function actionOf(raw: string | null): PanelRecordAction | undefined {
+  if (!raw) return undefined;
+  try {
+    const value = JSON.parse(raw) as Partial<PanelRecordAction> | null;
+    if (!value || typeof value !== 'object') return undefined;
+    if (typeof value.kind !== 'string' || !ACTION_KINDS.has(value.kind)) return undefined;
+    const label = cleanRecordActionLabel(value.label);
+    if (!label) return undefined;
+    if (value.kind === 'link') {
+      const url = safeRecordActionUrl(value.url);
+      return url ? { kind: 'link', label, url } : undefined;
+    }
+    return { kind: value.kind as PanelRecordAction['kind'], label };
+  } catch {
+    return undefined;
+  }
+}
+
 function fromOf(r: Row): PanelRecord['headers']['from'] {
   const from: PanelRecord['headers']['from'] = {};
   const name = clip(r.from_name, 200);
@@ -192,6 +225,7 @@ export function panelRecord(r: Row, now: number, invite?: PanelInvite): HomeReco
     treatment: r.treatment,
     short: clip(r.short, 2_000),
     facts: parsed<RecordWrite['facts']>(r.facts_json) as PanelRecord['facts'],
+    action: actionOf(r.action_json),
     why: r.why.slice(0, 500),
     topics: parsed<RecordWrite['topics']>(r.topics_json) as PanelRecord['topics'],
     confidence: r.confidence ?? undefined,

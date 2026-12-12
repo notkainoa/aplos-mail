@@ -346,3 +346,25 @@ test('empty Home shell commands never bounce keys back to the core', () => {
   link.flush();
   assert.equal(link.host.received.length, before);
 });
+
+test('Updates row with verified link/calendar action forwards Space to core instead of running local Done', () => {
+  const seed: PanelRecord[] = sampleHome().map(record =>
+    record.conversationId === 'c2'
+      ? {
+          ...record,
+          action: { kind: 'link', label: 'Open invite', url: 'https://invite.example/go' },
+        }
+      : record,
+  );
+  const { link, panel, press, ids } = start(seed);
+  press('j');
+  press('j');
+  assert.equal(panel.store.focusId, 'c2');
+  press(' ');
+  link.flush();
+  assert.ok(ids().includes('c2'), 'link action on Updates does not locally mark the row Done');
+  const forwarded = link.host.received.at(-1);
+  assert.equal(forwarded?.type, 'key');
+  assert.equal(forwarded?.type === 'key' && forwarded.chord, 'Space');
+  assert.equal(forwarded?.type === 'key' && forwarded.conversationId, 'c2');
+});

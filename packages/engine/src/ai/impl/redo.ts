@@ -72,8 +72,8 @@ export interface Queued {
   /** The topic matches the record already holds; the model is asked only about the others. */
   checked: RecordWrite['topics'];
   facts: ConversationFacts;
-  /** The short version and facts the record already holds, kept when the model is not asked for them again. */
-  held: Pick<RecordWrite, 'decidedFrom' | 'short' | 'facts'>;
+  /** The short version, facts, and action the record already holds, kept when the model is not asked for them again. */
+  held: Pick<RecordWrite, 'decidedFrom' | 'short' | 'facts' | 'action'>;
 }
 
 export interface RedoReport {
@@ -162,6 +162,7 @@ function queuedOf(
       decidedFrom: s.write.decidedFrom,
       short: s.write.short ?? null,
       facts: s.write.facts ?? null,
+      action: s.write.action ?? null,
     },
   };
 }
@@ -248,7 +249,13 @@ function shownAs(w: RecordWrite, choice: TreatmentChoice | null): Treatment {
 /** A sure answer the model gave no short version or facts for keeps the ones the record held for the same email. */
 function withHeld(q: Queued, w: RecordWrite): RecordWrite {
   if (!w.sure || w.decidedFrom !== q.held.decidedFrom) return w;
-  return { ...w, short: w.short ?? q.held.short, facts: mergedFacts(q.held.facts, w.facts) };
+  const action = w.action ?? q.held.action;
+  return {
+    ...w,
+    short: w.short ?? q.held.short,
+    facts: mergedFacts(q.held.facts, w.facts),
+    ...(action ? { action } : {}),
+  };
 }
 
 /** The new facts win by name; the held ones the model was not asked for again stay. */

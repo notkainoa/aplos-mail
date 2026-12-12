@@ -1,12 +1,16 @@
 import type { DeciderEmail, DeciderItem } from './types';
 import {
   asciiLower,
+  MAX_LINK_LABEL_LEN,
+  MAX_LINKS,
   type ExtractedFact,
   type ExtractedKind,
+  type ExtractedLink,
   type FactSource,
   type StructuredExtractInput,
   type StructuredExtractResult,
 } from './structured-guard';
+import { safeRecordActionUrl } from '../record';
 import { extractHtmlFacts } from './structured-html';
 import { extractJsonLdFacts } from './structured-jsonld';
 import { extractTextAndHeaderFacts } from './structured-text';
@@ -14,6 +18,7 @@ import { extractTextAndHeaderFacts } from './structured-text';
 export type {
   ExtractedFact,
   ExtractedKind,
+  ExtractedLink,
   FactSource,
   StructuredExtractInput,
   StructuredExtractResult,
@@ -34,7 +39,35 @@ const SOURCE_RANK = new Map<FactSource, number>([
 
 const EXTRACTED_KINDS = new Set<string>(['shipping', 'travel', 'bills', 'sign-in codes']);
 
-const EMPTY_RESULT: StructuredExtractResult = { facts: [], backstop: [], extraSource: '' };
+const EMPTY_RESULT: StructuredExtractResult = {
+  facts: [],
+  backstop: [],
+  extraSource: '',
+  links: [],
+};
+
+const TEXT_HTTPS_URL = /https:\/\/[^\s<>()"'\]]+/g;
+const SKIP_TEXT_URL = /\b(unsubscribe|optout|opt-out)\b/i;
+
+function extractTextLinks(text: string | undefined, seen: Set<string>): ExtractedLink[] {
+  if (!text || !text.includes('https://')) return [];
+  const out: ExtractedLink[] = [];
+  for (const match of text.matchAll(TEXT_HTTPS_URL)) {
+    if (out.length >= MAX_LINKS) break;
+    const raw = match[0].replace(/[.,;:!?)]+$/, '');
+    const url = safeRecordActionUrl(raw);
+    if (!url || seen.has(url) || SKIP_TEXT_URL.test(url)) continue;
+    seen.add(url);
+    try {
+      const parsed = new URL(url);
+      const label = parsed.hostname.replace(/^www\./, '').slice(0, MAX_LINK_LABEL_LEN);
+      if (label) out.push({ label, url });
+    } catch {
+      continue;
+    }
+  }
+  return out;
+}
 
 const factKey = (fact: Pick<ExtractedFact, 'kind' | 'name'>) => `${fact.kind}\0${fact.name}`;
 
@@ -70,6 +103,8 @@ export function extractStructuredFacts(input: StructuredExtractInput): Structure
   try {
     const candidates: ExtractedFact[] = [];
     const backstopCandidates: ExtractedFact[] = [];
+    const linkCandidates: ExtractedLink[] = [];
+    const seenUrls = new Set<string>();
     let extraSource = '';
 
     if (input.html) {
@@ -80,6 +115,13 @@ export function extractStructuredFacts(input: StructuredExtractInput): Structure
       candidates.push(...html.facts);
       backstopCandidates.push(...html.visibleFacts);
       extraSource = html.visibleText;
+      for (const link of html.links) {
+        if (linkCandidates.length >= MAX_LINKS) break;
+        if (!seenUrls.has(link.url)) {
+          seenUrls.add(link.url);
+          linkCandidates.push(link);
+        }
+      }
 
       const trimmedText = input.text?.trim() ?? '';
       const combinedText = trimmedText ? input.text : html.visibleText;
@@ -107,10 +149,18 @@ export function extractStructuredFacts(input: StructuredExtractInput): Structure
       );
     }
 
+    if (linkCandidates.length < MAX_LINKS) {
+      for (const link of extractTextLinks(input.text, seenUrls)) {
+        if (linkCandidates.length >= MAX_LINKS) break;
+        linkCandidates.push(link);
+      }
+    }
+
     return {
       facts: mergeFactsWithinEmail(candidates),
       backstop: dedupeBackstop(backstopCandidates),
       extraSource,
+      links: linkCandidates,
     };
   } catch {
     return EMPTY_RESULT;
@@ -136,6 +186,8 @@ export function extractItemFacts(item: DeciderItem): StructuredExtractResult {
     const seenKeys = new Set<string>();
     const mergedFacts: ExtractedFact[] = [];
     const mergedBackstop: ExtractedFact[] = [];
+    const mergedLinks: ExtractedLink[] = [];
+    const seenUrls = new Set<string>();
     const extraParts: string[] = [];
     const { message } = item.input;
 
@@ -166,6 +218,13 @@ export function extractItemFacts(item: DeciderItem): StructuredExtractResult {
         }
       }
       for (const key of emailKeys) seenKeys.add(key);
+      for (const link of extracted.links ?? []) {
+        if (mergedLinks.length >= MAX_LINKS) break;
+        if (!seenUrls.has(link.url)) {
+          seenUrls.add(link.url);
+          mergedLinks.push(link);
+        }
+      }
       if (extracted.extraSource) extraParts.push(extracted.extraSource);
     }
 
@@ -173,6 +232,7 @@ export function extractItemFacts(item: DeciderItem): StructuredExtractResult {
       facts: mergedFacts,
       backstop: mergedBackstop,
       extraSource: extraParts.join('\n'),
+      links: mergedLinks,
     };
   } catch {
     return EMPTY_RESULT;

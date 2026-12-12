@@ -219,9 +219,17 @@ export function laneInput(
   return decisionInput(run, threadId, accountId)?.input;
 }
 
+const SELF_SENT_INBOX = ` AND EXISTS (SELECT 1 FROM message_folders mf JOIN folders f ON f.id = mf.folder_id
+    WHERE mf.message_id = m.id AND f.role = 'inbox')
+  AND EXISTS (SELECT 1 FROM accounts sa JOIN json_each(m.to_json) tj
+    WHERE sa.id = m.account_id
+      AND lower(trim(coalesce(m.from_addr, ''))) = lower(trim(sa.address))
+      AND lower(trim(coalesce(json_extract(tj.value, '$.address'), ''))) = lower(trim(sa.address)))`;
+
 /**
  * `laneInput` plus the remote id of the message it was built from (the record's "decided from"). `live` skips messages
- * in Trash or Spam, so the record is decided from what is still in the mailbox.
+ * in Trash or Spam, so the record is decided from what is still in the mailbox. Falls back to a self-sent message
+ * addressed to the owner and sitting in Inbox (e.g. a reminder emailed to yourself) when no inbound message exists.
  */
 export function decisionInput(
   run: CommitRun,
@@ -229,14 +237,23 @@ export function decisionInput(
   accountId: string,
   live = false,
 ): { messageRemoteId: string; input: LaneInput } | undefined {
-  const m = run
-    .q(
-      `SELECT id, remote_id, from_addr, from_name, to_json, cc_json, subject, snippet, date, internet_id, flags, hdr, parts, list_unsub,
-      list_auth
+  const cols = `id, remote_id, from_addr, from_name, to_json, cc_json, subject, snippet, date, internet_id, flags, hdr, parts, list_unsub,
+      list_auth`;
+  const m =
+    run
+      .q(
+        `SELECT ${cols}
       FROM messages m WHERE thread_id = ? AND (flags & ${FLAG.draft | FLAG.fromMe}) = 0${live ? NOT_BINNED : ''}
       ORDER BY internal_date DESC, id DESC LIMIT 1`,
-    )
-    .get<LaneRow>(threadId);
+      )
+      .get<LaneRow>(threadId) ??
+    run
+      .q(
+        `SELECT ${cols}
+      FROM messages m WHERE thread_id = ? AND (flags & ${FLAG.draft}) = 0 AND (flags & ${FLAG.fromMe}) <> 0${SELF_SENT_INBOX}${live ? NOT_BINNED : ''}
+      ORDER BY internal_date DESC, id DESC LIMIT 1`,
+      )
+      .get<LaneRow>(threadId);
   if (!m) return undefined;
   const self = run
     .q('SELECT address FROM accounts WHERE id = ?')
@@ -287,7 +304,7 @@ function laneMessage(run: CommitRun, m: LaneRow): LaneMessage {
       flagged: (m.flags & FLAG.flagged) !== 0,
       answered: (m.flags & FLAG.answered) !== 0,
       draft: false,
-      fromMe: false,
+      fromMe: (m.flags & FLAG.fromMe) !== 0,
     },
     roles,
   };

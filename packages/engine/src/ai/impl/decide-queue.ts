@@ -16,6 +16,7 @@ import {
   MAX_HTML_CHARS,
   sureJobOf,
 } from '../decider';
+import { capOpen } from '../decider/budget';
 import type {
   DeciderConfig,
   DeciderDeps,
@@ -185,9 +186,11 @@ function emailsOf(
   threadId: number,
   seenUpTo: string | null,
   decidedFrom: string,
-): { emails: DeciderEmail[]; effectiveSeenUpTo: string | null } | undefined {
-  const rows = q.all<{ remote_id: string; snippet: string | null }>(
-    `SELECT remote_id, snippet FROM messages WHERE thread_id = ? AND (flags & ${FLAG.draft}) = 0
+):
+  | { emails: DeciderEmail[]; effectiveSeenUpTo: string | null; hasAttachments: boolean }
+  | undefined {
+  const rows = q.all<{ remote_id: string; snippet: string | null; flags: number }>(
+    `SELECT remote_id, snippet, flags FROM messages WHERE thread_id = ? AND (flags & ${FLAG.draft}) = 0
     ORDER BY internal_date, id`,
     threadId,
   );
@@ -205,12 +208,16 @@ function emailsOf(
     }
     const body = readBody(q, accountId, m.remote_id);
     const boundedHtml = body?.html ? body.html.slice(0, MAX_HTML_CHARS) : undefined;
-    const text = body?.text ?? (boundedHtml ? plain(boundedHtml) : (m.snippet ?? ''));
+    const text = body?.text?.trim()
+      ? body.text
+      : boundedHtml
+        ? plain(boundedHtml)
+        : (m.snippet ?? '');
     return boundedHtml
       ? { remoteId: m.remote_id, text, html: boundedHtml }
       : { remoteId: m.remote_id, text };
   });
-  return { emails, effectiveSeenUpTo };
+  return { emails, effectiveSeenUpTo, hasAttachments: (rows[at]!.flags & FLAG.attach) !== 0 };
 }
 
 /** Pre-extracts structured facts while bounded HTML is in scope, then drops raw HTML immediately. */
@@ -237,12 +244,13 @@ function itemOf(
   if (decision?.messageRemoteId !== p.decidedFrom) return undefined;
   const loaded = emailsOf(q, p.accountId, stored.thread_id, stored.seen_upto, p.decidedFrom);
   if (!loaded) return undefined;
-  const { emails, effectiveSeenUpTo } = loaded;
+  const { emails, effectiveSeenUpTo, hasAttachments } = loaded;
   const at = emails.length - 1;
   const facts = conversationFacts(q, stored.thread_id, p.decidedFrom);
+  const selfSent = Boolean(decision.input.message.flags.fromMe);
   const known = {
-    pinned: sureJobOf(decision.input, emails[at].text),
-    person: fromPerson(decision.input),
+    pinned: sureJobOf(decision.input, emails[at].text, selfSent),
+    person: !selfSent && fromPerson(decision.input),
   };
   return finalizeItem({
     ...blocksPart(blocks, facts, known, now),
@@ -252,8 +260,12 @@ function itemOf(
     input: decision.input,
     earlier: emails.slice(0, at),
     seenUpTo: effectiveSeenUpTo,
-    kindDecision: lastOfKind(q, p.accountId, decision.input, stored.thread_id),
+    kindDecision: selfSent
+      ? undefined
+      : lastOfKind(q, p.accountId, decision.input, stored.thread_id),
     current: { decidedBy: 'facts' },
+    hasAttachments,
+    selfSent,
   });
 }
 
@@ -357,7 +369,7 @@ function slowItem(q: StoreReader, accountId: string, remoteThreadId: string) {
   if (decision?.messageRemoteId !== stored.decided_from) return undefined;
   const loaded = emailsOf(q, accountId, stored.thread_id, stored.seen_upto, stored.decided_from);
   if (!loaded) return undefined;
-  const { emails, effectiveSeenUpTo } = loaded;
+  const { emails, effectiveSeenUpTo, hasAttachments } = loaded;
   const at = emails.length - 1;
   return finalizeItem({
     accountId,
@@ -366,6 +378,8 @@ function slowItem(q: StoreReader, accountId: string, remoteThreadId: string) {
     input: decision.input,
     earlier: emails.slice(0, at),
     seenUpTo: effectiveSeenUpTo,
+    hasAttachments,
+    selfSent: Boolean(decision.input.message.flags.fromMe),
   });
 }
 
@@ -430,6 +444,103 @@ function commitRecords(services: EngineServices, writes: RecordWrite[]) {
   });
 }
 
+const PREFETCH_CONCURRENCY = 4;
+/** Conversations decided and committed per chunk so Home populates progressively during backfill. */
+const RUN_CHUNK = 8;
+
+function logDecideFailure(
+  services: EngineServices,
+  row: JobRow,
+  config: DeciderConfig,
+  code: string | undefined,
+  outcome: DecideOutcome,
+) {
+  try {
+    services.log.event('ai.job.failed', {
+      job: String(row.id),
+      feature: 'sorting',
+      provider: config.decisions.provider,
+      model: config.decisions.model,
+      attempt: row.attempts + 1,
+      ...('nextAt' in outcome && outcome.nextAt !== undefined
+        ? { nextInMs: Math.max(0, outcome.nextAt - services.clock.now()) }
+        : {}),
+      error: {
+        class: outcome.state === 'dead' ? 'permanent' : 'transient',
+        provider: 'ai',
+        method: 'chat',
+        reason: code ? `ai.${code}` : 'ai.failed',
+      },
+    });
+  } catch {
+    /* a logless host keeps the pass moving */
+  }
+}
+
+function hasActiveAccount(services: EngineServices, accountId: string): boolean {
+  try {
+    return Boolean(services.accounts?.status?.(accountId));
+  } catch {
+    return false;
+  }
+}
+
+/** Finds threads queued to decide whose newest message has no stored body yet and whose account has an active sync actor. */
+function missingBodiesOf(
+  services: EngineServices,
+  config: DeciderConfig,
+  payloads: readonly (DecidePayload | undefined)[],
+): { accountId: string; remoteThreadId: string; remoteCount: number | null }[] {
+  if (!services.accounts?.openThread) return [];
+  if (!capOpen(config.dailyCap, storeUsage(services), services.clock.now())) return [];
+  return services.store.read(q => {
+    const out: { accountId: string; remoteThreadId: string; remoteCount: number | null }[] = [];
+    const seen = new Set<string>();
+    for (const p of payloads) {
+      if (!p || !backgroundGate(services, 'sorting', p.accountId).ok) continue;
+      if (!hasActiveAccount(services, p.accountId)) continue;
+      const key = `${p.accountId}:${p.remoteThreadId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const stored = storedRecord(q, p.accountId, p.remoteThreadId);
+      if (stored?.decided_by !== 'facts' || stored.decided_from !== p.decidedFrom) continue;
+      if (readBody(q, p.accountId, p.decidedFrom) !== undefined) continue;
+      const thread = q.get<{ remote_count: number | null }>(
+        'SELECT remote_count FROM threads WHERE id = ?',
+        stored.thread_id,
+      );
+      out.push({
+        accountId: p.accountId,
+        remoteThreadId: p.remoteThreadId,
+        remoteCount: thread?.remote_count ?? null,
+      });
+    }
+    return out;
+  });
+}
+
+/** Best-effort body prefetch for threads queued to decide so the model sees full text and verified links instead of snippets. */
+async function prefetchMissingBodies(
+  services: EngineServices,
+  missing: readonly { accountId: string; remoteThreadId: string; remoteCount: number | null }[],
+): Promise<void> {
+  for (let i = 0; i < missing.length; i += PREFETCH_CONCURRENCY) {
+    const chunk = missing.slice(i, i + PREFETCH_CONCURRENCY);
+    await Promise.all(
+      chunk.map(async t => {
+        try {
+          await services.accounts.openThread(t.accountId, t.remoteThreadId, {
+            ...(t.remoteCount !== null ? { knownCount: t.remoteCount } : {}),
+            lane: 'prefetch',
+          });
+        } catch {
+          // Best-effort prefetch: offline, rate-limited, or providerless test rigs fall back to snippets.
+        }
+      }),
+    );
+  }
+}
+
 /** Runs every claimed `decide` row in one `decideMany`; one outcome per row, in order. */
 export async function runDecides(
   services: EngineServices,
@@ -437,32 +548,53 @@ export async function runDecides(
 ): Promise<DecideOutcome[]> {
   const config = deciderConfig(services);
   if (!config) return rows.map(() => ({ state: 'skipped' }));
+  const payloads = rows.map(payloadOf);
+  const missing = missingBodiesOf(services, config, payloads);
+  if (missing.length > 0) await prefetchMissingBodies(services, missing);
   const blocks = await decideBlocks(services);
   const now = services.clock.now();
   const items = services.store.read(q =>
-    rows.map(row => {
-      const p = payloadOf(row);
+    payloads.map(p => {
       if (!p || !backgroundGate(services, 'sorting', p.accountId).ok) return undefined;
       return itemOf(q, p, blocks, now);
     }),
   );
   const live = items.flatMap((item, i) => (item ? [{ item, i }] : []));
-  const accounts = new Set(live.map(l => l.item.accountId));
-  const { deps, state } = depsOf(services, { config, accounts });
-  const results = await decideMany(
-    live.map(l => l.item),
-    config,
-    deps,
-  );
   const outcomes: DecideOutcome[] = rows.map(() => ({ state: 'skipped' }));
-  const writes: RecordWrite[] = [];
-  live.forEach(({ item, i }, k) => {
-    const write = results[k];
-    if (write && decided(write)) {
-      writes.push({ ...write, whileFactsFrom: item.newest.remoteId });
-      outcomes[i] = { state: 'done', wrote: true };
-    } else outcomes[i] = undecided(services, rows[i], config, state);
-  });
-  commitRecords(services, writes);
+  let stopped: CallState | undefined;
+  for (let offset = 0; offset < live.length; offset += RUN_CHUNK) {
+    const slice = live.slice(offset, offset + RUN_CHUNK);
+    if (stopped) {
+      for (const { i } of slice) outcomes[i] = undecided(services, rows[i], config, stopped);
+      continue;
+    }
+    const accounts = new Set(slice.map(l => l.item.accountId));
+    const { deps, state } = depsOf(services, { config, accounts });
+    const results = await decideMany(
+      slice.map(l => l.item),
+      config,
+      deps,
+    );
+    const writes: RecordWrite[] = [];
+    let loggedFailure = false;
+    slice.forEach(({ item, i }, k) => {
+      const write = results[k];
+      if (write && decided(write)) {
+        writes.push({ ...write, whileFactsFrom: item.newest.remoteId });
+        outcomes[i] = { state: 'done', wrote: true };
+      } else {
+        const outcome = undecided(services, rows[i], config, state);
+        outcomes[i] = outcome;
+        if (!loggedFailure && (outcome.state === 'failed' || outcome.state === 'dead')) {
+          loggedFailure = true;
+          logDecideFailure(services, rows[i], config, state.failure, outcome);
+        }
+      }
+    });
+    commitRecords(services, writes);
+    if (state.failure && STOPS.has(state.failure)) {
+      stopped = { failure: state.failure, retryAfterMs: state.retryAfterMs };
+    }
+  }
   return outcomes;
 }
