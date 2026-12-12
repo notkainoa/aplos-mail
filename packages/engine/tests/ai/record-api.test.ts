@@ -660,7 +660,7 @@ test('Needs you breaks due_date and last_date ties by thread_id DESC and stays c
   });
 });
 
-test('dated conversations in other sections never leak into Needs you, and rows without workflow page as undated', async () => {
+test('dated conversations in other sections never leak into Needs you, and rows without workflow are excluded from Home while Record/get still reads them', async () => {
   const file = tempDb();
   const store = demoStore(file);
   try {
@@ -675,7 +675,7 @@ test('dated conversations in other sections never leak into Needs you, and rows 
     // Earlier due dates in another section must stay in updates (newest first) and keep their due field.
     workflow(store, 'u1', { dueDate: '2026-12-01', dueSource: 'structured' });
     workflow(store, 'u2', { dueDate: '2026-12-05', dueSource: 'ai' });
-    // Remove n2's workflow row directly to verify LEFT JOIN handling for missing workflow rows.
+    // Remove n2's workflow row directly: Record/get still handles LEFT JOIN, while Record/home enforces Home membership.
     const raw = file.open();
     try {
       raw
@@ -689,7 +689,7 @@ test('dated conversations in other sections never leak into Needs you, and rows 
     const n2 = recordGet({ conversationId: id('n2') }, ctxOf(store)).record as HomeRecord;
     assert.equal(n2.due, undefined);
     assert.equal(n2.back, undefined);
-    const expected = ['n1', 'n3', 'n2', 'u2', 'u1'].map(id);
+    const expected = ['n1', 'n3', 'u2', 'u1'].map(id);
     for (const limit of [1, 2, 3])
       assert.deepEqual(
         await collectPages(store, limit),
@@ -817,14 +817,25 @@ test('Record/changed names a conversation whose headers alone changed: read, sta
     store.commit({ opId, origin: 'sync', writes: [write] });
     rig.clock.advance(STATE_COALESCE_MS);
     const changed = frames.find(f => f.frame === 'Record/changed');
-    return changed?.frame === 'Record/changed' ? changed.conversationIds : undefined;
+    return changed?.frame === 'Record/changed'
+      ? { conversationIds: changed.conversationIds, accountIds: changed.accountIds }
+      : undefined;
   };
   const target = { remoteId: 'm1' };
   const flags = { kind: 'flags', accountId: ACCOUNT, target } as const;
-  assert.deepEqual(named('read', { ...flags, seen: true }), [id('t1')]);
-  assert.deepEqual(named('star', { ...flags, flagged: true }), [id('t1')]);
+  assert.deepEqual(named('read', { ...flags, seen: true }), {
+    conversationIds: [id('t1')],
+    accountIds: [],
+  });
+  assert.deepEqual(named('star', { ...flags, flagged: true }), {
+    conversationIds: [id('t1')],
+    accountIds: [],
+  });
   const labels = { kind: 'placements' as const, accountId: ACCOUNT, target, remove: [] };
-  assert.deepEqual(named('label', { ...labels, add: [{ folder: 'Label_1' }] }), [id('t1')]);
+  assert.deepEqual(named('label', { ...labels, add: [{ folder: 'Label_1' }] }), {
+    conversationIds: [id('t1')],
+    accountIds: [],
+  });
   assert.equal(
     named('read', { ...flags, seen: true }),
     undefined,

@@ -1,6 +1,7 @@
 import type { ChangedThread, CommitExtension, CommitExtensionTx } from '../store/port';
 import { StoreError } from '../store/port';
 import type { LaneInput } from '../ports/content';
+import { visible } from '../views/compile';
 import { jobFor, type Job } from './jobs';
 
 declare module '../store/port' {
@@ -499,18 +500,31 @@ function recordThreads(threads: readonly ChangedThread[], tx: CommitExtensionTx)
 
 /**
  * Home and panels show a record's headers (read, star, labels, subject, date, count) from the thread, so a header-only
- * change names the conversation in `Record/changed` even when the decision held.
+ * change names the conversation in `Record/changed` even when the decision held. When the thread is no longer on Home
+ * (Done, Later, hidden, Trash or Spam — e.g. marking an unread thread Done or trashing it), also emit a coarse account
+ * mark so `HomeFeed` re-reads `Record/home` instead of trusting `Record/get`.
  */
 function shown(tx: CommitExtensionTx, accountId: string, remoteThreadId: string) {
-  const row = tx.get<{ thread_id: number }>(
-    `SELECT r.thread_id FROM thread_record r JOIN threads t ON t.id = r.thread_id
+  const row = tx.get<{ thread_id: number; in_home: number }>(
+    `SELECT r.thread_id,
+      (w.status = 'new'
+        AND coalesce(w.hidden_from_home, 0) = 0
+        AND (t.last_inbound_date IS NOT NULL OR r.section = 'waitingOn')
+        AND ${visible('r.thread_id')}) AS in_home
+    FROM thread_record r
+    JOIN threads t ON t.id = r.thread_id
+    LEFT JOIN thread_workflow w ON w.thread_id = r.thread_id
     WHERE t.account_id = ? AND t.remote_id = ?`,
     accountId,
     remoteThreadId,
   );
   if (!row) return;
-  if (tx.coarse) tx.mark('Record', accountId, '*');
-  else tx.mark('Record', `${accountId}:${remoteThreadId}`, 'u');
+  if (tx.coarse) {
+    tx.mark('Record', accountId, '*');
+    return;
+  }
+  tx.mark('Record', `${accountId}:${remoteThreadId}`, 'u');
+  if (row.in_home !== 1) tx.mark('Record', accountId, '*');
 }
 
 /** Home's sort key (`thread_record.last_date`, 0009) follows the thread's newest email, even when the decision holds. */

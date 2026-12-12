@@ -1,0 +1,27 @@
+{
+  "name": "home",
+  "title": "Home",
+  "mail": "all",
+  "depth": "record",
+  "commands": [
+    {
+      "id": "nextSection",
+      "label": "Next section",
+      "keys": ["Tab"],
+      "contexts": ["list"]
+    },
+    {
+      "id": "previousSection",
+      "label": "Previous section",
+      "keys": ["shift+Tab"],
+      "contexts": ["list"]
+    },
+    {
+      "id": "clearSelection",
+      "label": "Clear selection",
+      "keys": [],
+      "contexts": ["list"]
+    }
+  ],
+  "irreversible": []
+}

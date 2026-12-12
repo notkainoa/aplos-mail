@@ -50,6 +50,8 @@ export interface HomeFeed {
   onChange(listener: (changes: RecordChange[]) => void): () => void;
   /** The `home` order from the last read, or undefined before the first. */
   sections(): readonly string[] | undefined;
+  /** The record as the last read had it, without asking the engine (a toast's name). */
+  known(conversationId: string): PanelRecord | undefined;
   onSections(listener: (sections: readonly string[]) => void): () => void;
 }
 
@@ -135,9 +137,16 @@ function place(list: PanelRecord[], record: PanelRecord): void {
   else list.splice(at, 0, record);
 }
 
+/** Whether a record's due key changed (Needs you sorts by due date, which only `Record/home` computes). */
+const dueKey = (r: PanelRecord) => {
+  const due = (r as { due?: { date?: string; source?: string } }).due;
+  return due ? `${due.date ?? ''}:${due.source ?? ''}` : '';
+};
+
 /**
- * The snapshot with these records put in place, or undefined when the home order may have changed with them (a
- * section it doesn't name, or one left empty): then only a whole read can say.
+ * The snapshot with these records put in place, or undefined when Home membership or section order may have changed
+ * (a conversation not currently in Home — which could be Done/Later mail or a new arrival — a due-date change in
+ * `needsYou`, a section `order` doesn't name, or one left empty): then only a whole `Record/home` read can say.
  */
 export function applyRecords(
   before: Snapshot,
@@ -153,6 +162,21 @@ export function applyRecords(
   };
   for (const [id, record] of found) {
     const old = byId.get(id);
+    if (!old && record) return undefined;
+    if (old && record) {
+      const sameSpot =
+        old.section === record.section &&
+        old.headers.date === record.headers.date &&
+        dueKey(old) === dueKey(record);
+      if (sameSpot) {
+        const list = edit(old.section);
+        const at = list.findIndex(r => r.conversationId === id);
+        if (at !== -1) list[at] = record;
+        byId.set(id, record);
+        continue;
+      }
+      if (record.section === 'needsYou') return undefined;
+    }
     if (old) {
       const list = edit(old.section);
       list.splice(
@@ -222,6 +246,7 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
   const asked = new Set<string>();
   let waiting: ReturnType<typeof setTimeout> | undefined;
   let order: readonly string[] | undefined;
+  let last: Snapshot | undefined;
   const orderListeners = new Set<(sections: readonly string[]) => void>();
 
   /** Told only once `current` holds the read, so a section read the new order prompts sees its records. */
@@ -236,6 +261,7 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
   function snapshot(): Promise<Snapshot> {
     if (current) return current;
     const read = readFeed(calls).then(done => {
+      last = done;
       noteOrder(done.order);
       return done;
     });
@@ -250,6 +276,7 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
     const before = await snapshot();
     const after = await readFeed(calls);
     current = Promise.resolve(after);
+    last = after;
     noteOrder(after.order);
     return diffFeed(before, after);
   }
@@ -261,6 +288,7 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
     const after = sameOrder ? applyRecords(before, found) : undefined;
     if (!after) return reread();
     current = Promise.resolve(after);
+    last = after;
     return changesFor(before, found);
   }
 
@@ -297,7 +325,7 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
     async readSection(section, after, limit) {
       return pageOf((await snapshot()).sections.get(section) ?? [], after, limit);
     },
-    record: conversationId => calls.get(conversationId),
+    record: async conversationId => last?.byId.get(conversationId) ?? calls.get(conversationId),
     async correct(correction) {
       const record = (await snapshot()).byId.get(correction.conversationId);
       if (!record) return { ok: false, reason: 'That conversation isn’t here anymore.' };
@@ -320,6 +348,7 @@ export function createHomeFeed(calls: RecordCalls, quietMs: number = QUIET_MS): 
       return () => listeners.delete(listener);
     },
     sections: () => order,
+    known: conversationId => last?.byId.get(conversationId),
     onSections(listener) {
       orderListeners.add(listener);
       return () => orderListeners.delete(listener);

@@ -343,3 +343,25 @@ test('a confirmed Done leaves the layout as it was', () => {
   link.flush();
   assert.equal(panel.store.version, version);
 });
+
+test('keys pressed before init arrives are queued and replayed once init lands', () => {
+  const link = linkFakeHost({ records: sampleHome(), theme });
+  const panel = createHomePanel(
+    link.port,
+    { render: () => {}, applyTheme: () => {} },
+    { setTimer: () => {} },
+  );
+  // Before flushing hello -> init, the panel is still starting: reserved keys and IME stay unhandled, real keys queue.
+  assert.equal(panel.key(key('Escape')), false);
+  assert.equal(panel.key(key('k', { metaKey: true })), false);
+  assert.equal(panel.key({ ...key('a'), isComposing: true }), false);
+  assert.equal(panel.key(key('a')), true);
+  assert.deepEqual(
+    link.host.received.filter(m => m.type === 'key'),
+    [],
+    'not forwarded until init arrives',
+  );
+  link.flush();
+  const forwarded = link.host.received.flatMap(m => (m.type === 'key' ? [m.chord] : []));
+  assert.deepEqual(forwarded, ['a']);
+});

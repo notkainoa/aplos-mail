@@ -106,6 +106,29 @@ test('grant: a conversation outside it is refused like a missing one, and never 
   assert.deepEqual(core.opened, ['c1']);
 });
 
+test('grant: forwarded key context strips conversations outside the panel grant', async () => {
+  const received: {
+    chord: string;
+    context?: { conversationId?: string; selectedIds?: readonly string[] };
+  }[] = [];
+  const { send, core } = await greeted();
+  core.key = (chord, context) => void received.push({ chord, context });
+  await send({ v: 1, type: 'key', chord: 'r', conversationId: 'c3' });
+  await send({ v: 1, type: 'key', chord: 'r', conversationId: 'c1' });
+  await send({
+    v: 1,
+    type: 'key',
+    chord: '#',
+    conversationId: 'c1',
+    selectedIds: ['c1', 'c3', 'c2', 'c1'],
+  });
+  assert.deepEqual(received, [
+    { chord: 'r', context: {} },
+    { chord: 'r', context: { conversationId: 'c1' } },
+    { chord: '#', context: { conversationId: 'c1', selectedIds: ['c1', 'c2'] } },
+  ]);
+});
+
 test('show: one before hello waits for init, and one outside the grant never crosses', async () => {
   const { send, posted, wall } = setup();
   await wall.show('c1');
