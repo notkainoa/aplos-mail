@@ -13,6 +13,7 @@ import {
   useSession,
   useSettings,
 } from '../../data';
+import { notifyAiProvidersChanged } from '../../data/ai-sorting';
 import { parseSettingRoute, type SettingRoute, type SettingSection } from '../../commands';
 import { calendarListedKey } from '../calendar/accountCalendarState';
 import { ErrorLine } from '../../ui/list';
@@ -53,10 +54,14 @@ export function dataPorts(): SettingsApiPort {
     demoReset: async () => void (await api.demo.reset({})),
     demoRemove: async () => void (await api.demo.remove({})),
     aiModels: async provider => (await api.ai.models({ provider: providerId(provider) })).list,
-    aiSetKey: async (provider, key) =>
-      void (await api.ai.setKey({ provider: providerId(provider), key })),
-    aiRemoveKey: async provider =>
-      void (await api.ai.removeKey({ provider: providerId(provider) })),
+    aiSetKey: async (provider, key) => {
+      await api.ai.setKey({ provider: providerId(provider), key });
+      notifyAiProvidersChanged();
+    },
+    aiRemoveKey: async provider => {
+      await api.ai.removeKey({ provider: providerId(provider) });
+      notifyAiProvidersChanged();
+    },
     aiTestKey: async provider => {
       const r = await api.ai.testKey({ provider: providerId(provider) });
       return { ok: r.ok, ms: r.ms, reasonCode: r.reasonCode };

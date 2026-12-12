@@ -260,7 +260,7 @@ function readErrorSlot(
 }
 
 function signature(item: HomeItem, state: HomeViewState, letter: boolean): string {
-  if (item.kind === 'header') return `header|${item.count}|${item.waiting}`;
+  if (item.kind === 'header') return `header|${item.label}|${item.count}|${item.waiting}`;
   if (item.kind !== 'row') return item.kind;
   const id = item.row.record.conversationId;
   const hints = letter ? `|${state.hints.later.join(' ')}|${state.hints.done.join(' ')}` : '';

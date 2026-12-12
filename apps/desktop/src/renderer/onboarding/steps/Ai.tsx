@@ -520,6 +520,11 @@ export function AiContainer({ chrome, bindKeys, onDone, ports: given }: AiContai
     [ports, refreshProviders, loadModels],
   );
 
+  const onSkipAi = useCallback(() => {
+    void ports.setSettings({ ai: { background: false } }).catch(() => undefined);
+    onDone();
+  }, [ports, onDone]);
+
   const onSaveAddress = useCallback(
     async (provider: string) => {
       const draft = latest.current.state.addressDraft[provider];
@@ -573,9 +578,9 @@ export function AiContainer({ chrome, bindKeys, onDone, ports: given }: AiContai
       onEditAddress={(provider, text) => dispatch({ type: 'editAddress', provider, text })}
       onSaveAddress={provider => void onSaveAddress(provider)}
       onContinue={() => void onContinue()}
-      onSkip={onDone}
+      onSkip={onSkipAi}
       onAllow={() => void onAllow()}
-      onNotNow={onDone}
+      onNotNow={onSkipAi}
     />
   );
 }

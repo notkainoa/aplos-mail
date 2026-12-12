@@ -137,7 +137,6 @@ describe('finishOnboarding to: settings.ai', () => {
   test('finishTo: every other way out hands over with no destination', () => {
     const cases: [string, FlowState, FlowEvent][] = [
       ['Skip setup on Welcome', initialFlow(), { type: 'skip' }],
-      ['Esc on Welcome (Skip setup)', initialFlow(), { type: 'esc' }],
       ['Try demo mail on Accounts', runFlow([{ type: 'next' }]).state, { type: 'demoLoaded' }],
       ['Finish setup with nothing to sync', atKeys(), { type: 'next' }],
       ['Open Aplos on first sync', atFirstSync(), { type: 'open' }],

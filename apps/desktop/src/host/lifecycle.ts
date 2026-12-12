@@ -10,16 +10,20 @@
 export interface SessionFacts {
   /** Any account exists, demo accounts included. */
   readonly hasAccounts: boolean;
-  readonly setup: { readonly completedAt?: number; readonly skippedAt?: number };
+  readonly setup: {
+    readonly startedAt?: number;
+    readonly completedAt?: number;
+    readonly skippedAt?: number;
+  };
 }
 
-/** First run is no account and no recorded finish or skip, so "Skip setup" with zero accounts never reopens it. */
+/**
+ * First run is either no accounts yet, or an onboarding session that was started and never finished or intentionally
+ * skipped. Closing the app mid-onboarding therefore resumes onboarding on the next launch.
+ */
 export function isFirstRun(facts: SessionFacts): boolean {
-  return (
-    !facts.hasAccounts &&
-    facts.setup.completedAt === undefined &&
-    facts.setup.skippedAt === undefined
-  );
+  if (facts.setup.completedAt !== undefined || facts.setup.skippedAt !== undefined) return false;
+  return !facts.hasAccounts || facts.setup.startedAt !== undefined;
 }
 
 /**
@@ -269,6 +273,7 @@ export function focusOauthReturnWindow(
 
 export function createOnboarding(deps: OnboardingDeps): OnboardingController {
   let win: WindowPort | undefined;
+  let winMode: OnboardingMode = 'first';
   let ended = false;
   let handoff: Promise<void> | undefined;
 
@@ -282,14 +287,14 @@ export function createOnboarding(deps: OnboardingDeps): OnboardingController {
     target.focus();
   }
 
-  function onboardingClosed(closed: WindowPort) {
+  function onboardingClosed(closed: WindowPort, mode: OnboardingMode) {
     if (win === closed) win = undefined;
     // Once per window, and not when the renderer already ended setup itself.
     if (!ended) void deps.endSetup().catch(() => {});
     ended = false;
-    // Closing the welcome window must not leave the app with no window at all.
-    // (The mail window shows itself on its own first paint.)
-    if (!deps.isQuitting() && !alive(deps.currentMail())) deps.createMail();
+    // Closing a first-run onboarding window without completing or explicitly skipping never sneaks into the mail
+    // window: reopening or activating the app brings onboarding back. Review mode keeps the existing fallback.
+    if (mode !== 'first' && !deps.isQuitting() && !alive(deps.currentMail())) deps.createMail();
   }
 
   function open(mode: OnboardingMode) {
@@ -301,8 +306,9 @@ export function createOnboarding(deps: OnboardingDeps): OnboardingController {
     if (mode === 'first' && alive(deps.currentMail())) return;
     const created = deps.createOnboarding(mode);
     win = created;
+    winMode = mode;
     ended = false;
-    created.onClosed(() => onboardingClosed(created));
+    created.onClosed(() => onboardingClosed(created, winMode));
   }
 
   function reveal(mail: WindowPort, done: () => void, to?: FinishDestination) {

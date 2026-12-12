@@ -21,7 +21,9 @@ function known(name: string): HomeSection | undefined {
 }
 
 /** A section the owner added in the `home` block reads as its name in words: `bigClients` is "Big clients". */
-export function sectionLabel(name: string): string {
+export function sectionLabel(name: string, overrides?: Readonly<Record<string, string>>): string {
+  const custom = overrides?.[name];
+  if (custom) return custom;
   const label = known(name)?.label;
   if (label) return label;
   const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ');

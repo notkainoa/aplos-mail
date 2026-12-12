@@ -399,8 +399,16 @@ export function account(fx: Fixture) {
       };
     },
 
-    'Setup/begin': () => {
+    'Setup/begin': ({ origin }) => {
       fx.setupId = fx.id('setup');
+      if (origin === 'onboarding') {
+        const meta = must(fx.store, 'Meta', 'meta');
+        if (meta.setup.startedAt === undefined) {
+          fx.write({ kind: 'Setup/begin' }, tx =>
+            tx.put('Meta', { ...meta, setup: { ...meta.setup, startedAt: fx.now } }),
+          );
+        }
+      }
       return { setupId: fx.setupId };
     },
     'Setup/end': ({ reason }) => {

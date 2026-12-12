@@ -53,8 +53,12 @@ export const Session = z.object({
   ),
   /** Any account exists, demo accounts included, so main chooses the onboarding or the mail window. */
   hasAccounts: z.boolean(),
-  /** First-run facts: onboarding opens only when neither is set, so "Skip setup" with zero accounts does not reopen it forever. */
-  setup: z.object({ completedAt: z.optional(EpochMs), skippedAt: z.optional(EpochMs) }),
+  /** First-run facts: onboarding stays open until completed or explicitly skipped. */
+  setup: z.object({
+    startedAt: z.optional(EpochMs),
+    completedAt: z.optional(EpochMs),
+    skippedAt: z.optional(EpochMs),
+  }),
   /** The engine's clock, which follows `APLOS_NOW` under test; the renderer's `useNow()` starts from it. */
   now: EpochMs,
   device: z.object({ id: line(200), name: line(200) }),

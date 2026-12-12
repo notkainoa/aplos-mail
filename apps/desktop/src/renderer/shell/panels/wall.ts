@@ -69,6 +69,9 @@ export interface PanelCore {
   /** The home order, once the core knows it. */
   sections?(): readonly string[] | undefined;
   onSections?(listener: (sections: readonly string[]) => void): () => void;
+  /** Optional display labels for sections (for example, `needsYou: 'Inbox'` when AI sorting is off). */
+  sectionLabels?(): Readonly<Record<string, string>> | undefined;
+  onSectionLabels?(listener: (labels: Readonly<Record<string, string>>) => void): () => void;
 }
 
 /** Why a message did not cross; never the message itself. */
@@ -253,6 +256,25 @@ export function createPanelWall(options: WallOptions): PanelWall {
     return record;
   }
 
+  let lastOrder: string[] | undefined;
+  let lastLabelsKey = '';
+
+  function grantedLabels(
+    labels: Readonly<Record<string, string>> | undefined,
+  ): Record<string, string> | undefined {
+    if (!labels) return undefined;
+    const out: Record<string, string> = {};
+    for (const [section, label] of Object.entries(labels)) {
+      if (sectionGranted(grant, section)) out[section] = label;
+    }
+    return out;
+  }
+
+  function labelsKey(labels: Record<string, string> | undefined): string {
+    if (!labels) return '';
+    return JSON.stringify(Object.entries(labels).sort(([a], [b]) => a.localeCompare(b)));
+  }
+
   function hello(panel: string) {
     if (panel !== manifest.name) return drop('wrongPanel');
     if (greeted) return undefined;
@@ -268,12 +290,39 @@ export function createPanelWall(options: WallOptions): PanelWall {
       const nextKey = orderKey(visibleOrder);
       if (nextKey === lastSectionsKey) return;
       lastSectionsKey = nextKey;
-      send({ v, type: 'sections', sections: visibleOrder });
+      lastOrder = visibleOrder;
+      const visibleLabels = grantedLabels(core.sectionLabels?.());
+      lastLabelsKey = labelsKey(visibleLabels);
+      send({
+        v,
+        type: 'sections',
+        sections: visibleOrder,
+        ...(visibleLabels ? { sectionLabels: visibleLabels } : {}),
+      });
     });
     if (onSections) unsubscribes.push(onSections);
+    const onSectionLabels = core.onSectionLabels?.(labels => {
+      const visibleLabels = grantedLabels(labels);
+      const nextLabelsKey = labelsKey(visibleLabels);
+      if (nextLabelsKey === lastLabelsKey) return;
+      lastLabelsKey = nextLabelsKey;
+      const visibleOrder = lastOrder ?? grantedOrder(core.sections?.() ?? []);
+      send({
+        v,
+        type: 'sections',
+        sections: visibleOrder,
+        ...(visibleLabels ? { sectionLabels: visibleLabels } : {}),
+      });
+    });
+    if (onSectionLabels) unsubscribes.push(onSectionLabels);
     const order = core.sections?.();
     const initialOrder = order ? grantedOrder(order) : undefined;
-    if (initialOrder) lastSectionsKey = orderKey(initialOrder);
+    if (initialOrder) {
+      lastSectionsKey = orderKey(initialOrder);
+      lastOrder = initialOrder;
+    }
+    const initialLabels = grantedLabels(core.sectionLabels?.());
+    lastLabelsKey = labelsKey(initialLabels);
     send({
       v,
       type: 'init',
@@ -282,6 +331,7 @@ export function createPanelWall(options: WallOptions): PanelWall {
       theme: core.theme(),
       density: core.density(),
       ...(initialOrder ? { sections: initialOrder } : {}),
+      ...(initialLabels ? { sectionLabels: initialLabels } : {}),
     });
     options.onGreeted?.();
     if (shown !== undefined) void showNow(shown);

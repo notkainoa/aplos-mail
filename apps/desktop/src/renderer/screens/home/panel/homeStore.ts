@@ -17,6 +17,8 @@ export interface TakenRow {
 export interface HomeStore {
   /** Home order: the core's, or the four defaults until it sends one. */
   order: readonly string[];
+  /** Core-supplied display label overrides (for example, `needsYou: 'Inbox'` when AI sorting is off). */
+  sectionLabels: Readonly<Record<string, string>>;
   readonly sections: Map<string, PanelRecord[]>;
   readonly loaded: Set<string>;
   readonly readErrors: Map<string, string>;
@@ -36,6 +38,7 @@ export interface HomeStore {
 export function createHomeStore(): HomeStore {
   return {
     order: DEFAULT_ORDER,
+    sectionLabels: {},
     sections: new Map(DEFAULT_ORDER.map(name => [name, []])),
     loaded: new Set(),
     readErrors: new Map(),
@@ -52,6 +55,10 @@ export function createHomeStore(): HomeStore {
 
 function shows(store: HomeStore, record: PanelRecord): boolean {
   return record.treatment !== 'hidden' && store.sections.has(record.section);
+}
+
+export function setSectionLabels(store: HomeStore, labels: Readonly<Record<string, string>>): void {
+  store.sectionLabels = { ...labels };
 }
 
 /** The core's home order. Returns the sections that are new, to be read; a section that left takes its rows along. */

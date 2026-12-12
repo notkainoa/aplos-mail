@@ -63,6 +63,8 @@ export interface HomeListProps {
   /** The rows in the bulk pick. */
   readonly picked: ReadonlySet<ThreadId>;
   readonly handlers: HomeListHandlers;
+  /** False when AI sorting is inactive: labels the top section Inbox instead of Do now. */
+  readonly aiActive?: boolean;
 }
 
 const SECTION_LABELS = {
@@ -174,6 +176,7 @@ function DoNow(props: HomeListProps) {
   return (
     <ListGroup
       header={headerOf(section, {
+        ...(props.aiActive === false ? { label: 'Inbox' } : {}),
         count: Math.max(0, listed),
         waitingNew: section.waiting,
         action: oneByOneAction(props),
@@ -255,7 +258,7 @@ export function HomeList(props: HomeListProps) {
   const keyed = useKeyPressed(cleared);
   const binding: ListboxBinding = {
     id: LIST_ID,
-    label: 'Home',
+    label: props.aiActive === false ? 'Inbox' : 'Home',
     activeDescendantId: activeDomId(props.cursorKey),
   };
   return (

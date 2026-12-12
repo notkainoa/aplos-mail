@@ -237,7 +237,7 @@ export function reduceFlow(state: FlowState, event: FlowEvent): FlowResult {
     case 'retryHandoff':
       return same(state);
     case 'esc':
-      if (state.step === 'welcome') return finish(state, 'skipped');
+      if (state.step === 'welcome') return same(state);
       if (state.step === 'firstSync') return finish(state, 'finished');
       return same({ ...state, step: PREVIOUS[state.step] ?? state.step });
     case 'back': {
@@ -312,7 +312,7 @@ export function flowView(state: FlowState): FlowView {
   const esc: EscIntent = state.ended
     ? 'none'
     : step === 'welcome'
-      ? 'skipSetup'
+      ? 'none'
       : step === 'firstSync'
         ? 'openAplos'
         : 'back';

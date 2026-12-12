@@ -244,7 +244,7 @@ export function Ai({ data, view, actions }: SectionProps) {
             <Switch
               label="Summarize in the background"
               labelledBy={id}
-              checked={settings.ai.background}
+              checked={settings.ai.background && consent.state === 'granted'}
               onChange={on => actions.setBackground(on)}
             />
           )}
@@ -263,6 +263,18 @@ export function Ai({ data, view, actions }: SectionProps) {
                 placement="settings"
                 onAction={() => actions.openConsentCard()}
               />
+            ) : settings.ai.background && consent.state === 'off' && !view.consentCard ? (
+              <div className="settings-notice" role="status">
+                <Text variant="small" tone="ink-2">
+                  Background sorting and summaries are paused until you allow them.
+                </Text>
+                <Button
+                  variant="text"
+                  size="sm"
+                  label="Review and allow"
+                  onPress={() => actions.openConsentCard()}
+                />
+              </div>
             ) : undefined
           }
         />

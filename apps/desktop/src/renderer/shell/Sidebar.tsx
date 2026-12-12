@@ -12,7 +12,7 @@ import type { PuckItem } from '../ui/props';
 import {
   FOOTER_PLACES,
   MAIL_PLACES,
-  TOP_PLACES,
+  topPlaces,
   placeRoute,
   placeScreen,
   currentPlace,
@@ -49,6 +49,8 @@ export interface SidebarProps {
   readonly accountSwitcher: ReactNode;
   /** The status slot. */
   readonly status: ReactNode;
+  /** False when AI sorting is inactive: renames the Home place to Inbox. */
+  readonly aiActive?: boolean;
 }
 
 function toItems(
@@ -102,6 +104,7 @@ export function Sidebar({
   onToggleSidebar,
   accountSwitcher,
   status,
+  aiActive = true,
 }: SidebarProps) {
   const { from } = useOpenThreadContext();
   const current = currentPlace(screen, useSettingsSection());
@@ -138,7 +141,7 @@ export function Sidebar({
           />
         </div>
       </div>
-      <PlaceGroup label="Places" places={TOP_PLACES} {...group} />
+      <PlaceGroup label="Places" places={topPlaces(aiActive)} {...group} />
       <NavHead label="Mail" id={MAIL_HEAD_ID} />
       <PlaceGroup label="Mail" places={MAIL_PLACES} {...group} />
       <PanelPlaces screen={screen} onNavigate={onNavigate} />

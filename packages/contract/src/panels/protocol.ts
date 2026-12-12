@@ -280,6 +280,8 @@ export const CoreToPanel = z.discriminatedUnion('type', [
     density: openEnum(['roomy', 'comfortable', 'compact']),
     /** The granted sections in home order (the `home` block's), when the core knows it; absent, the panel's own. */
     sections: z.optional(z.array(SectionName)),
+    /** Optional display labels the core sets for sections (for example, `needsYou: 'Inbox'` when AI sorting is off). */
+    sectionLabels: z.optional(z.record(SectionName, line(100))),
     /** Absent when the core has nothing to say: Home shows inbox zero when empty. */
     status: z.optional(PanelStatus),
   }),
@@ -316,8 +318,13 @@ export const CoreToPanel = z.discriminatedUnion('type', [
   /** The panel puts its copy back and shows `reason` with Retry ("Couldn't mark Done."). */
   z.object({ v, type: z.literal('refused'), id: OpId, reason: line(300) }),
   z.object({ v, type: z.literal('changed'), changes: z.array(RecordChange) }),
-  /** The home order changed (the owner edited the `home` block, or a section gained its first conversation). */
-  z.object({ v, type: z.literal('sections'), sections: z.array(SectionName) }),
+  /** The home order or section labels changed (the owner edited the `home` block, or AI sorting turned on/off). */
+  z.object({
+    v,
+    type: z.literal('sections'),
+    sections: z.array(SectionName),
+    sectionLabels: z.optional(z.record(SectionName, line(100))),
+  }),
   /** The reader closed this conversation; a panel going one by one (S) opens the next. */
   z.object({ v, type: z.literal('readerClosed'), ...Conversation }),
   /** First sync's state changed. */

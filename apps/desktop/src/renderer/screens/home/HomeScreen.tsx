@@ -43,6 +43,8 @@ import { usePanels } from '../../shell/panels/installs';
 import { loadablePanel } from '../../shell/panels/open';
 import { accountsAreKnown, HomeEmpty } from './HomeStates';
 import { HomePanelHost } from './HomePanelHost';
+import { HomeAiNotice } from './HomeAiNotice';
+import { isAiSortingActive, useAiSortingStatus } from '../../data/ai-sorting';
 import { HOME_PANEL_MANIFEST } from './panel/homePanelManifest';
 import {
   activeDomId,
@@ -212,6 +214,8 @@ function HomeBody({ accountId, onOpen, onOneByOne }: HomeScreenProps) {
   const status = useStatus(accountId);
   const undoTop = useUndoTop();
   const density = densityOf(useSettings()?.ui.density);
+  const aiStatus = useAiSortingStatus();
+  const aiActive = isAiSortingActive(aiStatus);
 
   const rowOf = useCallback((id: ThreadId) => home.rows.get(id), [home.rows]);
   const layout = orderLayout(layoutOf(home), rowOf, hold.isHeld);
@@ -342,6 +346,7 @@ function HomeBody({ accountId, onOpen, onOneByOne }: HomeScreenProps) {
   if (home.status === 'opening') return null;
   return (
     <div className="aplos-list-column" data-screen="home" {...pointer}>
+      <HomeAiNotice status={aiStatus} />
       <HomeList
         view={home}
         layout={layout}
@@ -351,6 +356,7 @@ function HomeBody({ accountId, onOpen, onOneByOne }: HomeScreenProps) {
         demoted={lowOpen}
         picked={pick.bulk.selection.picked}
         handlers={handlers}
+        aiActive={aiActive}
       />
       <CommitTemplates forwardedRef={templates} />
       <BulkMenu menu={bulkMenu} />

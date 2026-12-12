@@ -206,15 +206,22 @@ test('window race: a second instance (activate or open) during onboarding never 
   assert.equal(log.mail.length, 0);
 });
 
-test('window race: closing onboarding before the renderer loads ends setup once and still leaves a window', async () => {
-  const { controller, log, mailWindow } = harness();
+test('window race: closing first-run onboarding before finishing ends setup without sneaking into mail', async () => {
+  const { controller, log } = harness();
   controller.start(fresh, { atLogin: false });
   log.onboarding[0].destroy(); // closed before ready-to-show
   await Promise.resolve();
   assert.equal(log.ends, 1);
-  assert.equal(log.mail.length, 1, 'the mail window opens so the app is never left with no window');
-  assert.equal(mailWindow()?.shows, 0, 'and shows itself on its own first paint, not before');
+  assert.equal(log.mail.length, 0, 'closing first-run onboarding does not open the mail window');
   assert.equal(controller.isOpen(), false);
+  assert.equal(controller.activate(fresh), 'open-onboarding');
+});
+
+test('isFirstRun stays true when onboarding started and an account was added before finishing or skipping', () => {
+  assert.equal(isFirstRun({ hasAccounts: true, setup: { startedAt: 1 } }), true);
+  assert.equal(isFirstRun({ hasAccounts: true, setup: { startedAt: 1, completedAt: 2 } }), false);
+  assert.equal(isFirstRun({ hasAccounts: true, setup: { startedAt: 1, skippedAt: 2 } }), false);
+  assert.equal(isFirstRun({ hasAccounts: true, setup: {} }), false);
 });
 
 test('Setup/end: skipped when the renderer already ended setup, and a rejection is swallowed', async () => {

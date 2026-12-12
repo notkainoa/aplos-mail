@@ -10,6 +10,7 @@ import type { PanelGrant, PanelKeys } from '@aplos/contract/panels/protocol';
 import { chordId, focusKindOf } from '../../commands/keys';
 import type { Registry } from '../../commands/registry';
 import { api, subscribeRecords, useSettings, type ThreadId } from '../../data';
+import { isAiSortingActive, useAiSortingStatus } from '../../data/ai-sorting';
 import {
   dismissToast,
   openCompose,
@@ -28,6 +29,7 @@ import type { Confirmation } from '../lists/listActions';
 import { ListConfirm } from '../lists/ListStates';
 import { replayChord } from '../reader/ReaderPanelHost';
 import { undoOperation } from '../undoOperation';
+import { HomeAiNotice } from './HomeAiNotice';
 import type { OpenHow } from './homeActions';
 import { densityOf } from './homeRows';
 import { createHomeCore } from './live/homeCore';
@@ -64,6 +66,7 @@ export interface HomePanelHostProps {
 interface Latest {
   readonly registry: Pick<Registry, 'bindingsFor'>;
   readonly density: ReturnType<typeof densityOf>;
+  readonly sectionLabels: Readonly<Record<string, string>>;
   readonly onOpen?: HomePanelHostProps['onOpen'];
   readonly onOneByOne?: HomePanelHostProps['onOneByOne'];
 }
@@ -73,6 +76,7 @@ function useHomeCore(
   latest: { readonly current: Latest },
   root: { current: HTMLElement | null },
   forwarded: { current: PanelKeyContext | null },
+  labelListeners: { readonly current: Set<(labels: Readonly<Record<string, string>>) => void> },
 ) {
   return useMemo(
     () =>
@@ -94,8 +98,15 @@ function useHomeCore(
         keys: () => homeKeysOf(latest.current.registry),
         theme: () => liveTheme(),
         density: () => latest.current.density,
+        sectionLabels: () => latest.current.sectionLabels,
+        onSectionLabels: listener => {
+          labelListeners.current.add(listener);
+          return () => {
+            labelListeners.current.delete(listener);
+          };
+        },
       }),
-    [feed, latest, root, forwarded],
+    [feed, latest, root, forwarded, labelListeners],
   );
 }
 
@@ -116,11 +127,21 @@ export function canFocusHomeFrame(
   return !active.closest?.('[data-kind="dock"]');
 }
 
+const NO_SECTION_LABELS: Readonly<Record<string, string>> = {};
+const INBOX_SECTION_LABELS: Readonly<Record<string, string>> = { needsYou: 'Inbox' };
+
 export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps) {
   const { registry } = useShellRegistry();
   const density = densityOf(useSettings()?.ui.density);
-  const latest = useRef<Latest>({ registry, density, onOpen, onOneByOne });
-  latest.current = { registry, density, onOpen, onOneByOne };
+  const aiStatus = useAiSortingStatus();
+  const aiActive = isAiSortingActive(aiStatus);
+  const sectionLabels = aiActive ? NO_SECTION_LABELS : INBOX_SECTION_LABELS;
+  const labelListeners = useRef(new Set<(labels: Readonly<Record<string, string>>) => void>());
+  const latest = useRef<Latest>({ registry, density, sectionLabels, onOpen, onOneByOne });
+  latest.current = { registry, density, sectionLabels, onOpen, onOneByOne };
+  useEffect(() => {
+    for (const listener of labelListeners.current) listener(sectionLabels);
+  }, [sectionLabels]);
   const root = useRef<HTMLDivElement>(null);
   const forwarded = useRef<PanelKeyContext | null>(null);
   const wall = useRef<PanelWall | null>(null);
@@ -143,7 +164,7 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
     [feed],
   );
 
-  const core = useHomeCore(feed, latest, root, forwarded);
+  const core = useHomeCore(feed, latest, root, forwarded, labelListeners);
   const commands = useMemo(
     () =>
       createHomePanelCommands({
@@ -201,6 +222,7 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
       data-ready={ready ? 'true' : 'false'}
       ref={root}
     >
+      <HomeAiNotice status={aiStatus} />
       <PanelFrame
         key={key}
         manifest={shown.manifest}

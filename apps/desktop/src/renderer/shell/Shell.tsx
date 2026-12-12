@@ -23,6 +23,7 @@ import {
   useSettings,
 } from '../data';
 import { useRecordCounts } from '../data/records';
+import { isAiSortingActive, useAiSortingStatus } from '../data/ai-sorting';
 // ui-ask's index also pulls the hosts' stylesheets, which node's test runner cannot load; the store module is
 // css-free and is the same object the index re-exports.
 import { askStore } from '../screens/ask/askStore';
@@ -398,6 +399,8 @@ export interface ShellLayoutProps {
   readonly accountSwitcher: ReactNode;
   readonly status: ReactNode;
   readonly header: PaneHeaderProps;
+  /** False when AI sorting is inactive: labels the primary place Inbox. */
+  readonly aiActive?: boolean;
   /** The toast stack, mounted inside the pane. */
   readonly toasts: ReactNode;
   /** The dock's content (DESIGN 7.7); mounted as the second pane beside the main one. */
@@ -442,7 +445,7 @@ const NOTCH_FILL = `M0 0H157V8${NOTCH_EDGE.slice('M157 8'.length)}H0Z`;
 
 /** The shell's frame drawn from plain props: kept apart from the data hooks so the harness can draw any state. */
 export function ShellLayout(props: ShellLayoutProps) {
-  const { screen, counts, minimised, onNavigate, children, chrome } = props;
+  const { screen, counts, minimised, onNavigate, children, chrome, aiActive = true } = props;
   // A collapsed sidebar leaves a thin strip with just the toggle; minimised ignores the flag (its ☰ owns the menu).
   const collapsed = chrome.collapsed && !minimised;
   return (
@@ -476,7 +479,7 @@ export function ShellLayout(props: ShellLayoutProps) {
           </div>
         </div>
       ) : minimised ? (
-        <MinimisedNav screen={screen} counts={counts} onNavigate={onNavigate} />
+        <MinimisedNav screen={screen} counts={counts} onNavigate={onNavigate} aiActive={aiActive} />
       ) : (
         <Sidebar
           screen={screen}
@@ -486,10 +489,15 @@ export function ShellLayout(props: ShellLayoutProps) {
           onToggleSidebar={props.onToggleSidebar}
           accountSwitcher={props.accountSwitcher}
           status={props.status}
+          aiActive={aiActive}
         />
       )}
       <div className="aplos-shell__row">
-        <Pane kind="main" label={screenLabel(screen)} header={props.header}>
+        <Pane
+          kind="main"
+          label={screen === 'home' && !aiActive ? 'Inbox' : screenLabel(screen)}
+          header={props.header}
+        >
           <div className="aplos-screen">{children}</div>
           {props.toasts}
         </Pane>
@@ -543,6 +551,7 @@ function ShellFrame({ renderScreen, renderDock }: ShellProps) {
   }, [scope, accounts, accountsLoaded]);
   const counts = useCounts(scope ?? undefined);
   const recordCounts = useRecordCounts(scope ?? undefined);
+  const aiActive = isAiSortingActive(useAiSortingStatus());
   const settings = useSettings();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -653,6 +662,7 @@ function ShellFrame({ renderScreen, renderDock }: ShellProps) {
         screen={screen}
         counts={placeCounts(counts.counts, recordCounts, counts.hidden)}
         minimised={minimised}
+        aiActive={aiActive}
         chrome={chrome}
         mac={mac}
         onNavigate={navigate}

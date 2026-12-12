@@ -32,6 +32,8 @@ export interface HomeCoreDeps {
   keys(): PanelKeys;
   theme(): PanelTheme;
   density(): Density;
+  sectionLabels?(): Readonly<Record<string, string>>;
+  onSectionLabels?(listener: (labels: Readonly<Record<string, string>>) => void): () => void;
 }
 
 interface HomeToast {
@@ -114,5 +116,7 @@ export function createHomeCore(deps: HomeCoreDeps): ApiCore {
     onChange: listener => feed.onChange(listener),
     sections: () => feed.sections(),
     onSections: listener => feed.onSections(listener),
+    ...(deps.sectionLabels ? { sectionLabels: deps.sectionLabels } : {}),
+    ...(deps.onSectionLabels ? { onSectionLabels: deps.onSectionLabels } : {}),
   };
 }

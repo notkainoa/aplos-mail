@@ -127,8 +127,22 @@ function status(_args: Input<'Setup/status'>, ctx: MethodContext): Output<'Setup
   };
 }
 
-function begin(_args: Input<'Setup/begin'>, ctx: MethodContext): Output<'Setup/begin'> {
-  setupId = hexId(ctx.services.randomBytes, 'setup');
+function begin(args: Input<'Setup/begin'>, ctx: MethodContext): Output<'Setup/begin'> {
+  const { store, clock, randomBytes } = ctx.services;
+  setupId = hexId(randomBytes, 'setup');
+  if (args.origin === 'onboarding') {
+    const already = store.read(
+      q =>
+        q.get<{ value: string }>('SELECT value FROM meta WHERE key = ?', 'setup.startedAt')?.value,
+    );
+    if (already === undefined) {
+      store.commit({
+        opId: hexId(randomBytes, 'setup-begin'),
+        origin: 'local',
+        writes: [{ kind: 'meta', key: 'setup.startedAt', value: String(clock.now()) }],
+      });
+    }
+  }
   return { setupId };
 }
 

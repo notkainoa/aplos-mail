@@ -76,11 +76,17 @@ describe('steps and keys', () => {
     assert.equal(reduceFlow(at('keys'), { type: 'esc' }).state.step, 'firstLook');
   });
 
-  test('keys-onb-esc-ladder: Esc on Welcome is Skip setup', () => {
-    const out = reduceFlow(initialFlow(), { type: 'esc' });
-    assert.deepEqual(out.effects, [{ type: 'setupEnd', reason: 'skipped' }, { type: 'handoff' }]);
-    assert.equal(flowView(initialFlow()).esc, 'skipSetup');
+  test('keys-onb-esc-ladder: Esc on Welcome does not skip setup; explicit skip does', () => {
+    const escOut = reduceFlow(initialFlow(), { type: 'esc' });
+    assert.deepEqual(escOut.effects, []);
+    assert.equal(escOut.state.step, 'welcome');
+    assert.equal(flowView(initialFlow()).esc, 'none');
     assert.equal(flowView(initialFlow()).welcome, true);
+    const skipOut = reduceFlow(initialFlow(), { type: 'skip' });
+    assert.deepEqual(skipOut.effects, [
+      { type: 'setupEnd', reason: 'skipped' },
+      { type: 'handoff' },
+    ]);
   });
 
   test('F8: Esc on first sync opens Aplos (finished)', () => {
@@ -279,7 +285,7 @@ describe('close-at-any-moment matrix (plan 30 U8 acceptance 2; F1, F2)', () => {
 
   test('a failed handoff can be retried with Return or Esc, without a second Setup/end', () => {
     const out = runFlow([
-      { type: 'esc' },
+      { type: 'skip' },
       { type: 'handoffFailed' },
       { type: 'esc' },
       { type: 'handoffFailed' },
