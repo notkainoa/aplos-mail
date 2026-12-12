@@ -74,6 +74,7 @@ export const SETTING_ROWS: readonly RowSpec[] = [
   // AI
   row('ai', 'ask', 'Ask provider and model', ['groq', 'model', 'ai']),
   row('ai', 'summaries', 'Summaries provider and model', ['groq', 'model', 'ai']),
+  row('ai', 'sorting', 'Sorting provider and model', ['groq', 'model', 'sort', 'sections']),
   row('ai', 'drafts', 'Drafts provider and model', ['groq', 'model', 'ai']),
   row('ai', 'plans', 'Plans provider and model', ['groq', 'model', 'ai']),
   row('ai', 'voice', 'Voice provider and model', ['dictation', 'speech', 'whisper', 'transcribe']),

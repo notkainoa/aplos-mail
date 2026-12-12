@@ -5,6 +5,9 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   accountRows,
+  backgroundAllLocal,
+  backgroundConsentTarget,
+  backgroundLine,
   backgroundPlan,
   capNote,
   capPatch,
@@ -15,6 +18,7 @@ import {
   featureRows,
   featurePatch,
   hostedRows,
+  HOW_MAIL_IS_USED,
   inversePatch,
   keySourceLine,
   leaseLine,
@@ -23,6 +27,7 @@ import {
   mergePatch,
   navItems,
   notifyRows,
+  preloadFeatureProviders,
   queueRows,
   reconnectKind,
   removeDisabledReason,
@@ -287,6 +292,24 @@ describe('AI: key source, Remove, providers', () => {
     assert.deepEqual([...voice.modelOptions], ['whisper-large-v3-turbo', 'whisper-large-v3']);
   });
 
+  test('Sorting sits after Summaries and is Groq when Settings has no choice; a pick writes it', () => {
+    const settings = baseSettings();
+    assert.equal(settings.ai.features.sorting, undefined);
+    const rows = featureRows(settings, providers(), models());
+    assert.deepEqual(
+      rows.map(r => r.feature),
+      ['ask', 'summaries', 'sorting', 'drafts', 'plans', 'voice'],
+    );
+    const sorting = rows.find(r => r.feature === 'sorting')!;
+    assert.equal(sorting.provider, 'groq');
+    assert.equal(sorting.model, 'openai/gpt-oss-20b');
+    assert.ok(!sorting.modelOptions.includes('whisper-large-v3-turbo'), 'no speech models');
+    const choice = { provider: 'openai' as const, model: 'gpt-5-mini' };
+    const patch = featurePatch(settings, 'sorting', choice);
+    assert.deepEqual(patch.ai?.features?.sorting, choice);
+    assert.deepEqual(patch.ai?.features?.summaries, settings.ai.features.summaries);
+  });
+
   test('changing a provider resets the model to its first one and writes both fields; no model means no change', () => {
     const settings = baseSettings();
     const next = cascadeChoice(
@@ -332,6 +355,25 @@ describe('AI: key source, Remove, providers', () => {
       ['noProvider'],
     );
     assert.match(notices[0].text, /No AI provider is set up/);
+    assert.match(notices[0].text, /summaries, sorting, drafts and Ask/);
+    assert.match(HOW_MAIL_IS_USED[0]!.body, /Ask, Summaries, Sorting, Drafts or Plans/);
+  });
+
+  test('preloadFeatureProviders includes Groq when sorting is omitted or undefined without throwing', () => {
+    const ollama = { provider: 'ollama', model: 'llama3.2:3b' };
+    const omitted = {
+      ask: ollama,
+      summaries: ollama,
+      drafts: ollama,
+      plans: ollama,
+      voice: ollama,
+    };
+    assert.deepEqual(preloadFeatureProviders(omitted), ['ollama', 'groq']);
+    assert.deepEqual(preloadFeatureProviders({ ...omitted, sorting: undefined }), [
+      'ollama',
+      'groq',
+    ]);
+    assert.deepEqual(preloadFeatureProviders({ ...omitted, sorting: ollama }), ['ollama']);
   });
 
   test('an unknown stored provider id passes through to the picker instead of becoming Groq', () => {
@@ -352,7 +394,7 @@ describe('AI: key source, Remove, providers', () => {
 
   test('removing a key names the features that will stop', () => {
     const c = removeKeyConfirm(baseSettings(), 'groq');
-    assert.match(c.consequence, /Ask, Summaries, Drafts, Plans and Voice will stop/);
+    assert.match(c.consequence, /Ask, Summaries, Sorting, Drafts, Plans and Voice will stop/);
     assert.match(removeKeyConfirm(baseSettings(), 'openai').consequence, /^The key is deleted/);
   });
 });
@@ -374,6 +416,87 @@ describe('consent re-review and the background switch', () => {
     assert.deepEqual(backgroundPlan(consent({ needsReconsent: true }), true), ['openCard']);
     assert.deepEqual(backgroundPlan(consent({ granted: false }), true), ['openCard']);
     assert.deepEqual(backgroundPlan(consent(), false), ['disable', 'revoke']);
+  });
+
+  test('consentView and backgroundConsentTarget surface a cloud or changed Sorting provider honestly', () => {
+    const base = baseSettings();
+    const list = providers();
+    const ollama = { provider: 'ollama', model: 'llama3.2:3b' };
+    const openai = { provider: 'openai', model: 'gpt-5-mini' };
+
+    // Summaries is local Ollama while Sorting is cloud Groq (omitted → default) or OpenAI.
+    const localSummariesCloudSorting = {
+      ...base,
+      ai: {
+        ...base.ai,
+        features: {
+          ...base.ai.features,
+          summaries: ollama,
+          plans: ollama,
+          drafts: ollama,
+          sorting: openai,
+        },
+      },
+    };
+    assert.deepEqual(
+      backgroundConsentTarget(consent({ granted: false }), localSummariesCloudSorting, list),
+      openai,
+    );
+    assert.deepEqual(
+      consentView(
+        consent({ needsReconsent: true, provider: 'ollama', model: 'llama3.2:3b' }),
+        localSummariesCloudSorting,
+        list,
+      ),
+      { state: 'review', provider: 'openai', model: 'gpt-5-mini' },
+    );
+    assert.equal(backgroundAllLocal(localSummariesCloudSorting, list), false);
+    assert.match(backgroundLine(localSummariesCloudSorting), /Ollama and OpenAI/);
+
+    // Summaries stayed Groq while Sorting moved to OpenAI (re-consent triggered by Sorting).
+    const sortingMoved = {
+      ...base,
+      ai: { ...base.ai, features: { ...base.ai.features, sorting: openai } },
+    };
+    assert.deepEqual(consentView(consent({ needsReconsent: true }), sortingMoved, list), {
+      state: 'review',
+      provider: 'openai',
+      model: 'gpt-5-mini',
+    });
+
+    // Summaries stayed Groq while Sorting moved to another Groq model.
+    const sortingModelChanged = {
+      ...base,
+      ai: {
+        ...base.ai,
+        features: {
+          ...base.ai.features,
+          sorting: { provider: 'groq', model: 'llama-3.3-70b-versatile' },
+        },
+      },
+    };
+    assert.deepEqual(consentView(consent({ needsReconsent: true }), sortingModelChanged, list), {
+      state: 'review',
+      provider: 'groq',
+      model: 'llama-3.3-70b-versatile',
+    });
+
+    // Only when every background feature is local does backgroundAllLocal return true.
+    const allLocal = {
+      ...base,
+      ai: {
+        ...base.ai,
+        features: {
+          ...base.ai.features,
+          summaries: ollama,
+          sorting: ollama,
+          plans: ollama,
+          drafts: ollama,
+        },
+      },
+    };
+    assert.equal(backgroundAllLocal(allLocal, list), true);
+    assert.deepEqual(backgroundConsentTarget(consent({ granted: false }), allLocal, list), ollama);
   });
 });
 
@@ -612,7 +735,7 @@ test('modelNames: the catalogue name for an id, nothing for an id that is its ow
 });
 
 describe('one setup notice per blocking provider', () => {
-  test('five features on a provider with no key make one neutral line with Add key', () => {
+  test('six features on a provider with no key make one neutral line with Add key', () => {
     const settings = baseSettings();
     const mixed = providers().map(p =>
       p.id === 'groq' ? { ...p, status: 'missingKey', keySource: 'none' } : p,
@@ -622,9 +745,16 @@ describe('one setup notice per blocking provider', () => {
     assert.equal(notices[0]?.addKeyFor, 'groq');
     assert.match(
       notices[0]!.text,
-      /^Ask, Summaries, Drafts, Plans and Voice use Groq, which needs a key\.$/,
+      /^Ask, Summaries, Sorting, Drafts, Plans and Voice use Groq, which needs a key\.$/,
     );
-    assert.deepEqual(notices[0]?.features, ['ask', 'summaries', 'drafts', 'plans', 'voice']);
+    assert.deepEqual(notices[0]?.features, [
+      'ask',
+      'summaries',
+      'sorting',
+      'drafts',
+      'plans',
+      'voice',
+    ]);
   });
 
   test('a stopped local server says it is not running and never asks for a key', () => {

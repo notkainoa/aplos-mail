@@ -1,8 +1,8 @@
 // Home's record calls over `api.record`: the arguments each method sends, a gone conversation as undefined, and the
-// feed re-read on each `Record` state frame.
+// each records change handed to the feed with the ids it names.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { DataApi } from '../../../src/renderer/data';
+import type { DataApi, RecordsChanged } from '../../../src/renderer/data';
 import {
   followRecords,
   recordCallsFrom,
@@ -63,18 +63,20 @@ test('a conversation that is gone reads as undefined; other failures still throw
   await assert.rejects(broken.get('c1'), /engine away/);
 });
 
-test('each Record state frame asks the feed to read again, until stopped', () => {
-  let frame: (() => void) | undefined;
-  let reads = 0;
-  const stop = followRecords({ changed: () => void (reads += 1) }, listener => {
+test('each records change reaches the feed with the ids it names, until stopped', () => {
+  let frame: ((changed: RecordsChanged) => void) | undefined;
+  const heard: RecordsChanged[] = [];
+  const stop = followRecords({ changed: changed => void heard.push(changed!) }, listener => {
     frame = listener;
     return () => {
       frame = undefined;
     };
   });
-  frame?.();
-  frame?.();
-  assert.equal(reads, 2);
+  const named = { conversationIds: ['acct-1:t1'], accountIds: [] };
+  const account = { conversationIds: [], accountIds: ['acct-1'] };
+  frame?.(named);
+  frame?.(account);
+  assert.deepEqual(heard, [named, account]);
   stop();
   assert.equal(frame, undefined);
 });

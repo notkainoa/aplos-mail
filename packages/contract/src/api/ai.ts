@@ -31,7 +31,7 @@ import {
 } from '../schemas/ai';
 import { SetupStatus } from '../schemas/session';
 import { SectionName } from '../panels/manifest';
-import { PanelRecord, RsvpAnswer } from '../panels/protocol';
+import { BlockOffer, PanelRecord, RsvpAnswer } from '../panels/protocol';
 
 const provider = choice([
   'groq',
@@ -60,13 +60,6 @@ const RecordUndo = z.object({
   conversationId: Id,
   historyId: z.nullable(Count),
   newest: z.nullable(Count),
-});
-/** "Do this for all from this sender / of this kind": the block file a yes would write, as JSON text. */
-const BlockOffer = z.object({
-  scope: choice(['sender', 'kind']),
-  kind: choice(['section', 'treatment']),
-  name: SectionName,
-  block: text(10_000),
 });
 
 export const ai = area('ai', {

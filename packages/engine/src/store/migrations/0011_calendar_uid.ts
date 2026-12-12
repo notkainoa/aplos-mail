@@ -1,7 +1,7 @@
 import type { Migration } from '../migrate';
 
 /*
- * `mail.db` schema 0010, additive (0001 to 0009 are frozen). `events.ical_uid` stores the iCalendar UID (Google
+ * `mail.db` schema 0011, additive (0001 to 0010 are frozen). `events.ical_uid` stores the iCalendar UID (Google
  * `iCalUID`, CalDAV `UID`, Graph `iCalUId`) so a mail conversation carrying a local ICS invite matches its stored
  * calendar event by index instead of scanning event JSON. Backfills existing Google event rows from `data.iCalUID`.
  */
@@ -16,8 +16,8 @@ const statements: string[] = [
   `CREATE INDEX events_ical_uid ON events(calendar_id, ical_uid) WHERE ical_uid IS NOT NULL`,
 ];
 
-export const migration0010: Migration = {
-  version: 10,
+export const migration0011: Migration = {
+  version: 11,
   name: 'calendar_uid',
   sql: statements.join(';\n') + ';\n',
 };

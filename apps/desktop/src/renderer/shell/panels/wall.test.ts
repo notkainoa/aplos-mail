@@ -10,7 +10,13 @@ import { createFakeCore, fakeRecord } from './fake-core';
 import { panelUrl } from './frame';
 import { grantFor } from './grant';
 import { chordKeyInit, coreChord, routePanelKey } from './keys';
-import { createPanelWall, REFUSALS, type DropReason } from './wall';
+import {
+  createPanelWall,
+  MAX_CONFIRMED_PROPOSALS,
+  MAX_PENDING_PROPOSALS,
+  REFUSALS,
+  type DropReason,
+} from './wall';
 
 const manifest = PanelManifest.parse({
   name: 'triage',
@@ -257,6 +263,7 @@ test('refusal: a refused id is judged again on Retry, so an irreversible change 
     depth: 'record',
     irreversible: ['send'],
   });
+  core.drafts.set('d1', { owned: true, conversationId: 'c1' });
   let answers = 0;
   core.apply = async () => {
     answers += 1;
@@ -372,4 +379,103 @@ test('frame: own origin per panel', () => {
   assert.equal(panelUrl('triage'), 'aplos-panel://triage/index.html');
   assert.equal(panelUrl('../etc'), undefined);
   assert.equal(panelUrl('Triage Page'), undefined);
+});
+
+test('propose tracking refuses overflow without evicting pending or confirmed proposal ids', async () => {
+  // 1. Concurrent pending cap refuses overflow and keeps in-flight id collision detection intact.
+  const resolvers: (() => void)[] = [];
+  const pendingCtx = await greeted();
+  pendingCtx.core.apply = () =>
+    new Promise(resolve => {
+      resolvers.push(() => resolve({ ok: true }));
+    });
+  const inFlight: Promise<void>[] = [];
+  for (let i = 0; i < MAX_PENDING_PROPOSALS; i++) {
+    inFlight.push(
+      pendingCtx.send({
+        v: 1,
+        type: 'propose',
+        id: `p-${i}`,
+        action: { op: 'done', conversationId: 'c1' },
+      }),
+    );
+  }
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(resolvers.length, MAX_PENDING_PROPOSALS);
+
+  await pendingCtx.send({
+    v: 1,
+    type: 'propose',
+    id: 'p-overflow',
+    action: { op: 'done', conversationId: 'c1' },
+  });
+  assert.deepEqual(pendingCtx.last(), {
+    v: 1,
+    type: 'refused',
+    id: 'p-overflow',
+    reason: REFUSALS.failed,
+  });
+
+  await pendingCtx.send({
+    v: 1,
+    type: 'propose',
+    id: 'p-0',
+    action: { op: 'trash', conversationId: 'c2' },
+  });
+  assert.deepEqual(pendingCtx.last(), {
+    v: 1,
+    type: 'refused',
+    id: 'p-0',
+    reason: REFUSALS.failed,
+  });
+
+  for (const resolve of resolvers) resolve();
+  await Promise.all(inFlight);
+
+  // 2. Confirmed cap refuses overflow instead of evicting earlier confirmed ids.
+  const confirmedCtx = await greeted();
+  for (let i = 0; i < MAX_CONFIRMED_PROPOSALS; i++) {
+    await confirmedCtx.send({
+      v: 1,
+      type: 'propose',
+      id: `c-${i}`,
+      action: { op: 'done', conversationId: 'c1' },
+    });
+  }
+  assert.equal(confirmedCtx.core.applied.length, MAX_CONFIRMED_PROPOSALS);
+
+  await confirmedCtx.send({
+    v: 1,
+    type: 'propose',
+    id: 'c-overflow',
+    action: { op: 'done', conversationId: 'c1' },
+  });
+  assert.deepEqual(confirmedCtx.last(), {
+    v: 1,
+    type: 'refused',
+    id: 'c-overflow',
+    reason: REFUSALS.failed,
+  });
+
+  // Earliest confirmed id c-0 is STILL deduplicated and rejects fingerprint reuse.
+  await confirmedCtx.send({
+    v: 1,
+    type: 'propose',
+    id: 'c-0',
+    action: { op: 'done', conversationId: 'c1' },
+  });
+  assert.deepEqual(confirmedCtx.last(), { v: 1, type: 'confirmed', id: 'c-0' });
+  await confirmedCtx.send({
+    v: 1,
+    type: 'propose',
+    id: 'c-0',
+    action: { op: 'trash', conversationId: 'c2' },
+  });
+  assert.deepEqual(confirmedCtx.last(), {
+    v: 1,
+    type: 'refused',
+    id: 'c-0',
+    reason: REFUSALS.failed,
+  });
+  assert.equal(confirmedCtx.core.applied.length, MAX_CONFIRMED_PROPOSALS);
 });

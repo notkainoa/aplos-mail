@@ -12,6 +12,8 @@ export interface ChangeLine {
   line: string;
   /** The history entry that puts the file back as it was; absent when Aplos cannot undo it (a file it cannot read). */
   undo?: string;
+  /** True when the file was skipped (broken, unreadable or badly named). */
+  problem?: boolean;
 }
 
 /** What a change did, for its line. */

@@ -67,10 +67,11 @@ export function grant(args: Input<'Consent/grant'>, ctx: MethodContext): Output<
   const { ai, current } = keyOf(ctx);
   // The consent text named the live background picks; a grant binds to what the card showed, not to a
   // provider/model typed in afterwards — mismatch means the consent text changed.
-  const bound = ['summaries', 'plans', 'drafts'] as const;
-  const matches = bound.some(
-    f => ai.features[f].provider === args.provider && ai.features[f].model === args.model,
-  );
+  const bound = ['summaries', 'sorting', 'plans', 'drafts'] as const;
+  const matches = bound.some(f => {
+    const pick = ai.features[f];
+    return pick !== undefined && pick.provider === args.provider && pick.model === args.model;
+  });
   if (!matches)
     throw new ContractError({
       type: 'stateMismatch',
