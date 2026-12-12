@@ -70,7 +70,14 @@ async function fakeModel(script: (body: ChatBody) => Turn) {
 /** How many tool results the run has fed back so far: the script's step counter. */
 const step = (body: ChatBody) => body.messages.filter(m => m.role === 'tool').length;
 
-type Engine = { aplosEngine: { call(m: string, a: unknown): Promise<unknown> } };
+type Engine = {
+  aplosEngine: {
+    call(m: string, a: unknown): Promise<unknown>;
+    subscribe(
+      listener: (frame: { frame?: string; types?: Record<string, unknown> }) => void,
+    ): () => void;
+  };
+};
 
 /** One engine call from the window, the way the renderer makes it; a refusal fails with its own message. */
 async function call<T = unknown>(page: Page, method: string, args: unknown = {}): Promise<T> {
@@ -86,6 +93,33 @@ async function call<T = unknown>(page: Page, method: string, args: unknown = {})
   return out.value as T;
 }
 
+/** Runs `Settings/set` and waits until the renderer's `Settings` store has caught up with the change. */
+async function setSettings(page: Page, args: unknown): Promise<void> {
+  const out = await page.evaluate(async a => {
+    const engine = (window as unknown as Engine).aplosEngine;
+    let resolveFrame!: () => void;
+    const sawFrame = new Promise<void>(resolve => {
+      resolveFrame = resolve;
+    });
+    const unsub = engine.subscribe(frame => {
+      if (frame?.frame === 'state' && frame.types && 'Settings' in frame.types) resolveFrame();
+    });
+    try {
+      await engine.call('Settings/set', a);
+      await sawFrame;
+      // Queues behind SessionStore's own Settings/get refetch on the same MessagePort.
+      await engine.call('Settings/get', {});
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      return { ok: true as const };
+    } catch (error) {
+      return { error: JSON.stringify(error) };
+    } finally {
+      unsub();
+    }
+  }, args);
+  if ('error' in out) throw new Error(`Settings/set: ${out.error}`);
+}
+
 /** Whether `Draft/get` or `Thread/get` still finds the row. */
 async function stillThere(page: Page, method: 'Draft/get' | 'Thread/get', id: string) {
   const got = await call<{ list: unknown[]; notFound: string[] }>(page, method, { ids: [id] });
@@ -96,11 +130,11 @@ const opId = (verb: string) => `s7e-${verb}-${Date.now()}`;
 
 /** The demo mailbox, and Ask (so the sidebar's Aplos agent) on the fake model. */
 async function setUp(page: Page, model?: string) {
-  await expect(page.locator('#root > *')).toBeAttached();
+  await expect(page.getByRole('button', { name: 'Ask' })).toBeVisible();
   await call(page, 'Demo/load');
   if (!model) return;
   const settings = await call<{ ai: { features: Record<string, unknown> } }>(page, 'Settings/get');
-  await call(page, 'Settings/set', {
+  await setSettings(page, {
     opId: opId('settings'),
     patch: {
       ai: {
