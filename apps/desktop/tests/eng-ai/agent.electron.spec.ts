@@ -93,26 +93,49 @@ async function call<T = unknown>(page: Page, method: string, args: unknown = {})
   return out.value as T;
 }
 
-/** Runs `Settings/set` and waits until the renderer's `Settings` store has caught up with the change. */
+/**
+ * Runs a mutating `Settings/set` and waits until the renderer's `Settings` store has caught up with that exact seq
+ * (must change at least one stored setting, since a no-op write emits no `Settings` state frame).
+ */
 async function setSettings(page: Page, args: unknown): Promise<void> {
   const out = await page.evaluate(async a => {
     const engine = (window as unknown as Engine).aplosEngine;
     let resolveFrame!: () => void;
+    let targetSeq: number | undefined;
+    let seenSeq = -1;
+    let sawReset = false;
     const sawFrame = new Promise<void>(resolve => {
       resolveFrame = resolve;
     });
+    const maybeReady = () => {
+      if (targetSeq !== undefined && (sawReset || seenSeq >= targetSeq)) resolveFrame();
+    };
     const unsub = engine.subscribe(frame => {
-      if (frame?.frame === 'state' && frame.types && 'Settings' in frame.types) resolveFrame();
+      if (frame?.frame === 'reset') {
+        sawReset = true;
+        maybeReady();
+        return;
+      }
+      if (frame?.frame === 'state' && frame.types && typeof frame.types.Settings === 'number') {
+        seenSeq = Math.max(seenSeq, frame.types.Settings);
+        maybeReady();
+      }
     });
     try {
-      await engine.call('Settings/set', a);
+      const receipt = (await engine.call('Settings/set', a)) as {
+        appliedState?: { seq?: number };
+      };
+      targetSeq = receipt?.appliedState?.seq ?? 0;
+      maybeReady();
       await sawFrame;
+      // DataLayer batches incoming frames until the next animation frame; wait for its flush to post SessionStore's Settings/get.
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
       // Queues behind SessionStore's own Settings/get refetch on the same MessagePort.
       await engine.call('Settings/get', {});
       await new Promise<void>(resolve => setTimeout(resolve, 0));
       return { ok: true as const };
     } catch (error) {
-      return { error: JSON.stringify(error) };
+      return { error: error instanceof Error ? error.message : JSON.stringify(error) };
     } finally {
       unsub();
     }
