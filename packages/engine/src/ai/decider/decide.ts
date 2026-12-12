@@ -6,6 +6,7 @@ import { factsRecord, type RecordWrite } from '../record';
 import { parseAnswers, type ModelAnswer } from './answer';
 import { capOpen, spend, turnTokens } from './budget';
 import { DEFAULT_SHAPE, earlierNewText, modelRecord } from './build';
+import { readConfidenceLine } from './confidence-line';
 import { kindPlan } from './kind';
 import { DECIDER_SYSTEM, deciderPrompt, type PromptEmail } from './prompts';
 import type { DeciderConfig, DeciderDeps, DeciderItem } from './types';
@@ -22,7 +23,7 @@ export const DEFAULT_DECIDER_CONFIG: DeciderConfig = {
   thinking: { provider: 'groq', model: 'openai/gpt-oss-120b' },
   dailyCap: { enabled: true, tokens: 150_000 },
   batchSize: 10,
-  sureAt: 0.8,
+  sureAt: readConfidenceLine(),
 };
 
 /** Tokens a model may answer with, per conversation in the batch. */
