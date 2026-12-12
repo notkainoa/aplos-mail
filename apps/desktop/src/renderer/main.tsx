@@ -121,18 +121,21 @@ async function serveNavigate(): Promise<void> {
   const [
     { listenMainNavigate },
     { listenMenuCommands },
+    { listenOpenBlockFile },
     { listenUpdates },
-    { openRoute, runShellCommand, pushToast, dismissToast },
+    { openBlockPreview, openRoute, runShellCommand, pushToast, dismissToast },
     { api },
   ] = await Promise.all([
     import('./shell/mainNavigate'),
     import('./shell/menuCommands'),
+    import('./shell/openBlockFile'),
     import('./shell/updateNotice'),
     import('./shell'),
     import('./data'),
   ]);
   listenMainNavigate(window.aplos, openRoute);
   listenMenuCommands(window.aplos, runShellCommand);
+  listenOpenBlockFile(window.aplos, openBlockPreview);
   // "Update ready · Restart": main downloads quietly and tells every window; nothing installs until Restart.
   listenUpdates(window.aplos, api.update, { push: pushToast, dismiss: dismissToast });
 }
