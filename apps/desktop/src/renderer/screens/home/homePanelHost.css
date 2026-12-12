@@ -5,6 +5,14 @@
 }
 
 .aplos-home-panel {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.aplos-home-panel__frame {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -14,4 +22,40 @@
 /* Before the panel has greeted, clicks stay in the shell so keys are not lost to a booting frame. */
 .aplos-home-panel[data-ready='false'] iframe {
   pointer-events: none;
+}
+
+.aplos-home-ai-notice {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-2) var(--gutter) 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background-color: var(--raised);
+}
+
+.aplos-list-column > .aplos-home-ai-notice {
+  margin-inline: 0;
+}
+
+.aplos-home-ai-notice__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Keep the panel laid out at full size while the sorting overlay sits above it so row measurements never cache 0px. */
+.aplos-home-panel[data-sorting-empty='true'] .aplos-home-panel__frame {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.aplos-home-sorting-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  background-color: var(--canvas);
 }

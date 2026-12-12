@@ -41,6 +41,7 @@ import { FirstSyncContainer } from './firstSync/FirstSyncContainer';
 import { ReconnectFlow } from './reconnect/ReconnectFlow';
 import { openReconnect, type ReconnectPorts } from './reconnect/reconnect.model';
 import type { TagColor } from '../ui/props';
+import { Confirm } from '../ui/surfaces';
 import {
   accountsEsc,
   accountsFocus,
@@ -192,6 +193,46 @@ function OwnStep({
   return <KeysContainer {...shared} registry={registry} />;
 }
 
+function onboardingNotice(
+  handoffFailed: boolean,
+  demoFailed: boolean,
+  dispatchFlow: (event: FlowEvent) => void,
+  onTryDemo: () => void,
+): WindowNotice | undefined {
+  if (handoffFailed) {
+    return {
+      text: WINDOW_COPY.handoffFailed,
+      onRetry: () => dispatchFlow({ type: 'retryHandoff' }),
+    };
+  }
+  if (demoFailed) return { text: WINDOW_COPY.demoFailed, onRetry: onTryDemo };
+  return undefined;
+}
+
+function SkipSetupConfirm({
+  open,
+  onConfirm,
+  onCancel,
+}: {
+  readonly open: boolean;
+  readonly onConfirm: () => void;
+  readonly onCancel: () => void;
+}) {
+  if (!open) return null;
+  return (
+    <Confirm
+      question="Skip setup?"
+      consequence="You can still connect accounts and turn on AI sorting later in Settings."
+      confirmLabel="Skip setup"
+      cancelLabel="Continue setup"
+      destructive={true}
+      presentation="dialog"
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    />
+  );
+}
+
 export function OnboardingApp(props: OnboardingAppProps) {
   const ports = useRef({ ...defaultWindowPorts, ...props.ports }).current;
   const connectPorts = useRef({ ...defaultConnectPorts, ...props.connectPorts }).current;
@@ -211,6 +252,10 @@ export function OnboardingApp(props: OnboardingAppProps) {
   const [reconnecting, setReconnecting] = useState<string | null>(null);
   const reconnectingRef = useRef(reconnecting);
   reconnectingRef.current = reconnecting;
+  // Intentional skip confirmation on first run so a stray click never bypasses onboarding.
+  const [confirmingSkip, setConfirmingSkip] = useState(false);
+  const confirmingSkipRef = useRef(confirmingSkip);
+  confirmingSkipRef.current = confirmingSkip;
   const setupId = useRef<string | undefined>(undefined);
   const rootRef = useRef<HTMLDivElement>(null);
   const settings = useSettings();
@@ -374,8 +419,8 @@ export function OnboardingApp(props: OnboardingAppProps) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      // The reconnect sheet is open: its keys are its own.
-      if (reconnectingRef.current !== null) return;
+      // The reconnect sheet or skip confirmation is open: its keys are its own.
+      if (reconnectingRef.current !== null || confirmingSkipRef.current) return;
       const view = flowView(flowRef.current);
       const ctx: CommandContext = {
         stack: view.contexts,
@@ -426,11 +471,12 @@ export function OnboardingApp(props: OnboardingAppProps) {
   const view = flowView(flow);
   const mode = shownMode(acc, accounts.length);
   // A failed handoff or demo load is drawn in the step (DESIGN 7.15) and announced once.
-  const notice: WindowNotice | undefined = view.handoffFailed
-    ? { text: WINDOW_COPY.handoffFailed, onRetry: () => dispatchFlow({ type: 'retryHandoff' }) }
-    : demoFailedAt === view.step && view.tryDemo && !hasDemo
-      ? { text: WINDOW_COPY.demoFailed, onRetry: onTryDemo }
-      : undefined;
+  const notice = onboardingNotice(
+    view.handoffFailed,
+    demoFailedAt === view.step && view.tryDemo && !hasDemo,
+    dispatchFlow,
+    onTryDemo,
+  );
   const announced = notice?.text ?? status;
   const chrome: StepChrome = {
     ...(view.dashes ? { dashes: view.dashes } : {}),
@@ -476,6 +522,18 @@ export function OnboardingApp(props: OnboardingAppProps) {
     // First sync names its own focus through `bindKeys` (FirstSyncSlotProps).
   });
 
+  const handleSkipWelcome = useCallback(() => {
+    if (props.mode === 'review') dispatchFlow({ type: 'skip' });
+    else setConfirmingSkip(true);
+  }, [props.mode, dispatchFlow]);
+
+  const confirmSkipSetup = useCallback(() => {
+    setConfirmingSkip(false);
+    dispatchFlow({ type: 'skip' });
+  }, [dispatchFlow]);
+
+  const cancelSkipSetup = useCallback(() => setConfirmingSkip(false), []);
+
   const renderFirstSync = props.renderFirstSync ?? defaultFirstSync(props.kindsPorts);
 
   return (
@@ -484,8 +542,8 @@ export function OnboardingApp(props: OnboardingAppProps) {
         <Welcome
           chrome={chrome}
           onAddAccount={nextFrom('welcome')}
-          onSkip={() => dispatchFlow({ type: 'skip' })}
-          hasAccounts={accounts.length > 0}
+          onSkip={handleSkipWelcome}
+          hasAccounts={props.mode === 'review' && accounts.length > 0}
         />
       ) : view.step === 'accounts' ? (
         <AccountsStep
@@ -535,6 +593,11 @@ export function OnboardingApp(props: OnboardingAppProps) {
           {...(props.reconnectPorts ? { ports: props.reconnectPorts } : {})}
         />
       ) : null}
+      <SkipSetupConfirm
+        open={confirmingSkip}
+        onConfirm={confirmSkipSetup}
+        onCancel={cancelSkipSetup}
+      />
     </div>
   );
 }

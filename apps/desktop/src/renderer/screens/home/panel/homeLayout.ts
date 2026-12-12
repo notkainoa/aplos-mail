@@ -104,7 +104,7 @@ function sectionItems(store: HomeStore, rows: readonly HomeRow[]): HomeItem[] {
       kind: 'header',
       key: `h:${name}`,
       section: name,
-      label: sectionLabel(name),
+      label: sectionLabel(name, store.sectionLabels),
       count,
       waiting,
     });

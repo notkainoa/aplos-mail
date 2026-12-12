@@ -241,7 +241,10 @@ test('Setup/end: an end naming a stale session changes nothing; its own session 
     });
     let status = await w.call('Setup/status', {});
     assert.equal(status.setupId, setupId, 'the live session survived the stale end');
-    assert.deepEqual((await w.call('Session/get', {})).setup, {}, 'no setup.* was written');
+    const midSetup = (await w.call('Session/get', {})).setup;
+    assert.notEqual(midSetup.startedAt, undefined, 'Setup/begin recorded startedAt');
+    assert.equal(midSetup.completedAt, undefined, 'no completedAt was written');
+    assert.equal(midSetup.skippedAt, undefined, 'no skippedAt was written');
     assert.deepEqual(await w.call('Setup/end', { setupId, reason: 'finished' }), { ok: true });
     status = await w.call('Setup/status', {});
     assert.equal(status.setupId, undefined);

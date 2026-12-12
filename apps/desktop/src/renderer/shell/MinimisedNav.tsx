@@ -10,7 +10,7 @@ import type { MenuEntry } from '../ui/props';
 import {
   FOOTER_PLACES,
   MAIL_PLACES,
-  TOP_PLACES,
+  topPlaces,
   currentPlace,
   type Place,
   type PlaceId,
@@ -20,8 +20,6 @@ import { useSettingsSection, type Screen } from './index';
 import { usePanels, type InstalledPanel } from './panels/installs';
 import { panelItems } from './panels/PanelPlaces';
 import { panelScreen, shownPanel } from './panels/open';
-
-const GROUPS: readonly (readonly Place[])[] = [TOP_PLACES, MAIL_PLACES, FOOTER_PLACES];
 
 function entryFor(place: Place, count: number | undefined): MenuEntry {
   return {
@@ -55,8 +53,10 @@ function panelEntries(panels: readonly InstalledPanel[]): MenuEntry[] {
 export function minimisedEntries(
   counts: Readonly<Partial<Record<PlaceId, number>>>,
   panels: readonly InstalledPanel[] = [],
+  aiActive = true,
 ): MenuEntry[] {
-  const places = GROUPS.flatMap((group, index): MenuEntry[] => {
+  const groups: readonly (readonly Place[])[] = [topPlaces(aiActive), MAIL_PLACES, FOOTER_PLACES];
+  const places = groups.flatMap((group, index): MenuEntry[] => {
     const rows = group.map(place => entryFor(place, counts[place.id]));
     return index === 0 ? rows : [{ kind: 'separator' }, ...rows];
   });
@@ -85,15 +85,17 @@ export interface MinimisedNavProps {
   readonly screen: Screen;
   readonly counts: Readonly<Partial<Record<PlaceId, number>>>;
   readonly onNavigate: (screen: Screen) => void;
+  /** False when AI sorting is inactive: renames the Home entry to Inbox. */
+  readonly aiActive?: boolean;
 }
 
-export function MinimisedNav({ screen, counts, onNavigate }: MinimisedNavProps) {
+export function MinimisedNav({ screen, counts, onNavigate, aiActive = true }: MinimisedNavProps) {
   const section = useSettingsSection();
   const menuId = useId();
   const trigger = useRef<HTMLButtonElement | null>(null);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const panels = usePanels();
-  const entries = minimisedEntries(counts, panels);
+  const entries = minimisedEntries(counts, panels, aiActive);
   const active = useMenuActive(entries);
   const close = () => {
     active.reset();

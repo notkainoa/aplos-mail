@@ -14249,6 +14249,9 @@
           "setup": {
             "type": "object",
             "properties": {
+              "startedAt": {
+                "$ref": "#/components/schemas/EpochMs"
+              },
               "completedAt": {
                 "$ref": "#/components/schemas/EpochMs"
               },

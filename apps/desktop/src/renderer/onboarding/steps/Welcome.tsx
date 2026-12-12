@@ -43,8 +43,6 @@ export function Welcome({ chrome, onAddAccount, onSkip, hasAccounts = false }: W
           {
             label: hasAccounts ? 'Close' : 'Skip setup',
             emphasis: 'text',
-            keys: 'Esc',
-            keyHint: 'hint',
             onSelect: onSkip,
           },
         ],

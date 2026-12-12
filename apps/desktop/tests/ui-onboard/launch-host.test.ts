@@ -216,7 +216,10 @@ test('Skip setup with no account: the next launch skips onboarding too', async t
   await first.quitApp();
 
   const second = await launch(t, profile, LAUNCHES[1]!);
-  assert.deepEqual(second.facts, { hasAccounts: false, setup: { skippedAt: LAUNCHES[0] } });
+  assert.deepEqual(second.facts, {
+    hasAccounts: false,
+    setup: { startedAt: LAUNCHES[0], skippedAt: LAUNCHES[0] },
+  });
   assert.equal(second.choice, 'mail');
   assert.equal(second.windows.onboarding.length, 0);
 });
@@ -230,7 +233,7 @@ test('quitting before connecting anything: the next launch opens onboarding agai
   await first.quitApp();
 
   const second = await launch(t, profile, LAUNCHES[1]!);
-  assert.deepEqual(second.facts, { hasAccounts: false, setup: {} });
+  assert.deepEqual(second.facts, { hasAccounts: false, setup: { startedAt: LAUNCHES[0] } });
   assert.equal(second.choice, 'onboarding');
   assert.equal(second.windows.onboarding.length, 1);
 });

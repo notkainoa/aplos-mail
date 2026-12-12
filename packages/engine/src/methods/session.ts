@@ -39,18 +39,23 @@ const ENGINE_CAPABILITIES: Readonly<Record<string, boolean>> = {
   eventFollowingScope: false,
 };
 
-/** `setup.completedAt` and `setup.skippedAt` in `meta`: written by `Setup/end` (eng-ai), read here, absent until then. */
-function setupFacts(ctx: MethodContext): { completedAt?: number; skippedAt?: number } {
+/** `setup.startedAt`, `setup.completedAt` and `setup.skippedAt` in `meta`: written by `Setup/begin|end` (eng-ai), read here, absent until then. */
+function setupFacts(ctx: MethodContext): {
+  startedAt?: number;
+  completedAt?: number;
+  skippedAt?: number;
+} {
   const rows = ctx.services.store.read(q =>
     q.all<{ key: string; value: string }>(
-      "SELECT key, value FROM meta WHERE key IN ('setup.completedAt', 'setup.skippedAt')",
+      "SELECT key, value FROM meta WHERE key IN ('setup.startedAt', 'setup.completedAt', 'setup.skippedAt')",
     ),
   );
-  const out: { completedAt?: number; skippedAt?: number } = {};
+  const out: { startedAt?: number; completedAt?: number; skippedAt?: number } = {};
   for (const { key, value } of rows) {
     const at = Number(value);
     if (!Number.isSafeInteger(at) || at < 0) continue;
-    if (key === 'setup.completedAt') out.completedAt = at;
+    if (key === 'setup.startedAt') out.startedAt = at;
+    else if (key === 'setup.completedAt') out.completedAt = at;
     else out.skippedAt = at;
   }
   return out;

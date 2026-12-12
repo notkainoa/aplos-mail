@@ -68,7 +68,7 @@ const PLACES: Readonly<Record<PlaceId, Place>> = {
   help: { id: 'help', label: 'Help', icon: 'help', commandId: 'app.shortcuts' },
 };
 
-/** The first group, which carries no label: Search, Home, Later and the record sections Home never shows. */
+/** The first group, which carries no label: Search, Home (or Inbox without AI), Later and the record sections Home never shows. */
 export const TOP_PLACES: readonly Place[] = [
   'search',
   'home',
@@ -77,6 +77,12 @@ export const TOP_PLACES: readonly Place[] = [
   'records',
   'everythingElse',
 ].map(id => PLACES[id as PlaceId]);
+
+/** Top sidebar places with the primary item labelled "Inbox" when AI sorting is inactive. */
+export function topPlaces(aiActive = true): readonly Place[] {
+  if (aiActive) return TOP_PLACES;
+  return TOP_PLACES.map(place => (place.id === 'home' ? { ...place, label: 'Inbox' } : place));
+}
 
 /** The "Mail" group, in DESIGN 7.1's order. */
 export const MAIL_PLACES: readonly Place[] = ['all', 'done', 'drafts', 'sent', 'spam', 'trash'].map(

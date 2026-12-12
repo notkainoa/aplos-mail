@@ -260,7 +260,7 @@ function readErrorSlot(
 }
 
 function signature(item: HomeItem, state: HomeViewState, letter: boolean): string {
-  if (item.kind === 'header') return `header|${item.count}|${item.waiting}`;
+  if (item.kind === 'header') return `header|${item.label}|${item.count}|${item.waiting}`;
   if (item.kind !== 'row') return item.kind;
   const id = item.row.record.conversationId;
   const hints = letter ? `|${state.hints.later.join(' ')}|${state.hints.done.join(' ')}` : '';
@@ -330,7 +330,7 @@ export function createHomeDom(root: HTMLElement, kit: PaperKit): HomeDom {
   let frame = 0;
 
   function layoutFor(state: HomeViewState): HomeLayout {
-    if (metricsDensity !== state.density || !metrics) {
+    if (metricsDensity !== state.density || !metrics || metrics.row <= 0) {
       root.dataset.density = state.density;
       metrics = measure(root);
       metricsDensity = state.density;

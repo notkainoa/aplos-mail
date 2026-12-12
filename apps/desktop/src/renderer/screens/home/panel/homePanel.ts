@@ -147,8 +147,10 @@ export function createHomePanel(
     theme: PanelTheme,
     nextDensity: string,
     sections: readonly string[] | undefined,
+    sectionLabels: Readonly<Record<string, string>> | undefined,
   ): void {
     if (sections) store.setOrder(data, sections);
+    if (sectionLabels) store.setSectionLabels(data, sectionLabels);
     keymap = homeKeymap(keys);
     density = asDensity(nextDensity);
     view.applyTheme(theme);
@@ -165,6 +167,11 @@ export function createHomePanel(
   function onSections(sections: readonly string[]): void {
     const fresh = store.setOrder(data, sections);
     if (phase !== 'starting') for (const section of fresh) readSection(section);
+    render(false);
+  }
+
+  function onSectionLabels(sectionLabels: Readonly<Record<string, string>>): void {
+    store.setSectionLabels(data, sectionLabels);
     render(false);
   }
 
@@ -268,9 +275,17 @@ export function createHomePanel(
     const message = parsed.data;
     switch (message.type) {
       case 'init':
-        return onInit(message.keys, message.theme, message.density, message.sections);
+        return onInit(
+          message.keys,
+          message.theme,
+          message.density,
+          message.sections,
+          message.sectionLabels,
+        );
       case 'sections':
         return onSections(message.sections);
+      case 'sectionLabels':
+        return onSectionLabels(message.sectionLabels);
       case 'section':
         return onSection(message.req, message.records, message.next);
       case 'readRefused':

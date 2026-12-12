@@ -9,7 +9,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PanelGrant, PanelKeys } from '@aplos/contract/panels/protocol';
 import { chordId, focusKindOf } from '../../commands/keys';
 import type { Registry } from '../../commands/registry';
-import { api, subscribeRecords, useSettings, type ThreadId } from '../../data';
+import { api, subscribeRecords, useAccounts, useSettings, type ThreadId } from '../../data';
+import { isAiSortingActive, useAiSortingStatus } from '../../data/ai-sorting';
 import {
   dismissToast,
   openCompose,
@@ -28,10 +29,12 @@ import type { Confirmation } from '../lists/listActions';
 import { ListConfirm } from '../lists/ListStates';
 import { replayChord } from '../reader/ReaderPanelHost';
 import { undoOperation } from '../undoOperation';
+import { EmptyLine } from '../../ui/list';
+import { HomeAiNotice } from './HomeAiNotice';
 import type { OpenHow } from './homeActions';
 import { densityOf } from './homeRows';
 import { createHomeCore } from './live/homeCore';
-import { createHomeFeed, type HomeFeed } from './live/homeFeed';
+import { createHomeFeed, type HomeFeed, type HomeFeedStats } from './live/homeFeed';
 import { createHomePanelCommands } from './live/homePanelCommands';
 import { followRecords, recordCallsFrom } from './live/recordCalls';
 
@@ -64,6 +67,7 @@ export interface HomePanelHostProps {
 interface Latest {
   readonly registry: Pick<Registry, 'bindingsFor'>;
   readonly density: ReturnType<typeof densityOf>;
+  readonly sectionLabels: Readonly<Record<string, string>>;
   readonly onOpen?: HomePanelHostProps['onOpen'];
   readonly onOneByOne?: HomePanelHostProps['onOneByOne'];
 }
@@ -73,6 +77,7 @@ function useHomeCore(
   latest: { readonly current: Latest },
   root: { current: HTMLElement | null },
   forwarded: { current: PanelKeyContext | null },
+  labelListeners: { readonly current: Set<(labels: Readonly<Record<string, string>>) => void> },
 ) {
   return useMemo(
     () =>
@@ -94,8 +99,15 @@ function useHomeCore(
         keys: () => homeKeysOf(latest.current.registry),
         theme: () => liveTheme(),
         density: () => latest.current.density,
+        sectionLabels: () => latest.current.sectionLabels,
+        onSectionLabels: listener => {
+          labelListeners.current.add(listener);
+          return () => {
+            labelListeners.current.delete(listener);
+          };
+        },
       }),
-    [feed, latest, root, forwarded],
+    [feed, latest, root, forwarded, labelListeners],
   );
 }
 
@@ -116,11 +128,21 @@ export function canFocusHomeFrame(
   return !active.closest?.('[data-kind="dock"]');
 }
 
+const NO_SECTION_LABELS: Readonly<Record<string, string>> = {};
+const INBOX_SECTION_LABELS: Readonly<Record<string, string>> = { needsYou: 'Inbox' };
+
 export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps) {
   const { registry } = useShellRegistry();
   const density = densityOf(useSettings()?.ui.density);
-  const latest = useRef<Latest>({ registry, density, onOpen, onOneByOne });
-  latest.current = { registry, density, onOpen, onOneByOne };
+  const aiStatus = useAiSortingStatus();
+  const aiActive = isAiSortingActive(aiStatus);
+  const sectionLabels = aiActive ? NO_SECTION_LABELS : INBOX_SECTION_LABELS;
+  const labelListeners = useRef(new Set<(labels: Readonly<Record<string, string>>) => void>());
+  const latest = useRef<Latest>({ registry, density, sectionLabels, onOpen, onOneByOne });
+  latest.current = { registry, density, sectionLabels, onOpen, onOneByOne };
+  useEffect(() => {
+    for (const listener of labelListeners.current) listener(sectionLabels);
+  }, [sectionLabels]);
   const root = useRef<HTMLDivElement>(null);
   const forwarded = useRef<PanelKeyContext | null>(null);
   const wall = useRef<PanelWall | null>(null);
@@ -129,7 +151,28 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
   const confirmationRef = useRef<Confirmation | null>(confirmation);
   confirmationRef.current = confirmation;
 
+  const accounts = useAccounts();
+  const aiAllowedAccounts = useMemo(
+    () =>
+      accounts.length > 0 ? new Set(accounts.filter(a => a.aiAllowed).map(a => a.id)) : undefined,
+    [accounts],
+  );
   const feed = useMemo(() => createHomeFeed(recordCallsFrom(api.record)), []);
+  const [showUnsorted, setShowUnsorted] = useState(false);
+  const [feedStats, setFeedStats] = useState<HomeFeedStats>(() => feed.stats());
+  useEffect(() => {
+    setFeedStats(feed.stats());
+    return feed.onStats(setFeedStats);
+  }, [feed]);
+  const hideUnsorted = aiStatus.state === 'active' && !showUnsorted;
+  useEffect(
+    () => feed.setHideUnsorted(hideUnsorted, aiAllowedAccounts),
+    [feed, hideUnsorted, aiAllowedAccounts],
+  );
+  useEffect(() => {
+    if (feedStats.unsorted === 0 && showUnsorted) setShowUnsorted(false);
+  }, [feedStats.unsorted, showUnsorted]);
+  const toggleUnsorted = useCallback(() => setShowUnsorted(value => !value), []);
   useEffect(() => followRecords(feed, subscribeRecords), [feed]);
   // Drop a stale bulk Trash confirmation if all of its fixed target IDs have already left Home.
   useEffect(
@@ -143,7 +186,7 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
     [feed],
   );
 
-  const core = useHomeCore(feed, latest, root, forwarded);
+  const core = useHomeCore(feed, latest, root, forwarded, labelListeners);
   const commands = useMemo(
     () =>
       createHomePanelCommands({
@@ -186,10 +229,20 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
     wall.current = next;
     if (!next) setReady(false);
   }, []);
+  const sortingEmpty = hideUnsorted && feedStats.unsorted > 0 && feedStats.visible === 0;
+  const sortingEmptyRef = useRef(sortingEmpty);
+  sortingEmptyRef.current = sortingEmpty;
+  const prevSortingEmpty = useRef(sortingEmpty);
+  useEffect(() => {
+    const wasEmpty = prevSortingEmpty.current;
+    prevSortingEmpty.current = sortingEmpty;
+    if (ready && wasEmpty && !sortingEmpty && canFocusHomeFrame(root.current)) focusFrame();
+  }, [ready, sortingEmpty, focusFrame]);
+
   // Keys go to Home once the panel has greeted, unless focus has already moved to a text field, overlay or dock.
   const onGreeted = useCallback(() => {
     setReady(true);
-    if (canFocusHomeFrame(root.current)) focusFrame();
+    if (!sortingEmptyRef.current && canFocusHomeFrame(root.current)) focusFrame();
   }, [focusFrame]);
 
   if (!grant) return null;
@@ -199,16 +252,41 @@ export function HomePanelHost({ panel, onOpen, onOneByOne }: HomePanelHostProps)
       data-screen="home"
       data-keyctx="home"
       data-ready={ready ? 'true' : 'false'}
+      data-sorting-empty={sortingEmpty ? 'true' : undefined}
       ref={root}
     >
-      <PanelFrame
-        key={key}
-        manifest={shown.manifest}
-        grant={grant}
-        core={core}
-        onWall={onWall}
-        onGreeted={onGreeted}
-      />
+      {!sortingEmpty ? (
+        <HomeAiNotice
+          status={aiStatus}
+          unsortedCount={aiStatus.state === 'active' ? feedStats.unsorted : 0}
+          hidingUnsorted={hideUnsorted}
+          onToggleUnsorted={toggleUnsorted}
+        />
+      ) : null}
+      <div
+        className="aplos-home-panel__frame"
+        aria-hidden={sortingEmpty || undefined}
+        inert={sortingEmpty || undefined}
+      >
+        <PanelFrame
+          key={key}
+          manifest={shown.manifest}
+          grant={grant}
+          core={core}
+          onWall={onWall}
+          onGreeted={onGreeted}
+        />
+      </div>
+      {sortingEmpty ? (
+        <div className="aplos-home-sorting-empty" role="status">
+          <EmptyLine
+            placement="pane"
+            text={`Sorting ${feedStats.unsorted} ${feedStats.unsorted === 1 ? 'email' : 'emails'}`}
+            detail="Unsorted mail is hidden while sorting finishes."
+            action={{ label: 'Show unsorted', emphasis: 'text', onSelect: toggleUnsorted }}
+          />
+        </div>
+      ) : null}
       {confirmation ? (
         <ListConfirm
           confirmation={confirmation}

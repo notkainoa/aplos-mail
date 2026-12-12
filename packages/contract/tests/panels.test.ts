@@ -222,6 +222,7 @@ const coreToPanel = [
   { v, type: 'command', command: 'nextSection' },
   { v, type: 'show', conversationId },
   { v, type: 'sections', sections: ['updates', 'needsYou'] },
+  { v, type: 'sectionLabels', sectionLabels: { needsYou: 'Inbox' } },
   { v, type: 'readerClosed', conversationId },
   { v, type: 'status', status: { state: 'paused', reason: 'Gmail asked Aplos to slow down.' } },
   { v, type: 'status', status: { state: 'ready' } },

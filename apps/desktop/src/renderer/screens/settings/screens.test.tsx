@@ -518,6 +518,31 @@ describe('states, copy and design rules', () => {
     assert.match(render('ai-consent-review'), />Review</);
     assert.doesNotMatch(render('ai-default'), /paused until you agree/);
 
+    // Unconsented default background=true renders the switch unchecked and surfaces a clear Review and allow notice.
+    const baseDataForUnconsented = dataOf();
+    const unconsentedMarkup = renderToStaticMarkup(
+      staticScreen({
+        title: 'AI unconsented background',
+        section: 'ai',
+        view: INITIAL_VIEW,
+        data: {
+          ...baseDataForUnconsented,
+          consent: {
+            ...baseDataForUnconsented.consent!,
+            granted: false,
+            needsReconsent: false,
+          },
+        },
+      }),
+    );
+    assert.match(
+      unconsentedMarkup,
+      /data-setting-anchor="background"[\s\S]*?role="switch"[^>]*aria-checked="false"/,
+    );
+    assert.match(unconsentedMarkup, /Allow background sorting and summaries, or keep them off\./);
+    assert.match(unconsentedMarkup, />Review and allow</);
+    assert.match(unconsentedMarkup, />Keep off</);
+
     // ConsentDialog surfaces Sorting's cloud provider and local note even when Summaries is local Ollama.
     const ollama = { provider: 'ollama', model: 'llama3.2:3b' };
     const openai = { provider: 'openai', model: 'gpt-5-mini' };

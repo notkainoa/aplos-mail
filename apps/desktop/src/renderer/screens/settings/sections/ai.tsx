@@ -239,12 +239,21 @@ export function Ai({ data, view, actions }: SectionProps) {
         <Row
           section="ai"
           anchor="background"
-          description={backgroundLine(settings)}
+          description={
+            data.consent === undefined || (settings.ai.background && consent.state === 'granted')
+              ? backgroundLine(settings)
+              : !settings.ai.background
+                ? 'Off. Mail is shown as a plain inbox until you turn this on.'
+                : consent.state === 'review'
+                  ? 'Paused until you review the updated provider.'
+                  : 'Off until you allow it. Mail is shown as a plain inbox.'
+          }
           control={id => (
             <Switch
               label="Summarize in the background"
               labelledBy={id}
-              checked={settings.ai.background}
+              checked={settings.ai.background && consent.state === 'granted'}
+              disabled={data.consent === undefined}
               onChange={on => actions.setBackground(on)}
             />
           )}
@@ -258,11 +267,44 @@ export function Ai({ data, view, actions }: SectionProps) {
                 onAction={() => {}}
               />
             ) : settings.ai.background && consent.state === 'review' && !view.consentCard ? (
-              <ErrorLine
-                kind="consentNeeded"
-                placement="settings"
-                onAction={() => actions.openConsentCard()}
-              />
+              <>
+                <ErrorLine
+                  kind="consentNeeded"
+                  placement="settings"
+                  onAction={() => actions.openConsentCard()}
+                />
+                <div className="settings-notice" role="status">
+                  <Text variant="small" tone="ink-2">
+                    Or turn off background sorting to stay on a plain inbox.
+                  </Text>
+                  <Button
+                    variant="text"
+                    size="sm"
+                    label="Turn off"
+                    onPress={() => actions.setBackground(false)}
+                  />
+                </div>
+              </>
+            ) : settings.ai.background && consent.state === 'off' && !view.consentCard ? (
+              <div className="settings-notice" role="status">
+                <Text variant="small" tone="ink-2">
+                  Allow background sorting and summaries, or keep them off.
+                </Text>
+                <div className="settings-notice__actions">
+                  <Button
+                    variant="text"
+                    size="sm"
+                    label="Review and allow"
+                    onPress={() => actions.openConsentCard()}
+                  />
+                  <Button
+                    variant="text"
+                    size="sm"
+                    label="Keep off"
+                    onPress={() => actions.setBackground(false)}
+                  />
+                </div>
+              </div>
             ) : undefined
           }
         />

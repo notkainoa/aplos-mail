@@ -51,7 +51,7 @@ export interface SetupRecord {
 /** Session-level facts that are not rows of their own. */
 export interface MetaRecord {
   id: 'meta';
-  setup: { completedAt?: number; skippedAt?: number };
+  setup: { startedAt?: number; completedAt?: number; skippedAt?: number };
   engine: {
     state: 'starting' | 'ready' | 'parked';
     parked?: { reasonCode: string; message: string; at: number; canRetry: boolean };
