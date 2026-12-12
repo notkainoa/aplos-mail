@@ -33,7 +33,7 @@ const MAX_QUEUED = 50;
  * swallow it without opening a route. It is single-consumer (the first listener that names it takes the held copy)
  * and trusted to come from main only: nothing renderer-side can emit.
  */
-const NAMED_WAITS: ReadonlySet<string> = new Set(['navigate', 'fullscreen']);
+const NAMED_WAITS: ReadonlySet<string> = new Set(['navigate', 'fullscreen', 'open-block-file']);
 const MAX_NAMED = 10;
 
 type Only = ReadonlySet<string> | undefined;
@@ -70,7 +70,12 @@ export function createEventHub(): EventHub {
         ![...entries.values()].some(only => only?.has(event.type))
       ) {
         named.push({ ...event });
-        if (named.length > MAX_NAMED) named.shift();
+        let count = 0;
+        for (const item of named) if (item.type === event.type) count += 1;
+        if (count > MAX_NAMED) {
+          const oldest = named.findIndex(item => item.type === event.type);
+          if (oldest !== -1) named.splice(oldest, 1);
+        }
       }
       reach(event);
     },
