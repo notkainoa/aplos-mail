@@ -33,7 +33,7 @@ async function settle() {
 function start(seed = sampleHome(), refuse?: (action: PanelAction) => string | null) {
   const port = createFakeRecordApi(seed);
   const feed = createHomeFeed(port, 0);
-  port.onFrame(() => feed.changed());
+  port.onFrame(changed => feed.changed(changed));
   const acted: PanelAction[] = [];
   const opened: string[] = [];
   const handed: string[] = [];

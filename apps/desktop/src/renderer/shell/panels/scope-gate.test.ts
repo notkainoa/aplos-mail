@@ -14,7 +14,7 @@ import type {
   PanelRecord,
   RecordChange,
 } from '@aplos/contract/panels/protocol';
-import type { Draft, DraftFields, Message, ThreadAction } from '../../data';
+import type { Draft, DraftFields, Message, RecordsChanged, ThreadAction } from '../../data';
 import { createApiCore, type Triage } from './api-core';
 import { apiRecordPort, type RecordCalls } from './api-records';
 import {
@@ -99,11 +99,11 @@ interface SpyPorts extends AppPanelPorts {
   sent: [string, string, number][];
   opened: string[];
   onAsk?: (ask: PanelAsk) => Promise<boolean> | boolean;
-  fire(): void;
+  fire(changed?: RecordsChanged): void;
 }
 
 function makePorts(): SpyPorts {
-  let listener: (() => void) | undefined;
+  let listener: ((changed: RecordsChanged) => void) | undefined;
   const ports: SpyPorts = {
     pages: [],
     records: new Map(),
@@ -158,7 +158,7 @@ function makePorts(): SpyPorts {
       ports.asked.push(ask);
       return ports.onAsk ? await ports.onAsk(ask) : true;
     },
-    fire: () => listener?.(),
+    fire: (changed = { conversationIds: [], accountIds: [], all: true }) => listener?.(changed),
   };
   return ports;
 }

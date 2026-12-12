@@ -7,14 +7,15 @@ import { useEffect, useMemo } from 'react';
 import { navigate } from '../index';
 import { grantFor } from './grant';
 import { usePanels } from './installs';
-import { loadablePanel } from './open';
+import { loadablePanel, opensWithConversation } from './open';
 import { usePanelCore } from './core';
 import { PanelFrame } from './PanelFrame';
 import { PanelConfirm } from './PanelConfirm';
 import { cancelAsks } from './confirm';
 
 export function PanelScreen({ name }: { readonly name: string }) {
-  const panel = loadablePanel(usePanels(), name);
+  const found = loadablePanel(usePanels(), name);
+  const panel = found && !opensWithConversation(found) ? found : undefined;
   const key = panel ? JSON.stringify([panel.manifest, panel.grant]) : '';
   // Same manifest and grant, same frame: a fresh list from main must not reconnect a live panel.
   // eslint-disable-next-line react-hooks/exhaustive-deps
