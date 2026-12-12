@@ -6964,7 +6964,7 @@
         "anyOf": [
           {
             "type": "string",
-            "enum": ["ask", "summaries", "drafts", "plans", "voice"]
+            "enum": ["ask", "summaries", "sorting", "drafts", "plans", "voice"]
           },
           {
             "type": "string"
@@ -7224,6 +7224,22 @@
                 "required": ["provider", "model"]
               },
               "summaries": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "model": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "^[^\\r\\n]*$"
+                  }
+                },
+                "required": ["provider", "model"]
+              },
+              "sorting": {
                 "type": "object",
                 "properties": {
                   "provider": {
@@ -7890,6 +7906,27 @@
           }
         },
         "required": ["blobId"]
+      },
+      "BlockChange": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "ref": {
+            "$ref": "#/components/schemas/BlockRef"
+          },
+          "undo": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^[^\\r\\n]*$"
+          },
+          "problem": {
+            "type": "boolean"
+          }
+        },
+        "required": ["line"]
       },
       "BlockComparison": {
         "type": "object",
@@ -10886,6 +10923,12 @@
               },
               "snapshot": {
                 "$ref": "#/components/schemas/BlocksSnapshot"
+              },
+              "changes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BlockChange"
+                }
               }
             },
             "required": ["frame", "dbEpoch", "seq", "snapshot"]
@@ -14550,6 +14593,22 @@
                     "required": ["provider", "model"]
                   },
                   "summaries": {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string",
+                        "maxLength": 60,
+                        "pattern": "^[^\\r\\n]*$"
+                      },
+                      "model": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "pattern": "^[^\\r\\n]*$"
+                      }
+                    },
+                    "required": ["provider", "model"]
+                  },
+                  "sorting": {
                     "type": "object",
                     "properties": {
                       "provider": {
