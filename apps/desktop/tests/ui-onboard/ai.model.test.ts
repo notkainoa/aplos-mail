@@ -162,12 +162,33 @@ describe('providers', () => {
 });
 
 describe('what Continue writes', () => {
-  test("Ask, Summaries, Drafts and Plans go to the chosen provider's default model", () => {
+  test("Ask, Summaries, Sorting, Drafts and Plans go to the chosen provider's default model", () => {
     const choice = currentChoice(state({ chosen: 'anthropic' }), inputs());
     assert.deepEqual(choice, { provider: 'anthropic', model: 'claude-haiku-5-5' });
     const f = featuresFor(choice!, inputs());
-    for (const k of ['ask', 'summaries', 'drafts', 'plans'] as const)
+    for (const k of ['ask', 'summaries', 'sorting', 'drafts', 'plans'] as const)
       assert.deepEqual(f?.[k], choice);
+  });
+
+  test('Groq onboarding preserves the 20B/120B pair for Sorting; Ollama and OpenAI write Sorting to the chosen model', () => {
+    const groqChoice = currentChoice(state({ chosen: 'groq' }), inputs());
+    assert.deepEqual(groqChoice, { provider: 'groq', model: 'openai/gpt-oss-120b' });
+    const groqFeatures = featuresFor(groqChoice!, inputs());
+    assert.deepEqual(groqFeatures.summaries, { provider: 'groq', model: 'openai/gpt-oss-120b' });
+    assert.deepEqual(groqFeatures.sorting, { provider: 'groq', model: 'openai/gpt-oss-20b' });
+
+    const ollamaChoice = currentChoice(state({ view: 'local', chosen: 'ollama' }), inputs());
+    assert.deepEqual(ollamaChoice, { provider: 'ollama', model: 'llama3.2:3b' });
+    const ollamaFeatures = featuresFor(ollamaChoice!, inputs());
+    assert.deepEqual(ollamaFeatures.sorting, ollamaChoice);
+    assert.deepEqual(ollamaFeatures.summaries, ollamaChoice);
+
+    const openaiChoice = currentChoice(
+      state({ view: 'hosted', chosen: 'openai' }),
+      inputs({ providers: table({ openai: 'keychain' }) }),
+    );
+    assert.deepEqual(openaiChoice, { provider: 'openai', model: 'gpt-5-mini' });
+    assert.deepEqual(featuresFor(openaiChoice!, inputs()).sorting, openaiChoice);
   });
 
   test('the default chat model skips speech models', () => {

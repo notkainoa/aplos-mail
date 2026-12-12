@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Frame } from '@aplos/contract';
 import type { BlocksSnapshot } from '../screens/settings/blocks/source';
-import { createBlocksSource } from './blocks-source';
+import { createBlocksSource, watchOutsideChanges } from './blocks-source';
 
 const SNAPSHOT: BlocksSnapshot = {
   blocks: [
@@ -77,6 +77,19 @@ test('subscribe gets each Blocks/changed snapshot, ignores other frames and stop
   push({ frame: 'reset', dbEpoch: 'e', reason: 'restore' } as unknown as Frame);
   assert.deepEqual(seen, [SNAPSHOT]);
   assert.deepEqual(source.peek?.(), SNAPSHOT);
+  stop();
+  assert.equal(listeners.size, 0);
+});
+
+test('watchOutsideChanges passes on the outside changes a frame carries, and nothing for Aplos own writes', () => {
+  const { client, push, listeners } = fakeClient();
+  const seen: unknown[] = [];
+  const stop = watchOutsideChanges(client, changes => seen.push(changes));
+  const soccer = { kind: 'section', name: 'Soccer' } as const;
+  const changes = [{ line: 'New section Soccer.', ref: soccer, undo: 'h1' }];
+  push({ frame: 'Blocks/changed', dbEpoch: 'e', seq: 1, snapshot: SNAPSHOT } as Frame);
+  push({ frame: 'Blocks/changed', dbEpoch: 'e', seq: 2, snapshot: SNAPSHOT, changes } as Frame);
+  assert.deepEqual(seen, [changes]);
   stop();
   assert.equal(listeners.size, 0);
 });

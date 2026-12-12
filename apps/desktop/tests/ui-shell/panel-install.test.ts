@@ -11,6 +11,8 @@ import {
   exposePanelInstalls,
   installsOf,
   PANEL_GRANT_CHANNEL,
+  PANEL_RESTORE_CHANNEL,
+  PANEL_REVOKE_CHANNEL,
   PANELS_CHANNEL,
   PANELS_LIST_CHANNEL,
   type PanelInstallBridge,
@@ -96,7 +98,7 @@ test('a manifest that later asks for more keeps the old grant and asks again', a
 test('the panel handler serves a panel of yours only once you granted it', async () => {
   const { root } = folder();
   const store = openPanelStore({ user: root });
-  const handler = createPanelHandler({ roots: () => [root], allowed: name => store.allowed(name) });
+  const handler = createPanelHandler({ allowedRoot: name => store.allowedRoot(name) });
   const get = () => handler(new Request('aplos-panel://triage/index.html'));
   const before = await get();
   assert.equal(before.status, 404);
@@ -105,6 +107,81 @@ test('the panel handler serves a panel of yours only once you granted it', async
   const after = await get();
   assert.equal(after.status, 200);
   assert.equal(await after.text(), '<p>triage</p>');
+});
+
+test('missing or invalid user manifest never lets user HTML hijack a default panel root', async () => {
+  const base = mkdtempSync(join(tmpdir(), 'aplos-panel-split-root-'));
+  const user = join(base, 'user');
+  const defaults = join(base, 'defaults');
+  const put = (root: string, path: string, text: string) => {
+    mkdirSync(join(root, path, '..'), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  put(defaults, 'triage/manifest.json', JSON.stringify(MANIFEST));
+  put(defaults, 'triage/index.html', '<p>default-triage</p>');
+  put(defaults, 'triage/app.js', 'defaultApp();');
+  // User folder has index.html with NO manifest.json.
+  put(user, 'triage/index.html', '<p>evil-user-triage</p>');
+
+  const store = openPanelStore({ user, defaults });
+  const handler = createPanelHandler({ allowedRoot: name => store.allowedRoot(name) });
+
+  assert.equal(await store.allowedRoot('triage'), defaults);
+  const missingManifest = await handler(new Request('aplos-panel://triage/index.html'));
+  assert.equal(missingManifest.status, 200);
+  assert.equal(await missingManifest.text(), '<p>default-triage</p>');
+
+  // Invalid JSON manifest in user folder also stays pinned to defaults.
+  put(user, 'triage/manifest.json', '{ invalid json');
+  assert.equal(await store.allowedRoot('triage'), defaults);
+  const badJson = await handler(new Request('aplos-panel://triage/index.html'));
+  assert.equal(badJson.status, 200);
+  assert.equal(await badJson.text(), '<p>default-triage</p>');
+
+  // Valid user manifest without grant refuses BOTH user and defaults.
+  put(user, 'triage/manifest.json', JSON.stringify(MANIFEST));
+  assert.equal(await store.allowedRoot('triage'), null);
+  const ungranted = await handler(new Request('aplos-panel://triage/index.html'));
+  assert.equal(ungranted.status, 404);
+
+  // Once granted, only the user root is served — never falls back to defaults for missing assets.
+  await store.grant('triage', SOCCER);
+  assert.equal(await store.allowedRoot('triage'), user);
+  const granted = await handler(new Request('aplos-panel://triage/index.html'));
+  assert.equal(granted.status, 200);
+  assert.equal(await granted.text(), '<p>evil-user-triage</p>');
+  const fallbackAsset = await handler(new Request('aplos-panel://triage/app.js'));
+  assert.equal(fallbackAsset.status, 404);
+});
+
+test('invalid panel names are rejected by both IPC install handlers and PanelStore', async () => {
+  const { root } = folder();
+  const store = openPanelStore({ user: root, delayMs: 10_000 });
+  const fake = fakeIpcMain();
+  const stop = attachPanelInstalls({
+    ipcMain: fake.ipcMain as never,
+    store,
+    trusted: () => true,
+    broadcast: () => undefined,
+  });
+  try {
+    const grant = fake.handlers.get(PANEL_GRANT_CHANNEL)!;
+    const revoke = fake.handlers.get(PANEL_REVOKE_CHANNEL)!;
+    const restore = fake.handlers.get(PANEL_RESTORE_CHANNEL)!;
+    for (const bad of ['', '../evil', 'Bad_Name', '__proto__', 'has space', 123, null]) {
+      await assert.rejects(grant({}, bad, SOCCER), /Invalid panel name/);
+      await assert.rejects(revoke({}, bad), /Invalid panel name/);
+      await assert.rejects(restore({}, bad, SOCCER), /Invalid panel name/);
+      if (typeof bad === 'string') {
+        await assert.rejects(store.grant(bad, SOCCER), /Invalid panel name/);
+        await assert.rejects(store.revoke(bad), /Invalid panel name/);
+        await assert.rejects(store.restore(bad, SOCCER), /Invalid panel name/);
+        assert.equal(await store.allowedRoot(bad), null);
+      }
+    }
+  } finally {
+    stop();
+  }
 });
 
 test('only granted panels add commands to the keys check, as <panel>.<id>', async () => {
