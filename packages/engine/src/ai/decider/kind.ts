@@ -63,17 +63,12 @@ function reusedRecord(item: DeciderItem, kd: KindDecision, section: string, trea
 }
 
 /**
- * A copy of your correction is not itself a correction: it is decided here, by the plain facts, so a newer email in
- * that conversation is decided again. The correction stays the kind's word (`lastOfKind` looks for it first).
+ * A copy of your correction is not itself a correction: `kind` keeps it out of the owner corrections while letting a
+ * newer email in that conversation decide it again. The correction stays the kind's word (`lastOfKind` looks for it first).
  */
 function reusedBy(kd: KindDecision): Pick<RecordWrite, 'decidedBy' | 'model' | 'why'> {
-  if (kd.decidedBy === 'you') return { decidedBy: 'facts', model: null, why: KIND_YOU_WHY };
+  if (kd.decidedBy === 'you') return { decidedBy: 'kind', model: null, why: KIND_YOU_WHY };
   return { decidedBy: kd.decidedBy, model: kd.model, why: KIND_WHY };
-}
-
-/** Whether a plain-facts write is the kind's decision rather than the facts' own fallback. */
-export function fromKind(w: RecordWrite): boolean {
-  return w.why === KIND_YOU_WHY || w.why === KIND_WHY;
 }
 
 /** How the kind's last sure decision decides `item`; none for mail from people or a kind never decided. */

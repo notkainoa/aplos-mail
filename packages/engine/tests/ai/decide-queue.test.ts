@@ -480,11 +480,12 @@ const recordOf = (w: World, thread: string) =>
       kind: string | null;
       section: string;
       treatment: string;
+      decided_from: string;
       decided_by: string;
       model: string | null;
       why: string;
     }>(
-      `SELECT r.job, r.kind, r.section, r.treatment, r.decided_by, r.model, r.why FROM thread_record r
+      `SELECT r.job, r.kind, r.section, r.treatment, r.decided_from, r.decided_by, r.model, r.why FROM thread_record r
       JOIN threads t ON t.id = r.thread_id WHERE t.remote_id = ?`,
       thread,
     ),
@@ -554,21 +555,71 @@ test('a correction to a kind applies to the whole kind: the next one follows it'
   const next = recordOf(w, 'T-b');
   assert.deepEqual(
     { job: next?.job, section: next?.section, treatment: next?.treatment, by: next?.decided_by },
-    { job: 'read', section: 'newsletters', treatment: 'full', by: 'facts' },
+    { job: 'read', section: 'newsletters', treatment: 'full', by: 'kind' },
   );
   assert.equal(next?.model, null);
   assert.equal(next?.why, 'You moved one of this kind here.');
 
+  // Reading the conversation touches its thread without a newer email: the inherited decision stands.
+  w.services.store.commit({
+    opId: 'read-d2',
+    origin: 'local',
+    writes: [{ kind: 'flags', accountId: ACCOUNT, target: { remoteThreadId: 'T-b' }, seen: true }],
+  });
+  const afterRead = recordOf(w, 'T-b');
+  assert.equal(afterRead?.section, 'newsletters');
+  assert.equal(afterRead?.decided_by, 'kind');
+
   // A copy of the correction is not a correction: a newer email in that conversation is decided again.
   arrive(w, 'd3', deals('d3', 30, 'T-b', 'Save 40% this week'));
-  await runJobs(w.services, w.clock.now());
-  const again = w.services.store.read(q =>
-    q.get<{ decided_from: string }>(
-      "SELECT r.decided_from FROM thread_record r JOIN threads t ON t.id = r.thread_id WHERE t.remote_id = 'T-b'",
+  const fallback = w.services.store.read(q =>
+    q.get<{ decided_from: string; decided_by: string }>(
+      "SELECT r.decided_from, r.decided_by FROM thread_record r JOIN threads t ON t.id = r.thread_id WHERE t.remote_id = 'T-b'",
     ),
   );
+  assert.deepEqual({ ...fallback }, { decided_from: 'd3', decided_by: 'facts' });
+  await runJobs(w.services, w.clock.now());
+  const again = recordOf(w, 'T-b');
   assert.equal(again?.decided_from, 'd3');
-  assert.equal(recordOf(w, 'T-b')?.section, 'newsletters');
+  assert.equal(again?.decided_by, 'kind');
+  assert.equal(again?.section, 'newsletters');
+});
+
+test('an inherited correction is not itself the kind correction', async () => {
+  const fake = fakeTransport({ answer: DEALS });
+  const w = await firstOfKind(fake);
+  w.clock.advance(60_000);
+  w.services.store.commit({
+    opId: 'fix',
+    origin: 'local',
+    writes: [{ ...correction, remoteThreadId: 'T-a', decidedFrom: 'd1' }],
+  });
+  w.clock.advance(60_000);
+  arrive(w, 'd2', deals('d2', 9, 'T-b', 'Save 30% this week'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(recordOf(w, 'T-b')?.decided_by, 'kind');
+
+  const before = w.services.store.read(q =>
+    q.get<{ id: number }>(
+      `SELECT h.id FROM thread_record_history h JOIN threads t ON t.id = h.thread_id
+      WHERE t.remote_id = 'T-a' ORDER BY h.id DESC LIMIT 1`,
+    ),
+  );
+  assert.ok(before);
+  w.services.store.commit({
+    opId: 'undo-fix',
+    origin: 'local',
+    writes: [
+      { kind: 'recordRestore', accountId: ACCOUNT, remoteThreadId: 'T-a', historyId: before.id },
+    ],
+  });
+  assert.equal(recordOf(w, 'T-a')?.decided_by, 'decisions');
+
+  arrive(w, 'd3', deals('d3', 12, 'T-c', 'Save 40% this week'));
+  await runJobs(w.services, w.clock.now());
+  assert.equal(fake.deciderCalls().length, 1);
+  assert.deepEqual(shape(recordOf(w, 'T-c')), shape(recordOf(w, 'T-a')));
+  assert.notEqual(recordOf(w, 'T-c')?.section, 'newsletters');
 });
 
 test("a correction stays the kind's word after a model writes a short version under it", async () => {

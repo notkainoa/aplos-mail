@@ -340,7 +340,7 @@ test("v8 to v9 copies each record its thread's last date and indexes Home by sec
     db.close();
 
     const db2 = file.open();
-    assert.deepEqual(migrate(db2, MIGRATIONS).applied, [9]);
+    assert.deepEqual(migrate(db2, MIGRATIONS.slice(0, 9)).applied, [9]);
     assert.equal(
       db2.prepare('SELECT last_date FROM thread_record WHERE thread_id = 7').get()!.last_date,
       4200,
@@ -356,6 +356,61 @@ test("v8 to v9 copies each record its thread's last date and indexes Home by sec
       plan.join('; '),
     );
     assert.ok(!plan.some(d => d.includes('TEMP B-TREE')), plan.join('; '));
+    db2.close();
+  } finally {
+    file.cleanup();
+  }
+});
+
+test('v9 to v10 keeps records and marks inherited kind copies', () => {
+  const file = tempDb();
+  try {
+    const db = file.open();
+    migrate(db, MIGRATIONS.slice(0, 9));
+    db.prepare(
+      `INSERT INTO accounts(id, provider, address, capabilities, status, created_at, updated_at)
+       VALUES('acct-1', 'google', 'a@b.c', '{}', 'ok', 0, 0)`,
+    ).run();
+    db.prepare(
+      `INSERT INTO threads(id, account_id, remote_id, last_date, msg_count, unread_count, flagged, has_attach, rev)
+       VALUES(7, 'acct-1', 'T-1', 4200, 1, 0, 0, 0, 1)`,
+    ).run();
+    db.prepare(
+      `INSERT INTO thread_record(thread_id, account_id, decided_from, job, section, treatment, why, sure, decided_by,
+       decided_at, last_date)
+       VALUES(7, 'acct-1', 'M-1', 'read', 'newsletters', 'full', 'You moved one of this kind here.', 1, 'facts', 10, 4200)`,
+    ).run();
+    db.prepare(
+      `INSERT INTO thread_record_history(id, thread_id, account_id, decided_from, job, section, treatment, why, sure,
+       decided_by, decided_at, replaced_at)
+       VALUES(11, 7, 'acct-1', 'M-0', 'read', 'newsletters', 'full', 'You moved one of this kind here.', 1, 'facts', 9, 10)`,
+    ).run();
+    db.close();
+
+    const db2 = file.open();
+    assert.deepEqual(migrate(db2, MIGRATIONS).applied, [10]);
+    assert.equal(
+      db2.prepare('SELECT decided_by FROM thread_record WHERE thread_id = 7').get()!.decided_by,
+      'kind',
+    );
+    assert.equal(
+      db2.prepare('SELECT last_date FROM thread_record WHERE thread_id = 7').get()!.last_date,
+      4200,
+    );
+    assert.equal(
+      db2.prepare('SELECT decided_by FROM thread_record_history WHERE id = 11').get()!.decided_by,
+      'kind',
+    );
+    const plan = db2
+      .prepare(
+        "EXPLAIN QUERY PLAN SELECT thread_id FROM thread_record WHERE section = 'newsletters' ORDER BY last_date DESC, thread_id DESC LIMIT 5",
+      )
+      .all()
+      .map(r => String(r.detail));
+    assert.ok(
+      plan.some(d => d.includes('thread_record_home')),
+      plan.join('; '),
+    );
     db2.close();
   } finally {
     file.cleanup();
