@@ -442,19 +442,28 @@ function commitRecords(services: EngineServices, writes: RecordWrite[]) {
 
 const PREFETCH_CONCURRENCY = 4;
 
-/** Best-effort body prefetch for threads queued to decide so the model sees full text and verified links instead of snippets. */
-async function prefetchMissingBodies(
+function hasActiveAccount(services: EngineServices, accountId: string): boolean {
+  try {
+    return Boolean(services.accounts?.status?.(accountId));
+  } catch {
+    return false;
+  }
+}
+
+/** Finds threads queued to decide whose newest message has no stored body yet and whose account has an active sync actor. */
+function missingBodiesOf(
   services: EngineServices,
   config: DeciderConfig,
   payloads: readonly (DecidePayload | undefined)[],
-): Promise<void> {
-  if (!services.accounts?.openThread) return;
-  if (!capOpen(config.dailyCap, storeUsage(services), services.clock.now())) return;
-  const missing = services.store.read(q => {
+): { accountId: string; remoteThreadId: string; remoteCount: number | null }[] {
+  if (!services.accounts?.openThread) return [];
+  if (!capOpen(config.dailyCap, storeUsage(services), services.clock.now())) return [];
+  return services.store.read(q => {
     const out: { accountId: string; remoteThreadId: string; remoteCount: number | null }[] = [];
     const seen = new Set<string>();
     for (const p of payloads) {
       if (!p || !backgroundGate(services, 'sorting', p.accountId).ok) continue;
+      if (!hasActiveAccount(services, p.accountId)) continue;
       const key = `${p.accountId}:${p.remoteThreadId}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -473,6 +482,13 @@ async function prefetchMissingBodies(
     }
     return out;
   });
+}
+
+/** Best-effort body prefetch for threads queued to decide so the model sees full text and verified links instead of snippets. */
+async function prefetchMissingBodies(
+  services: EngineServices,
+  missing: readonly { accountId: string; remoteThreadId: string; remoteCount: number | null }[],
+): Promise<void> {
   for (let i = 0; i < missing.length; i += PREFETCH_CONCURRENCY) {
     const chunk = missing.slice(i, i + PREFETCH_CONCURRENCY);
     await Promise.all(
@@ -498,7 +514,8 @@ export async function runDecides(
   const config = deciderConfig(services);
   if (!config) return rows.map(() => ({ state: 'skipped' }));
   const payloads = rows.map(payloadOf);
-  await prefetchMissingBodies(services, config, payloads);
+  const missing = missingBodiesOf(services, config, payloads);
+  if (missing.length > 0) await prefetchMissingBodies(services, missing);
   const blocks = await decideBlocks(services);
   const now = services.clock.now();
   const items = services.store.read(q =>

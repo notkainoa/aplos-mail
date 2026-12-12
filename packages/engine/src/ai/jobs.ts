@@ -28,6 +28,8 @@ const READING =
   /\b(newsletter|digest|edition|issue|round[- ]?up|essays?|articles?|editorial|weekly|monthly|subscribers|seasonal)\b/i;
 const PROMOTION =
   /\b(sale|discount|coupon|offers?|shop now|limited time|free trial|promotion|upgrade|buy|advertising|sponsored|premium|campaign|outreach|prospect|directory)\b/i;
+const ONBOARDING =
+  /\b(welcome to|get started with|verify your (email|account)|confirm your (email|account)|activate your account|your new account|your workspace)\b/i;
 
 function ownWords(text: string) {
   const lines = text.split(/\r?\n/);
@@ -63,7 +65,10 @@ function senderSignals(input: LaneInput) {
   const person = !automated || (engaged && !strong && !noReply);
   const machine = !person && (noReply || service || strong);
   const editorial = Boolean(list.listId) || /^(bulk|list|junk)\b/i.test(list.precedence ?? '');
-  const generic = /^(hello|info|contact|team|support|office)$/i.test(local);
+  const generic =
+    /^(hello|hi|info|contact|team|support|office|welcome|onboarding|signup|auth|verify|confirm|accounts?|help|service|mail|app|cloud|platform|dev|developers)$/i.test(
+      local,
+    );
   const clean = ![noReply, service, strong, weak, promotion, social, generic].some(Boolean);
   const app = /\b(notifications?|notify|system|robot)\b/i.test(local);
   const explicit = noReply || service;
@@ -94,6 +99,7 @@ function contentSignals(input: LaneInput) {
   const record = RECORD.test(words);
   const reading = READING.test(words);
   const promo = PROMOTION.test(words);
+  const onboarding = ONBOARDING.test(words);
   const structured = input.structured ?? [];
   const invite = structured.some(hint => hint.kind === 'invite');
   const dueBill = structured.some(hint => hint.kind === 'bill' && hint.due);
@@ -108,6 +114,7 @@ function contentSignals(input: LaneInput) {
     record,
     reading,
     promo,
+    onboarding,
     invite,
     dueBill,
     finalBill,
@@ -122,7 +129,7 @@ const result = (job: Job, sure = false): JobResult => ({
 });
 
 function personJob(s: ReturnType<typeof contentSignals>, sender: ReturnType<typeof senderSignals>) {
-  const conflict = s.changed || s.record || s.reading || s.promo || s.logistics;
+  const conflict = s.changed || s.record || s.reading || s.promo || s.logistics || s.onboarding;
   if (!sender.engaged) return result('newPerson', sender.clean && s.hasText && !conflict);
   if (s.request || s.invite || s.dueBill) {
     return result('ask');

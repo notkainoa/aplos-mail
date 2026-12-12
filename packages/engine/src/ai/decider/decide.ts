@@ -51,11 +51,11 @@ function usable(model: ModelRef, config: DeciderConfig, deps: DeciderDeps) {
 const facts = (item: DeciderItem) =>
   factsRecord(item.accountId, item.remoteThreadId, item.newest.remoteId, item.input);
 
-/** A hidden job the plain facts are sure of, with no topics to check, needs no model call; visible mail still runs for summaries, actions and false-positive checks. */
+/** A job the plain facts are sure of, with nothing left for a model to shorten or match, needs no call. */
 function factsSuffice(item: DeciderItem, pinned: Job | undefined) {
   if (!pinned || item.topics?.length) return false;
   const shape = item.treatment?.shape ?? DEFAULT_SHAPE[pinned];
-  return shape === 'hidden';
+  return shape === 'full' || shape === 'hidden';
 }
 
 /** The job the plain facts are sure of from the newest email's whole text; the queue asks for its facts with it. */
@@ -63,9 +63,7 @@ export function sureJobOf(input: LaneInput, text: string, selfSent = false) {
   if (selfSent) return undefined;
   try {
     const result = jobFor({ ...input, text });
-    // Never pin `newPerson` from headers alone: automated SaaS welcomes often look clean and must be judged by the model.
-    if (result.confidence !== 'sure' || result.job === 'newPerson') return undefined;
-    return result.job;
+    return result.confidence === 'sure' ? result.job : undefined;
   } catch {
     return undefined;
   }

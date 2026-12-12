@@ -778,6 +778,7 @@ test('runDecides prefetches missing bodies before deciding and routes owner-repl
     ...w.services,
     accounts: {
       ...origAccounts,
+      status: () => ({ status: { state: 'ok' } }),
       async openThread(accountId: string, remoteThreadId: string, opts?: { lane?: string }) {
         prefetched.push(`${accountId}:${remoteThreadId}:${opts?.lane ?? ''}`);
         w.services.store.commit({
